@@ -1,0 +1,42 @@
+name: Python package
+on:
+  pull_request:
+    paths: ["packages/python/**", "contract/**", ".github/workflows/python-package.yml"]
+  push:
+    branches: [main]
+    paths: ["packages/python/**", "contract/**", ".github/workflows/python-package.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      REQUIRE_POSTGRES: "1"
+      TEST_DATABASE_URL: postgresql://postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "${{ matrix.python }}" }
+      # The service's packages are for the one full run against it
+      - run: pip install -q -r requirements.txt -e "packages/python[test]" build
+      - run: python -m pytest -q -W ignore packages/python
+      - run: mypy src example
+        working-directory: packages/python
+      - name: The wheel works on its own, without the service's packages
+        run: |
+          python -m build -q --outdir /tmp/dist packages/python
+          python -m venv /tmp/empty
+          /tmp/empty/bin/pip install -q /tmp/dist/*.whl
+          cd /tmp && /tmp/empty/bin/python -W error -c "import multipaas, multipaas.postgres"
+          ! /tmp/empty/bin/pip freeze | grep -iE "pydantic|fastapi|asyncpg|uvicorn"
