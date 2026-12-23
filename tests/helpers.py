@@ -69,6 +69,8 @@ class App:
             return httpx.Response(200, json={"status": "refunded"})
         if name == "check":
             return httpx.Response(200, json={"confirmed": self.refunded, "detail": "The books have no refund."})
+        if name == "evidence":
+            return httpx.Response(200, json={"evidence": [{"check": "Broken", "ok": True, "detail": "Yes."}]})
         return httpx.Response(200, json={"order": "1001", "price": 24.5})
 
     def used(self, name) -> int:

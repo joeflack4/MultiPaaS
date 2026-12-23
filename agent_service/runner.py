@@ -12,7 +12,7 @@ from pydantic_ai.capabilities import Hooks
 from pydantic_ai.exceptions import AgentRunError, FallbackExceptionGroup, ModelAPIError
 
 from agent_service import models
-from agent_service.agents import FINISH, AgentSpec, ToolSpec
+from agent_service.agents import CHECK, EVIDENCE, FINISH, AgentSpec, ToolSpec
 from agent_service.config import Settings
 from agent_service.store import RUNNING, WAITING, Run, Store
 from agent_service.tools import NOT_TEXT, AppTools, Refused, Unknown, action_key, clean
@@ -22,6 +22,7 @@ KEPT_FOR_FINISH = 2  # Model calls at the end that can only finish, so that the 
 CHECK_FIRST = "A change may have been made, so check before you start again."
 CUT_OFF = f"The service stopped while it worked on this. {CHECK_FIRST}"
 REPEATED = "Refused: the same question again"
+ALREADY = "Already done, so it wasn't repeated. This is the first answer"
 
 
 class Stop(Exception):
@@ -192,7 +193,7 @@ class Service:
         if decision:
             approve, by = decision
             asked = run["approval"]
-            work.step(kind="approval", tool=asked["tool"], arguments=asked["arguments"], approved=approve, by=by,
+            work.step(kind="approval", tool=asked["tool"], arguments=asked["arguments"], evidence=asked.get("evidence", []), approved=approve, by=by,
                       rule="This tool is set to ask, so a person decides")
             run["decided"][asked["call"]] = approve
             run["approval"] = None
@@ -211,7 +212,7 @@ class Service:
             ended = await agent.run(run["message"], model=model, deps=work)
         if isinstance(ended.output, DeferredToolRequests):
             asked = [{"id": uuid.uuid4().hex, "call": part.tool_call_id, "tool": part.tool_name, "title": spec.tool(part.tool_name).title,
-                      "arguments": ended.output.metadata[part.tool_call_id]["arguments"]} for part in ended.output.approvals]
+                      **ended.output.metadata[part.tool_call_id]} for part in ended.output.approvals]
             run.update(status=WAITING, conversation=ConversationTypeAdapter.dump_json(ended.conversation).decode(), approval=asked[0], more=asked[1:])
         else:
             run.update(status="done", **ended.output)
@@ -295,8 +296,9 @@ async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, 
     work = ctx.deps
     await work.still_ours()
 
-    async def note(rule: str, result: Dict[str, Any], refused: bool = False, args: Optional[Dict[str, Any]] = arguments) -> Dict[str, Any]:
-        work.step(kind="tool", tool=tool.name, arguments=args, rule=rule, refused=refused, result=result)
+    async def note(rule: str, result: Dict[str, Any], refused: bool = False, args: Optional[Dict[str, Any]] = arguments,
+                   **more: Any) -> Dict[str, Any]:
+        work.step(kind="tool", tool=tool.name, arguments=args, rule=rule, refused=refused, result=result, **more)
         await work.save()
         work.changing = False
         return result
@@ -314,8 +316,20 @@ async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, 
             return await note("Refused: a person said no to this already", {"error": "A person refused this before. Don't ask for it again"}, True)
         if not tool.changes and _asked_before(work, tool.name, arguments):
             return await note(REPEATED, {"error": "You asked this before, and nothing has changed since. Take another step, or finish"}, True)
+        made = next((s for s in steps if s["kind"] == "tool" and s["tool"] == tool.name and not s["refused"] and "error" not in s["result"]
+                     and action_key(work.run["id"], tool.name, s["arguments"]) == key), None) if tool.changes else None
+        if made:  # Doing it again changes nothing, so nobody has to be asked
+            return await note(ALREADY, made["result"])
+        evidence = await _evidence(work, tool, arguments) if tool.evidence else []
+        if evidence is None:
+            return await note("Refused: the app couldn't check the evidence", {
+                "error": "The evidence for this couldn't be checked. Try again later, or hand the work over"}, True)
+        missing = [f"{fact['check']}: no. {fact['detail']}" for fact in evidence if not fact["ok"]]
+        if missing:
+            return await note("Refused: the facts don't support this", {
+                "error": f"There isn't enough evidence for this. {' '.join(missing)} Hand the work over if you can't settle it"}, True, evidence=evidence)
         if tool.mode == "ask":
-            raise ApprovalRequired(metadata={"arguments": arguments})
+            raise ApprovalRequired(metadata={"arguments": arguments, "evidence": evidence})
     if ctx.tool_call_approved:
         work.approved.remove(tool.name)
     allowed = "Allowed: a person approved it" if ctx.tool_call_approved else "Allowed: this tool is on" if tool.changes else "Allowed: it only reads"
@@ -323,7 +337,7 @@ async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, 
         return await note(allowed, await _read(work, tool.name, arguments))
     earlier = await work.service.store.begin_action(key, work.run["id"])
     if earlier and earlier["state"] == "done":
-        return await note("Already done, so it wasn't repeated. This is the first answer", earlier["result"])
+        return await note(ALREADY, earlier["result"])
     if earlier:
         return await note("Stopped: how an earlier try ended isn't known", {
             "error": "This was started before, and nobody knows how it ended. Read what is there now, or hand the work over"}, True)
@@ -338,6 +352,16 @@ async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, 
     await note(allowed, result)  # First on the run's own record, whatever happens next
     await work.service.store.end_action(key, result)
     return result
+
+
+async def _evidence(work: Work, tool: ToolSpec, arguments: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
+    """The facts for and against this use, from the app's own data. None: the app gave no usable answer, which is never a yes."""
+    facts = (await _read(work, EVIDENCE, {"tool": tool.name, "arguments": arguments})).get("evidence")
+    if not isinstance(facts, list) or not 0 < len(facts) <= 20:
+        return None
+    if not all(isinstance(f, dict) and isinstance(f.get("check"), str) and isinstance(f.get("ok"), bool) for f in facts):
+        return None
+    return [{"check": f["check"][:200], "ok": f["ok"], "detail": str(f.get("detail") or "")[:300]} for f in facts]
 
 
 async def _read(work: Work, tool: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
@@ -369,7 +393,7 @@ async def _finish(work: Work, outcome: str, answer: str) -> Dict[str, Any]:
     await work.still_ours()
     confirmed = None
     if outcome in work.spec.success and work.spec.check:
-        check = await _read(work, "check", {"outcome": outcome})
+        check = await _read(work, CHECK, {"outcome": outcome})
         confirmed = check.get("confirmed") is True
         if not confirmed:
             why = str(check.get("detail") or check.get("error") or "")[:500]

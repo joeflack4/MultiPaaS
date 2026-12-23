@@ -388,6 +388,15 @@
       "additionalProperties": true,
       "type": "object",
       "title": "Arguments"
+     },
+     "evidence": {
+      "items": {
+       "$ref": "#/components/schemas/Fact"
+      },
+      "type": "array",
+      "title": "Evidence",
+      "description": "What the app found that supports this. Show it to the person",
+      "default": []
      }
     },
     "type": "object",
@@ -425,6 +434,29 @@
      "by"
     ],
     "title": "Decide"
+   },
+   "Fact": {
+    "properties": {
+     "check": {
+      "type": "string",
+      "title": "Check"
+     },
+     "ok": {
+      "type": "boolean",
+      "title": "Ok"
+     },
+     "detail": {
+      "type": "string",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "required": [
+     "check",
+     "ok",
+     "detail"
+    ],
+    "title": "Fact"
    },
    "HTTPValidationError": {
     "properties": {

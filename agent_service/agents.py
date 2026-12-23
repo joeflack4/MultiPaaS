@@ -7,6 +7,7 @@ from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 FINISH = "finish"
+CHECK, EVIDENCE = "check", "evidence"  # What we ask the app ourselves. The model never sees these
 NAME = r"^[a-z][a-z0-9_]{0,60}$"
 
 
@@ -20,6 +21,7 @@ class ToolSpec(_Strict):
     description: str  # For the model
     changes: bool  # Does it change anything, or only read?
     mode: Literal["on", "ask", "off"]
+    evidence: bool = False  # Ask the app whether the facts support this use, before a person is asked or it happens
     parameters: Dict[str, Any]
 
     @field_validator("parameters")
@@ -63,8 +65,8 @@ class AgentSpec(_Strict):
     @model_validator(mode="after")
     def _fits(self) -> "AgentSpec":
         names = [tool.name for tool in self.tools]
-        if len(set(names)) != len(names) or FINISH in names or "check" in names:
-            raise ValueError('tool names must differ, and can\'t be "finish" or "check"')
+        if len(set(names)) != len(names) or {FINISH, CHECK, EVIDENCE} & set(names):
+            raise ValueError('tool names must differ, and can\'t be "finish", "check" or "evidence"')
         if not self.outcomes or not set(self.success) <= set(self.outcomes):
             raise ValueError("success must be some of the outcomes")
         if set(self.outcomes) == set(self.success):

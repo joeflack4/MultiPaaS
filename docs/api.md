@@ -50,6 +50,22 @@ To use a tool, the service sends `POST <tools address>/<tool>` with `{"arguments
 | 4xx with `{"error": "why"}` | Nothing was changed. The model reads the reason |
 | Anything else, or no answer | For a change: nobody knows whether it happened, so it isn't tried again |
 
+### Evidence, before a person is asked
+
+If a tool has `"evidence": true`, the service first calls the tool `evidence` with `{"tool": "...", "arguments": {...}}`: the use that the model wants. The app looks at its own data and answers with the facts, up to 20:
+
+```json
+{"evidence": [{"check": "It wasn't refunded before", "ok": false, "detail": "Refunded on May 3"}]}
+```
+
+- **All `ok`:** the person is asked, and sees the facts in `approval.evidence`. If the tool is `on`, it's used.
+- **Any not `ok`:** refused. Nobody is asked, and the model reads why.
+- **No usable answer,** or an empty list: refused too.
+
+The facts can change while a run waits. So the app still has to check a change when it makes it.
+
+### Was it really done?
+
 If an agent has `"check": true`, the service calls the tool `check` before it accepts a success. The app looks at its own data **for this `run`**, since earlier work says nothing about this one, and answers `{"confirmed": true or false, "detail": "what is missing"}`.
 
 ## The agents file
@@ -58,6 +74,7 @@ Each client has one, with its agents' instructions, tools and rules ([example](.
 
 - `mode` is `on`, `ask` (a person approves each use) or `off`.
 - `changes` says whether a tool changes anything. A tool that does is never used twice for the same thing in one run.
+- `evidence`: ask the app for the facts before each use.
 - `mock` is what the mock model does, for trying the app without a real one.
 
 ## Settings

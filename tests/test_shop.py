@@ -60,6 +60,15 @@ def test_the_company_comes_from_the_pass():
     assert use("find_order", ORDER, org="other-shop").status_code == 404
 
 
+def test_the_evidence_comes_from_the_shops_own_data():
+    def facts(order, amount, **more):
+        return [f["ok"] for f in use("evidence", {"tool": "refund_order", "arguments": {"order": order, "amount": amount}}, **more).json()["evidence"]]
+    assert facts("1001", 24.5) == [True, True, True]
+    assert facts("1001", 99) == [True, True, False]
+    assert facts("1002", 12) == [False, True, True]
+    assert facts("2001", 80) == [False] and facts("1001", 24.5, org="other-shop") == [False]
+
+
 def test_a_refund_counts_once_and_only_for_its_own_run():
     refund = {"order": "1001", "amount": 24.5}
     assert use("check", {}).json()["confirmed"] is False

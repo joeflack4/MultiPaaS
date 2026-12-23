@@ -56,9 +56,10 @@ Google's trust setup accepts deployments only from `main`. So the deploy workflo
 
 1. The app's server asks for a run. The browser never calls the service.
 2. The service asks the model, and checks each tool call: on, ask or off.
-3. To use a tool, it calls the app back with a signed, short-lived pass for this run and company. The app decides what the pass may read. The model can't choose the company.
-4. If a person must approve, the run is saved and stops. The approval continues it.
-5. The app checks the result, and the service records the answer.
+3. For a tool that needs it, the app first shows the evidence from its own data. Without enough, nobody is even asked.
+4. To use a tool, it calls the app back with a signed, short-lived pass for this run and company. The app decides what the pass may read. The model can't choose the company.
+5. If a person must approve, the run is saved and stops. The approval continues it.
+6. The app checks the result, and the service records the answer.
 
 Every run records its client and company, so clients could share a copy later without changing the apps.
 

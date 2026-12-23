@@ -49,6 +49,17 @@ const tools = {
     refundedBy.set(run, order)
     return [200, { status: 'refunded', amount }]
   },
+  // Asked before a person is. Only the shop's own facts count, not the agent's reasons
+  evidence({ tool, arguments: wanted }, { org }) {
+    if (tool !== 'refund_order') return [404, { error: 'There is nothing to check for this' }]
+    const found = orders.get(wanted.order)
+    if (found?.org !== org) return [200, { evidence: [{ check: 'The order exists', ok: false, detail: 'There is no such order.' }] }]
+    return [200, { evidence: [
+      { check: 'The customer reported a problem', ok: found.reported !== 'Nothing', detail: `Reported: ${found.reported}.` },
+      { check: "It wasn't refunded before", ok: !found.refunded, detail: found.refunded ? 'It was refunded already.' : 'No refund in the books.' },
+      { check: 'The amount is the full price', ok: wanted.amount === found.price, detail: `The price was $${found.price.toFixed(2)}.` },
+    ] }]
+  },
   // Asked before the agent may say "done". Looks at the shop's own data, not at what the agent said, and only at this run:
   // an earlier refund says nothing about this one
   check(_, { org, run }) {
@@ -93,6 +104,7 @@ function page(runs) {
       s.kind === 'approval' ? `${s.approved ? 'Approved' : 'Refused'} by ${s.by}` : s.kind === 'finish' ? `Finished: ${s.outcome}` : `Used ${s.tool}`)}
       <small>${esc(s.rule)}</small></li>`).join('')}</ol>
     ${run.approval ? `<form method="post" action="/decide"><p>${esc(run.approval.title)}: <code>${esc(JSON.stringify(run.approval.arguments))}</code></p>
+      <ul class="facts">${run.approval.evidence.map((f) => `<li>${f.ok ? '&#10003;' : '&#10007;'} ${esc(f.check)} <small>${esc(f.detail)}</small></li>`).join('')}</ul>
       <input type="hidden" name="run" value="${esc(run.id)}"><input type="hidden" name="approval" value="${esc(run.approval.id)}">
       <button name="approve" value="yes">Approve</button> <button name="approve" value="no" class="plain">Refuse</button></form>` : ''}
     ${run.answer ? `<p class="answer">${esc(run.answer)}</p>` : ''}${run.reason ? `<p>${esc(run.reason)}</p>` : ''}
@@ -103,7 +115,7 @@ body{font:16px/1.5 system-ui;max-width:680px;margin:0 auto;padding:24px 16px;col
 h1{margin:0}table{width:100%;border-collapse:collapse;background:#fff}td,th{text-align:left;padding:8px;border-bottom:1px solid #dde1e7}
 article{background:#fff;border:1px solid #dde1e7;border-radius:10px;padding:16px;margin:16px 0}article header{display:flex;gap:12px;justify-content:space-between}
 span{white-space:nowrap;font-size:14px;padding:2px 10px;border-radius:99px;background:#e6e9ee;align-self:start}.waiting_for_approval{background:#ffe3a8}.done{background:#c9efd3}.failed{background:#fbd0d0}
-small,footer{display:block;color:#5a6575;font-size:14px}.answer{background:#eef4ff;padding:12px;border-radius:8px}
+.facts{list-style:none;padding:0}small,footer{display:block;color:#5a6575;font-size:14px}.answer{background:#eef4ff;padding:12px;border-radius:8px}
 textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px}button{font:inherit;padding:8px 18px;border:0;border-radius:8px;background:#2456c7;color:#fff;cursor:pointer}.plain{background:#e6e9ee;color:#1c2430}
 </style><h1>Demo shop</h1><p>Made-up orders. The support agent can look things up, but a person approves each refund.</p>
 <table><tr><th>Order</th><th>Item</th><th>Price</th><th>Status</th></tr>${rows}</table>
