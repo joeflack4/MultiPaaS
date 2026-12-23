@@ -8,7 +8,7 @@ import pytest
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
-from agent_service.agents import AgentSpec
+from multipaas.engine.agents import AgentSpec
 from tests.helpers import APP_KEY, DONE, FIND, GIVE_UP, REFUND, App, running, says, shop
 
 go = asyncio.run

@@ -3,7 +3,6 @@ import asyncio
 import hashlib
 import json
 import logging
-import re
 import time
 import uuid
 from typing import Any, Dict, Optional
@@ -11,51 +10,15 @@ from typing import Any, Dict, Optional
 import httpx
 import jwt
 
+from multipaas.engine.calls import MAX_ANSWER, Unknown, action_key, clean
+from multipaas.errors import Refused
+
 logger = logging.getLogger(__name__)
-MAX_ANSWER = 64 * 1024
 PASS_SECONDS = 60
-
-
-class Unknown(Exception):
-    """The app didn't answer, so nobody knows whether the change happened."""
-
-
-class Refused(Exception):
-    """The app said no, and changed nothing. The words are the app's, for the model."""
-
-
-NOT_TEXT = re.compile("[\x00\ud800-\udfff]")  # Neither a database nor UTF-8 can hold these
-
-
-def clean(value: Any) -> Any:
-    """Without the characters that can't be stored."""
-    if isinstance(value, str):
-        return NOT_TEXT.sub("", value)
-    if isinstance(value, dict):
-        return {clean(key): clean(item) for key, item in value.items()}
-    return [clean(item) for item in value] if isinstance(value, list) else value
-
-
-def _plain(value: Any) -> Any:
-    """12.0 and 12 are the same number, however the model wrote it."""
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    if isinstance(value, dict):
-        return {key: _plain(item) for key, item in value.items()}
-    return [_plain(item) for item in value] if isinstance(value, list) else value
 
 
 def _no_constant(name: str) -> None:
     raise ValueError(f"{name} isn't JSON")
-
-
-def canonical(arguments: Dict[str, Any]) -> str:
-    return json.dumps(_plain(arguments), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
-def action_key(run_id: str, tool: str, arguments: Dict[str, Any]) -> str:
-    """The same change in the same run always has the same key."""
-    return hashlib.sha256(f"{run_id}\n{tool}\n{canonical(arguments)}".encode()).hexdigest()
 
 
 class AppTools:

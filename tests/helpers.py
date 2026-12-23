@@ -8,11 +8,11 @@ import jwt
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
-from agent_service.agents import AgentSpec, load
+from multipaas.engine.agents import AgentSpec, load
 from agent_service.app import create_app
 from agent_service.config import Settings
-from agent_service.runner import Service
-from agent_service.store import make_store
+from multipaas.engine.runner import Service
+from multipaas.engine.store import make_store
 from agent_service.tools import AppTools
 
 APP_KEY, PASS_KEY = "a" * 40, "p" * 40

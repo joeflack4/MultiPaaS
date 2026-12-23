@@ -12,7 +12,7 @@ from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse
 from pydantic_ai.usage import UsageLimits
 
-from agent_service.agents import ScopeSpec
+from multipaas.engine.agents import ScopeSpec
 
 logger = logging.getLogger(__name__)
 

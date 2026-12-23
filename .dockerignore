@@ -1,4 +1,7 @@
 *
 !agent_service/**
 !requirements.txt
+!packages/python/pyproject.toml
+!packages/python/README.md
+!packages/python/src/**
 **/__pycache__

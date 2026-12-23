@@ -12,8 +12,8 @@ import statistics
 import time
 from pathlib import Path
 
-from agent_service import models, scope
-from agent_service.agents import ScopeSpec
+from multipaas.engine import models, scope
+from multipaas.engine.agents import ScopeSpec
 from agent_service.config import Settings
 
 SPEC = ScopeSpec(about=(

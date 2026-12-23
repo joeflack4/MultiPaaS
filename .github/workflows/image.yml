@@ -3,8 +3,7 @@ name: Image
 on:
   push:
     branches: [main]
-    # packages/python is ignored only for now: the engine moves into it later, and then it has to be taken out of this list
-    paths-ignore: ["**.md", "docs/**", "trials/**", "packages/node/**", "packages/python/**"]
+    paths-ignore: ["**.md", "docs/**", "trials/**", "packages/node/**"]
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,11 +1,19 @@
 # The service without any client's agents. A client's own image adds its file:
 #   FROM us-central1-docker.pkg.dev/PROJECT/cloud-run-source-deploy/multipaas:COMMIT
 #   COPY agents.json /app/agents.json
+# The package with the engine, as one file to install
+FROM python:3.11-slim AS package
+COPY packages/python /source
+RUN pip wheel -q --no-cache-dir --no-deps --wheel-dir /wheels /source
+
 FROM python:3.11-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HOST=0.0.0.0 PORT=8080 AGENTS_AGENTS_FILE=/app/agents.json
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt && useradd --system --no-create-home agents
+# Without its dependencies: the exact versions are already there, and pip check says if they don't fit
+COPY --from=package /wheels /tmp/wheels
+RUN pip install --no-cache-dir --no-deps /tmp/wheels/*.whl && pip check && rm -r /tmp/wheels
 COPY agent_service ./agent_service
 USER agents
 EXPOSE 8080

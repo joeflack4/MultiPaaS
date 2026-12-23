@@ -12,6 +12,8 @@ dependencies = ["httpx>=0.27,<1", "PyJWT>=2.12,<3"]
 classifiers = ["Typing :: Typed", "Private :: Do Not Upload"]  # PyPI refuses an upload with the last one
 
 [project.optional-dependencies]
+# Pydantic AI is pinned, as in the service's requirements.txt: the engine overrides one of its private methods
+engine = ["pydantic-ai-slim[openai]==2.84.0", "pydantic>=2.11,<3", "jsonschema>=4.23,<5", "asyncpg>=0.30,<1"]
 test = ["pytest", "fastapi", "uvicorn", "asyncpg", "mypy"]
 
 [tool.hatch.build.targets.wheel]
