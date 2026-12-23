@@ -12,8 +12,8 @@ from pydantic_ai.capabilities import Hooks
 from pydantic_ai.exceptions import AgentRunError, FallbackExceptionGroup, ModelAPIError
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, SystemPromptPart, TextPart, UserPromptPart
 
-from agent_service import models
-from agent_service.agents import CHECK, EVIDENCE, FINISH, AgentSpec, ToolSpec
+from agent_service import models, scope
+from agent_service.agents import CHECK, EVIDENCE, FINISH, REFUSED, AgentSpec, ToolSpec
 from agent_service.config import Settings
 from agent_service.store import RUNNING, WAITING, Run, Store
 from agent_service.tools import NOT_TEXT, AppTools, Refused, Unknown, action_key, clean
@@ -34,6 +34,10 @@ class Stop(Exception):
         self.status, self.why = status, why
 
 
+class OutOfScope(Exception):
+    """The message doesn't belong with this agent."""
+
+
 class Lost(Exception):
     """This run isn't ours any more, so nothing may be saved."""
 
@@ -50,6 +54,37 @@ class Work:
         self.approved: List[str] = []  # Tools that a person approved, and that haven't been used yet
         self.changing = False  # Is a change being made that isn't on record yet?
         self.reserved = 0.0
+        self.history: Sequence[Tuple[str, str]] = ()
+        self.once = asyncio.Lock()
+        self.asked: Optional[asyncio.Task] = None  # Whether the message belongs here
+        self.asks = spec is not None and spec.scope is not None and service.settings.model != "mock"
+
+    def ask_scope(self) -> None:
+        """Start the check beside the first model call. It takes no extra time unless it's the slower one."""
+        if self.asks and not self.asked:
+            self.asked = asyncio.create_task(scope.check(self.service.model(self.run["agent"]), self.spec.scope, self.run["message"], self.history))
+
+    async def in_scope(self) -> None:
+        """Wait for the check. Nothing is used and nothing is answered before."""
+        async with self.once:  # Two steps may wait for it at the same time
+            if self.asked:
+                await self._settle_scope()
+
+    async def _settle_scope(self) -> None:
+        kind, response = await asyncio.shield(self.asked)
+        self.asked, self.asks = None, False
+        cost = 0.0
+        if response:
+            cost = models.price(response.usage)
+            self.run.update(tokens_in=self.run["tokens_in"] + response.usage.input_tokens, tokens_out=self.run["tokens_out"] + response.usage.output_tokens,
+                            cost_usd=round(self.run["cost_usd"] + cost, 8))
+            await self.service.store.spend(self.run["org_id"], cost)
+        self.step(kind="scope", belongs=None if kind is None else kind == scope.BELONGS, cost_usd=cost, rule={
+            scope.BELONGS: "Allowed: it belongs here", scope.OTHER: "Refused: it doesn't belong here",
+        }.get(kind, "Not checked, so only the agent's instructions apply"))
+        await self.save()
+        if kind == scope.OTHER:
+            raise OutOfScope
 
     async def still_ours(self) -> None:
         """Asked before each model call and each tool."""
@@ -141,6 +176,7 @@ class Service:
     async def _work(self, run: Run, worker: str, decision: Optional[tuple], history: Sequence[Tuple[str, str]]) -> None:
         spec = self.agents.get(run["agent"])
         work = Work(self, run, spec, worker)
+        work.history = history
         beat = asyncio.create_task(self._beat(run["id"], worker))
         try:
             try:
@@ -149,6 +185,8 @@ class Service:
                     await work.save()
                     logger.info("Run %s: waits for a person", run["id"])
                     return
+            except OutOfScope:
+                run.update(status="done", outcome=REFUSED, answer=spec.scope.refusal)
             except Stop as stop:
                 run.update(status=stop.status, reason=stop.why)
             except (ModelAPIError, FallbackExceptionGroup) as error:
@@ -173,6 +211,8 @@ class Service:
                 logger.error("Run %s: not saved either: %s", run["id"], type(again).__name__)
         finally:
             beat.cancel()
+            if work.asked:
+                work.asked.cancel()
             if work.reserved:
                 try:
                     await work.pay(0)
@@ -207,11 +247,16 @@ class Service:
                 call: True if yes else ToolDenied(json.dumps({"error": "A person refused this. Don't ask for it again"}))
                 for call, yes in run["decided"].items()})
             run["decided"] = {}
+            work.asks = False  # It was checked before the person was asked
         agent, model = self._built[run["agent"]], self.model(run["agent"])
         if results:
             ended = await agent.run(model=model, deps=work, deferred_tool_results=results, conversation=ConversationTypeAdapter.validate_json(saved))
         else:
-            ended = await agent.run(run["message"], model=model, deps=work, message_history=_earlier(spec, history))
+            try:
+                ended = await agent.run(run["message"], model=model, deps=work, message_history=_earlier(spec, history))
+            except (ModelAPIError, FallbackExceptionGroup):
+                await work.in_scope()  # What doesn't belong is refused, also when the agent's own model is down
+                raise
         if isinstance(ended.output, DeferredToolRequests):
             asked = [{"id": uuid.uuid4().hex, "call": part.tool_call_id, "tool": part.tool_name, "title": spec.tool(part.tool_name).title,
                       **ended.output.metadata[part.tool_call_id]} for part in ended.output.approvals]
@@ -256,6 +301,7 @@ async def _limits(ctx: RunContext[Work], request_context):
         work.reserved = models.RESERVED
         if everyone > settings.usd_per_day or company > settings.usd_per_day_per_company:
             raise Stop("failed", "Today's cost limit is reached")
+    work.ask_scope()
     return request_context
 
 
@@ -307,6 +353,7 @@ def _tool(spec: ToolSpec) -> Tool:
 async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, Any]) -> Dict[str, Any]:
     """Our rules for one call. The model has no say in this part."""
     work = ctx.deps
+    await work.in_scope()
     await work.still_ours()
 
     async def note(rule: str, result: Dict[str, Any], refused: bool = False, args: Optional[Dict[str, Any]] = arguments,
@@ -403,6 +450,7 @@ def _asked_before(work: Work, name: str, arguments: Dict[str, Any]) -> bool:
 
 
 async def _finish(work: Work, outcome: str, answer: str) -> Dict[str, Any]:
+    await work.in_scope()
     await work.still_ours()
     confirmed = None
     if outcome in work.spec.success and work.spec.check:
