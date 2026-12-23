@@ -154,19 +154,31 @@ def test_a_run_saved_before_tools_could_be_sent_still_loads(database):
     go(test())
 
 
-def test_the_same_request_with_other_tools_is_refused(database):
+def test_the_same_request_with_other_tools_returns_the_first_run(database):
     async def test():
         async with running(database) as c:
-            body = {"request_id": "r1", "agent": "support", "user_id": "u1", "message": "Order 1001 broke"}
-            tools = {"refund_order": "off", "find_order": "ask"}
-            run = await c.start(tools=tools)
-            assert (await c.start(tools=dict(reversed(tools.items()))))["id"] == run["id"]
-            for other in ({}, {"tools": {}}, {"tools": {"refund_order": "off"}}, {"tools": {**tools, "refund_order": "ask"}}):
-                answer = await c.post("", {**body, **other})
-                assert answer.status_code == 409 and answer.json() == {"error": "This request_id was used for another request"}
+            first = await c.start(tools={"refund_order": "off"})
+            for more in ({}, {"tools": {}}, {"tools": {"find_order": "ask"}}):
+                again = await c.start(**more)
+                assert (again["id"], again["tools"]) == (first["id"], {"refund_order": "off"})
             plain = await c.start("r2")
-            assert (await c.start("r2", tools={}))["id"] == plain["id"]
-            assert (await c.post("", {**body, "request_id": "r2", "tools": tools})).status_code == 409
+            again = await c.start("r2", tools={"refund_order": "off"})
+            assert (again["id"], again["tools"]) == (plain["id"], {})
+    go(test())
+
+
+def test_a_saved_off_wins_over_an_approval(database):
+    async def test():
+        async with running(database) as c:
+            run = await c.start()
+            saved = {**await c.service.store.get("org1", run["id"]), "tools": {"refund_order": "off"}}
+            if database:
+                await c.service.store._pool.execute("UPDATE agent_runs SET doc = $1", saved)
+            else:
+                c.service.store._runs[run["id"]]["doc"] = json.dumps(saved)
+            ended = (await c.decide(run)).json()
+            assert ended["outcome"] == "handed_over" and c.app.used("refund_order") == 0
+            assert "Refused: this tool is switched off" in rules(ended)
     go(test())
 
 
