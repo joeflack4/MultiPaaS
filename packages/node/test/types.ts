@@ -15,6 +15,6 @@ const readOnly = new Tools({ client: 'shop', passKey: '' }).read('find', () => (
 export const handlers = [expressHandler(inDatabase), fetchHandler(inMemory), fetchHandler(readOnly)]
 
 export async function use(client: Client): Promise<string | null> {
-  const run: Run = await client.start('o', { requestId: 'r', agent: 'a', userId: 'u', message: 'm', wait: 5 })
+  const run: Run = await client.start('o', { requestId: 'r', agent: 'a', userId: 'u', message: 'm', wait: 5, tools: { refund: 'ask' } })
   return run.approval ? run.approval.title : run.answer
 }

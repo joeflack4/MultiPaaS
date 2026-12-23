@@ -1,7 +1,9 @@
 // Needs Postgres in TEST_DATABASE_URL. It makes the README's table there, and removes it again.
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { after, before, describe, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import pg from 'pg'
 import { Refused, Tools, postgresOnce } from '../dist/index.js'
 import { PASS_KEY, call } from './helpers.mjs'
@@ -13,7 +15,7 @@ describe('postgresOnce', { skip: !url && 'TEST_DATABASE_URL is not set' }, () =>
   let pool
   before(async () => {
     pool = new pg.Pool({ connectionString: url })
-    const table = /CREATE TABLE multipaas_once[^;]+;/.exec(readFileSync(new URL('../README.md', import.meta.url), 'utf8'))[0]
+    const table = /CREATE TABLE IF NOT EXISTS multipaas_once[^;]+;/.exec(readFileSync(new URL('../README.md', import.meta.url), 'utf8'))[0]
     await pool.query(`DROP TABLE IF EXISTS multipaas_once, refunds; ${table} CREATE TABLE refunds (orders text)`)
   })
   after(async () => {
@@ -32,36 +34,98 @@ describe('postgresOnce', { skip: !url && 'TEST_DATABASE_URL is not set' }, () =>
       await new Promise((resolve) => setTimeout(resolve, 200))
       return { at: Math.random() }
     })
-    const [first, second] = await Promise.all([shop.handle(refund('same')), shop.handle(refund('same'))])
-    assert.equal(first.status, 200)
-    assert.deepEqual(second, first)
-    assert.deepEqual(await shop.handle(refund('same')), first)
+    const both = await Promise.all([shop.handle(refund('same')), shop.handle(refund('same'))])
+    assert.deepEqual(both.map((one) => one.status).sort(), [200, 503])
+    assert.deepEqual(await shop.handle(refund('same')), both.find((one) => one.status === 200))
     assert.equal(await count(), 1)
   })
 
-  for (const [name, use, status] of [
-    ['an error', async (_, __, db) => { await insert(db); throw new Error('broke') }, 500],
-    ['Refused', async (_, __, db) => { await insert(db); throw new Refused('no') }, 422],
-    ['a failed query that the tool caught', async (_, __, db) => { await insert(db); await db.query('SELECT nope').catch(() => {}); return {} }, 500],
-    ['a tool that rolls back itself', async (_, __, db) => { await db.query('ROLLBACK'); return {} }, 500],
-    ['an answer that is too long', async (_, __, db) => { await insert(db); return { x: 'x'.repeat(70_000) } }, 500],
+  const saved = async (key) => (await pool.query('SELECT answer FROM multipaas_once WHERE key = $1', [key])).rows
+
+  test('after Refused, neither the change nor the key is saved', async () => {
+    const before = await count()
+    const shop = tools(async (_, __, db) => { await insert(db); throw new Refused('no') })
+    assert.equal((await shop.handle(refund('refused'))).status, 422)
+    assert.equal(await count(), before)
+    assert.deepEqual(await saved('refused'), [])
+  })
+
+  for (const [name, use] of [
+    ['an error', async (_, __, db) => { await insert(db); throw new Error('broke') }],
+    ['a failed query that the tool caught', async (_, __, db) => { await insert(db); await db.query('SELECT nope').catch(() => {}); return {} }],
+    ['a tool that rolls back itself', async (_, __, db) => { await db.query('ROLLBACK'); return {} }],
+    ['an answer that is too long', async (_, __, db) => { await insert(db); return { x: 'x'.repeat(70_000) } }],
   ]) {
-    test(`after ${name}, neither the change nor the key is saved`, async () => {
+    test(`after ${name}, the change is undone, the key stays, and it is not run again`, async () => {
       const before = await count()
-      assert.equal((await tools(use).handle(refund(name))).status, status)
+      let runs = 0
+      const shop = tools((...given) => (runs++, use(...given)))
+      assert.equal((await shop.handle(refund(name))).status, 500)
+      assert.equal((await shop.handle(refund(name))).status, 503)
+      assert.equal(runs, 1)
       assert.equal(await count(), before)
-      assert.equal((await pool.query('SELECT 1 FROM multipaas_once WHERE key = $1', [name])).rowCount, 0)
+      assert.deepEqual(await saved(name), [{ answer: null }])
     })
   }
 
-  test('a second try does not wait for long, and is not told that nothing changed', async () => {
+  test('a payment outside the database is never tried again blindly', async () => {
+    let paid = 0
+    const shop = tools(() => {
+      paid++
+      throw new Error('paid, and then the answer was lost')
+    })
+    await shop.handle(refund('payment'))
+    assert.equal((await shop.handle(refund('payment'))).status, 503)
+    assert.equal(paid, 1)
+  })
+
+  test('a second try while the first runs gets a 503 at once', async () => {
     let finish, started
     const running = new Promise((resolve) => (started = resolve))
-    const shop = tools(() => (started(), new Promise((resolve) => (finish = resolve))))
+    const shop = tools(async (_, __, db) => {
+      await insert(db)
+      started()
+      await new Promise((resolve) => (finish = resolve))
+      return { ok: true }
+    })
     const first = shop.handle(refund('slow'))
     await running
-    assert.equal((await shop.handle(refund('slow'))).status, 500)
-    finish({})
+    const from = Date.now()
+    assert.equal((await shop.handle(refund('slow'))).status, 503)
+    assert.ok(Date.now() - from < 1000)
+    finish()
     assert.equal((await first).status, 200)
+    assert.deepEqual(await shop.handle(refund('slow')), await first)
+  })
+
+  test('after the app stopped halfway, the change is not made again until a person has looked', async (t) => {
+    const before = await count()
+    const app = `
+      import pg from 'pg'
+      import { postgresOnce } from 'multipaas'
+      const pool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL })
+      await postgresOnce(pool).run('stopped', async (db) => {
+        await db.query("INSERT INTO refunds VALUES ('1001')")
+        console.log('inside')
+        await new Promise(() => setInterval(() => {}, 1000))
+      })`
+    const child = spawn(process.execPath, ['--input-type=module', '-e', app], { cwd: fileURLToPath(new URL('..', import.meta.url)) })
+    t.after(() => child.kill('SIGKILL'))
+    await new Promise((resolve, reject) => {
+      child.stdout.once('data', resolve)
+      child.once('exit', () => reject(new Error('the app ended too soon')))
+    })
+    child.removeAllListeners('exit')
+    child.kill('SIGKILL')
+    await new Promise((resolve) => child.once('close', resolve))
+
+    let runs = 0
+    const shop = tools(async (_, __, db) => (runs++, await insert(db), {}))
+    assert.equal((await shop.handle(refund('stopped'))).status, 503)
+    assert.equal(runs, 0)
+    assert.equal(await count(), before)
+    await pool.query("DELETE FROM multipaas_once WHERE key = 'stopped'") // A person has seen that nothing happened
+    assert.equal((await shop.handle(refund('stopped'))).status, 200)
+    assert.equal(await count(), before + 1)
   })
 })

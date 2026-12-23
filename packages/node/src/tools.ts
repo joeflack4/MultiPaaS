@@ -1,6 +1,6 @@
 /** An app's functions, offered to the service as tools. */
 import { createSecretKey, type KeyObject } from 'node:crypto'
-import type { Once } from './once.js'
+import { Busy, type Once } from './once.js'
 import { readPass, type Pass } from './pass.js'
 import { Refused } from './refused.js'
 
@@ -138,6 +138,7 @@ export class Tools<Tx = undefined> {
       return await this.#use(tool, args, pass)
     } catch (error) {
       if (error instanceof Refused) return no(422, error.message.slice(0, 500))
+      if (error instanceof Busy) return no(503, "This was started before, and how it ended isn't known") // Never a 4xx
       // Anything else: nobody knows whether a change was made, so never a 4xx
       this.#tell(error, tool)
       return no(500, 'Something went wrong in the app')
