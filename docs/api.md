@@ -18,6 +18,8 @@ Every request needs two headers: `Authorization: Bearer <app key>` and `X-Org-Id
 | `GET /api/health` | Is it up? Needs no key |
 
 - **Waiting:** add `?wait=20` to get the answer as soon as the run ends or needs a person, or after 20 seconds at most. The work goes on even when the connection closes.
+- **Conversations:** the app keeps them. Send the earlier messages as `history`: a list of `{"role": "user" or "assistant", "content"}`, oldest first, ending with the
+  assistant. At most 20 messages and 24,000 characters, so leave out the oldest. They aren't kept with the run, apart from while it waits for approval.
 - **Trying again:** send the same `request_id`, and you get the same run.
 
 | Status | Means |

@@ -4,12 +4,13 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from pydantic_ai import (Agent, ApprovalRequired, ConversationTypeAdapter, DeferredToolRequests, DeferredToolResults, ModelRetry, RunContext,
                          Tool, ToolDenied, ToolOutput)
 from pydantic_ai.capabilities import Hooks
 from pydantic_ai.exceptions import AgentRunError, FallbackExceptionGroup, ModelAPIError
+from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, SystemPromptPart, TextPart, UserPromptPart
 
 from agent_service import models
 from agent_service.agents import CHECK, EVIDENCE, FINISH, AgentSpec, ToolSpec
@@ -102,7 +103,8 @@ class Service:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def start(self, org: str, user: str, agent: str, request_id: str, message: str) -> Optional[Run]:
+    async def start(self, org: str, user: str, agent: str, request_id: str, message: str,
+                    history: Sequence[Tuple[str, str]] = ()) -> Optional[Run]:
         worker, at = uuid.uuid4().hex, now()
         run: Run = {
             "id": uuid.uuid4().hex, "client": self.settings.client, "org_id": org, "user_id": user, "request_id": request_id,
@@ -113,7 +115,7 @@ class Service:
         }
         saved, new = await self.store.add(run, worker, self.settings.runs_per_minute)
         if new:
-            self._go(run, worker)
+            self._go(run, worker, history=history)
         return saved
 
     async def decide(self, org: str, id: str, approval: str, approve: bool, by: str) -> Optional[Run]:
@@ -124,9 +126,9 @@ class Service:
             self._go(run, worker, (approve, by))
         return run
 
-    def _go(self, run: Run, worker: str, decision: Optional[tuple] = None) -> None:
+    def _go(self, run: Run, worker: str, decision: Optional[tuple] = None, history: Sequence[Tuple[str, str]] = ()) -> None:
         # Not tied to the request, so that a closed connection doesn't cut the work off
-        task = asyncio.create_task(self._work(run, worker, decision))
+        task = asyncio.create_task(self._work(run, worker, decision, history))
         self._tasks[run["id"]] = task
         task.add_done_callback(lambda _: self._tasks.pop(run["id"], None) if self._tasks.get(run["id"]) is task else None)
 
@@ -136,13 +138,13 @@ class Service:
         if task and seconds > 0:
             await asyncio.wait([task], timeout=seconds)
 
-    async def _work(self, run: Run, worker: str, decision: Optional[tuple]) -> None:
+    async def _work(self, run: Run, worker: str, decision: Optional[tuple], history: Sequence[Tuple[str, str]]) -> None:
         spec = self.agents.get(run["agent"])
         work = Work(self, run, spec, worker)
         beat = asyncio.create_task(self._beat(run["id"], worker))
         try:
             try:
-                await self._advance(work, decision)
+                await self._advance(work, decision, history)
                 if run["status"] == WAITING:
                     await work.save()
                     logger.info("Run %s: waits for a person", run["id"])
@@ -185,7 +187,7 @@ class Service:
             except Exception as error:
                 logger.warning("Run %s: no sign of life saved: %s", id, type(error).__name__)
 
-    async def _advance(self, work: Work, decision: Optional[tuple]) -> None:
+    async def _advance(self, work: Work, decision: Optional[tuple], history: Sequence[Tuple[str, str]]) -> None:
         run, spec = work.run, work.spec
         if not spec:
             raise Stop("failed", "This agent doesn't exist any more")
@@ -209,13 +211,24 @@ class Service:
         if results:
             ended = await agent.run(model=model, deps=work, deferred_tool_results=results, conversation=ConversationTypeAdapter.validate_json(saved))
         else:
-            ended = await agent.run(run["message"], model=model, deps=work)
+            ended = await agent.run(run["message"], model=model, deps=work, message_history=_earlier(spec, history))
         if isinstance(ended.output, DeferredToolRequests):
             asked = [{"id": uuid.uuid4().hex, "call": part.tool_call_id, "tool": part.tool_name, "title": spec.tool(part.tool_name).title,
                       **ended.output.metadata[part.tool_call_id]} for part in ended.output.approvals]
             run.update(status=WAITING, conversation=ConversationTypeAdapter.dump_json(ended.conversation).decode(), approval=asked[0], more=asked[1:])
         else:
             run.update(status="done", **ended.output)
+
+
+def _earlier(spec: AgentSpec, history: Sequence[Tuple[str, str]]) -> Optional[List[ModelMessage]]:
+    """What was said before, as the model gets it."""
+    if not history:
+        return None
+    # With earlier messages, Pydantic AI takes the instructions to be among them, and leaves out its own
+    messages: List[ModelMessage] = [ModelRequest(parts=[SystemPromptPart(spec.instructions)])]
+    for role, content in history:
+        messages.append(ModelRequest(parts=[UserPromptPart(content)]) if role == "user" else ModelResponse(parts=[TextPart(content)]))
+    return messages
 
 
 def _where(error: BaseException) -> str:
