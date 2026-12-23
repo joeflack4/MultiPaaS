@@ -6,7 +6,9 @@
 !agent_service
 !agent_service/**
 !packages
+packages/*
 !packages/python
+packages/python/*
 !packages/python/pyproject.toml
 !packages/python/README.md
 !packages/python/src
