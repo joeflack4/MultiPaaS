@@ -111,7 +111,8 @@ CREATE TABLE IF NOT EXISTS multipaas_once (
 2. It begins a transaction and calls your function, with the connection as `context.db`.
 3. It saves the answer in the same transaction, and commits. Your change and the answer are both saved, or neither is.
 
-- **Use `context.db`** for the change, in an `async def`. What you do on another connection isn't part of the transaction.
+- **Use `context.db`** for the change, in an `async def`. What you do on another connection isn't part of the transaction. Don't end the
+  transaction yourself: that counts as an unknown end.
 - **A change outside your database**, such as a payment, can't be rolled back. Give that system `context.key` as its idempotency
   key. Raise `Refused` only if you know that nothing happened.
 - **A row without an answer** stays. Look what happened before you remove it.

@@ -89,7 +89,10 @@ class _PostgresOnce:
                 return str(saved)
             try:
                 async with db.transaction():
+                    await db.execute("SAVEPOINT multipaas")
                     answer = await work(db)
+                    # Fails if the change ended the transaction itself. Then nobody knows what was saved
+                    await db.execute("RELEASE SAVEPOINT multipaas")
                     await db.execute("UPDATE multipaas_once SET answer = $2 WHERE key = $1", key, answer)
             except Refused:
                 await db.execute("DELETE FROM multipaas_once WHERE key = $1", key)
