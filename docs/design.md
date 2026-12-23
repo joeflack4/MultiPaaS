@@ -91,6 +91,7 @@ A part is built only when CarePath or a client app will use it.
 
 ## Open
 
+- How each client gets their own Mission Control, and how it fits with our frontend. Joe decides from options: [#12](https://github.com/joeflack4/agent-platform/issues/12).
 - A name.
 - Whether clients with sensitive data get their own Google Cloud project. It separates them more, and adds setup.
 - Neon's free plan, or a paid one, for real client data: backups, limits and terms.
