@@ -1,10 +1,10 @@
 name: Python package
 on:
   pull_request:
-    paths: ["packages/python/**", "contract/**", ".github/workflows/python-package.yml"]
+    paths: ["packages/python/**", "contract/**", "agent_service/**", "examples/shop/**", "requirements.txt", ".github/workflows/python-package.yml"]
   push:
     branches: [main]
-    paths: ["packages/python/**", "contract/**", ".github/workflows/python-package.yml"]
+    paths: ["packages/python/**", "contract/**", "agent_service/**", "examples/shop/**", "requirements.txt", ".github/workflows/python-package.yml"]
 permissions:
   contents: read
 jobs:

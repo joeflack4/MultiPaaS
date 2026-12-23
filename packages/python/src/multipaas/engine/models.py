@@ -13,8 +13,8 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.profiles.openai import OpenAIModelProfile
 from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
 
-from agent_service.agents import FINISH, AgentSpec
-from agent_service.config import Settings
+from multipaas.engine.agents import FINISH, AgentSpec
+from multipaas.engine.settings import EngineSettings as Settings
 
 HIGH_PRICE = 1e-6  # Dollars for a token when the provider names no price. Too high on purpose, so that the limits hold
 RESERVED = 0.005  # Dollars set aside before each call, so that calls at the same time can't pass a limit together

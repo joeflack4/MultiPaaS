@@ -42,16 +42,18 @@ class _Tool:
 
 
 class Tools:
-    """`client_name` is your client's name (AGENTS_CLIENT), and `pass_key` the key that the service signs passes with.
+    """`client_name` is your client's name (AGENTS_CLIENT), and `pass_key` the key that the service signs passes with. `handle`
+    needs both; tools that only run inside your app, with `multipaas.engine`, need neither.
     `once` is needed for tools that change something. `on_error(error, tool)` is told about an error that was answered
     with a 500; without it, only its kind and place are logged."""
 
-    def __init__(self, client_name: str, pass_key: str, once: Optional[Once] = None, *,
+    def __init__(self, client_name: Optional[str] = None, pass_key: Optional[str] = None, once: Optional[Once] = None, *,
                  on_error: Optional[Callable[[BaseException, str], None]] = None, clock: Callable[[], float] = time.time):
-        if not client_name:
-            raise ValueError("client_name is missing")
-        if not isinstance(pass_key, str) or len(pass_key) < 32:
-            raise ValueError("pass_key needs at least 32 characters")
+        if client_name is not None or pass_key is not None:
+            if not client_name:
+                raise ValueError("client_name is missing")
+            if not isinstance(pass_key, str) or len(pass_key) < 32:
+                raise ValueError("pass_key needs at least 32 characters")
         self.client_name, self._key, self._once, self._clock = client_name, pass_key, once, clock
         self._on_error = on_error
         self._tools: dict[str, _Tool] = {}
@@ -107,9 +109,15 @@ class Tools:
         arrived. Returns the status and the JSON to answer with."""
         if not isinstance(body, bytes):
             raise TypeError("body has to be the bytes as they arrived")
+        if self._key is None:
+            raise ValueError("handle needs client_name and pass_key")
         context = self._read_pass(tool, authorization, body)
         if not context:
             return 401, {"error": "Wrong pass"}
+        return await self._from_body(tool, body, context)
+
+    async def _from_body(self, tool: str, body: bytes, context: Context) -> tuple[int, Answer]:
+        """What follows the pass. `multipaas.engine` comes in here, so that limits and errors are the same without HTTP."""
         if len(body) > MAX_BYTES:
             return 413, {"error": "Too long"}
         arguments = _arguments(body)
@@ -171,7 +179,7 @@ class Tools:
             return None
         try:
             # The times are checked below, against our clock and without leeway
-            claims = jwt.decode(token, self._key, algorithms=["HS256"], options={
+            claims = jwt.decode(token, self._key or "", algorithms=["HS256"], options={
                 "verify_exp": False, "verify_iat": False, "verify_nbf": False, "verify_aud": False, "verify_iss": False})
             right = (claims["iss"] == "agent-service" and claims["aud"] == self.client_name and claims["tool"] == tool
                      and claims["body_sha256"] == hashlib.sha256(body).hexdigest()

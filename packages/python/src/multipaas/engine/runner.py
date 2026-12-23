@@ -12,11 +12,13 @@ from pydantic_ai.capabilities import Hooks
 from pydantic_ai.exceptions import AgentRunError, FallbackExceptionGroup, ModelAPIError
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, SystemPromptPart, TextPart, UserPromptPart
 
-from agent_service import models, scope
-from agent_service.agents import CHECK, EVIDENCE, FINISH, REFUSED, AgentSpec, ToolSpec
-from agent_service.config import Settings
-from agent_service.store import RUNNING, WAITING, Run, Store
-from agent_service.tools import NOT_TEXT, AppTools, Refused, Unknown, action_key, clean
+from multipaas.engine import models, scope
+from multipaas.engine.agents import CHECK, EVIDENCE, FINISH, REFUSED, AgentSpec, ToolSpec
+from multipaas.engine.calls import NOT_TEXT, ToolCaller, Unknown, action_key, clean
+from multipaas.engine.rules import ASK, Rule, judge
+from multipaas.engine.settings import EngineSettings
+from multipaas.engine.store import RUNNING, WAITING, Run, Store
+from multipaas.errors import Refused
 
 logger = logging.getLogger(__name__)
 KEPT_FOR_FINISH = 2  # Model calls at the end that can only finish, so that the work is handed over with a summary
@@ -129,8 +131,11 @@ class Work:
 
 
 class Service:
-    def __init__(self, settings: Settings, agents: Dict[str, AgentSpec], store: Store, tools: AppTools, model: Any = None):
+    def __init__(self, settings: EngineSettings, agents: Dict[str, AgentSpec], store: Store, tools: ToolCaller, model: Any = None,
+                 rules: Sequence[Rule] = ()):
         self.settings, self.agents, self.store, self.tools = settings, agents, store, tools
+        self.rules = tuple(rules)
+        self._sweeping: Optional[asyncio.Task] = None
         self._model = model
         self._tasks: Dict[str, asyncio.Task] = {}
         self._built = {name: build(spec) for name, spec in agents.items()}
@@ -139,6 +144,29 @@ class Service:
 
     def model(self, agent: str) -> Any:
         return self._model or self._hosted or self._mocks[agent]
+
+    async def open(self) -> None:
+        await self.store.open()
+        self._sweeping = asyncio.create_task(self._sweep())
+
+    async def shutdown(self) -> None:
+        """Wait for the runs that are about to end, then close what was opened."""
+        if self._sweeping:
+            self._sweeping.cancel()
+        await self.close()
+        await self.tools.close()
+        await self.store.close()
+
+    async def _sweep(self) -> None:
+        """End runs that were cut off, for example because the service was restarted."""
+        while True:
+            try:
+                ended = await self.store.cut_off(self.settings.stale_seconds, CUT_OFF)
+                if ended:
+                    logger.warning("%s cut-off runs ended", ended)
+            except Exception as error:
+                logger.warning("Looking for cut-off runs failed: %s", type(error).__name__)
+            await asyncio.sleep(self.settings.stale_seconds / 2)
 
     async def close(self) -> None:
         tasks = list(self._tasks.values())
@@ -247,7 +275,7 @@ class Service:
             approve, by = decision
             asked = run["approval"]
             work.step(kind="approval", tool=asked["tool"], arguments=asked["arguments"], evidence=asked.get("evidence", []), approved=approve, by=by,
-                      rule="This tool is set to ask, so a person decides")
+                      rule="A rule of the app asks for a person" if asked.get("by_rule") else "This tool is set to ask, so a person decides")
             run["decided"][asked["call"]] = approve
             run["approval"] = None
             if run["more"]:  # The model asked for several at once. Each is decided by itself
@@ -404,10 +432,17 @@ async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, 
         if missing:
             return await note("Refused: the facts don't support this", {
                 "error": f"There isn't enough evidence for this. {' '.join(missing)} Hand the work over if you can't settle it"}, True, evidence=evidence)
-        if mode == "ask":
-            raise ApprovalRequired(metadata={"arguments": arguments, "evidence": evidence})
-    if ctx.tool_call_approved:
+    else:
+        evidence = []
         work.approved.remove(tool.name)
+    ruling, why = await judge(work.service.rules, work.run, tool.name, arguments, key, work.service.settings.tool_seconds)
+    if why:  # The app's own rules can only make things stricter, so they come after ours
+        return await note("Refused: a rule of the app", {"error": why}, True)
+    if not ctx.tool_call_approved and (mode == "ask" or ruling == ASK):
+        by_rule = {} if mode == "ask" else {"by_rule": True}
+        raise ApprovalRequired(metadata={"arguments": arguments, "evidence": evidence, **by_rule})
+    if work.service.rules:
+        await work.still_ours()  # A rule may have taken a while
     allowed = "Allowed: a person approved it" if ctx.tool_call_approved else "Allowed: this tool is on" if tool.changes else "Allowed: it only reads"
     if not tool.changes:
         return await note(allowed, await _read(work, tool.name, arguments))

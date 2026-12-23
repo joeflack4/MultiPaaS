@@ -5,4 +5,10 @@
 !cloudbuild.yaml
 !agent_service
 !agent_service/**
+!packages
+!packages/python
+!packages/python/pyproject.toml
+!packages/python/README.md
+!packages/python/src
+!packages/python/src/**
 **/__pycache__
