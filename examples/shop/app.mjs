@@ -14,6 +14,7 @@ const orders = new Map([
   ['2001', { org: 'other-shop', item: 'Lamp', price: 80, reported: 'It arrived broken', refunded: 0 }],
 ])
 const done = new Map() // Changes made, by Idempotency-Key, so that none happens twice
+const refundedBy = new Map() // Which run refunded which order
 
 // ---- The pass that comes with each tool call
 
@@ -39,28 +40,30 @@ const tools = {
     const { org: _, ...shown } = found
     return [200, { order, ...shown }]
   },
-  refund_order({ order, amount }, { org }) {
+  refund_order({ order, amount }, { org, run }) {
     const found = orders.get(order)
     if (found?.org !== org) return [404, { error: 'There is no such order' }]
     if (found.refunded) return [409, { error: 'It was refunded already' }]
     if (amount !== found.price) return [422, { error: `The refund has to be the full price, ${found.price}` }]
     found.refunded = amount
+    refundedBy.set(run, order)
     return [200, { status: 'refunded', amount }]
   },
-  // Asked before the agent may say "done". Looks at the shop's own data, not at what the agent said
-  check(_, { org }) {
-    const refunds = [...orders.values()].filter((o) => o.org === org && o.refunded === o.price)
-    return [200, { confirmed: refunds.length > 0, detail: refunds.length ? 'The refund is in the books.' : 'The books have no refund.' }]
+  // Asked before the agent may say "done". Looks at the shop's own data, not at what the agent said, and only at this run:
+  // an earlier refund says nothing about this one
+  check(_, { org, run }) {
+    const found = orders.get(refundedBy.get(run))
+    const confirmed = found?.org === org && found.refunded === found.price
+    return [200, { confirmed, detail: confirmed ? 'The refund is in the books.' : 'The books have no refund for this request.' }]
   },
 }
 
 function useTool(name, request, body) {
   const pass = Object.hasOwn(tools, name) && readPass(request.headers.authorization, name, body)
   if (!pass) return [401, { error: 'Wrong pass' }]
-  const key = request.headers['idempotency-key']
-  if (name === 'refund_order' && done.has(key)) return done.get(key)
+  if (name === 'refund_order' && done.has(pass.key)) return done.get(pass.key)
   const answer = tools[name](JSON.parse(body).arguments, pass)
-  if (name === 'refund_order' && answer[0] === 200) done.set(key, answer)
+  if (name === 'refund_order' && answer[0] === 200) done.set(pass.key, answer)
   return answer
 }
 
@@ -85,7 +88,7 @@ const LABEL = { running: 'Working on it', waiting_for_approval: 'Needs your appr
 function page(runs) {
   const rows = [...orders].filter(([, o]) => o.org === ORG).map(([id, o]) =>
     `<tr><td>${id}</td><td>${esc(o.item)}</td><td>$${o.price.toFixed(2)}</td><td>${o.refunded ? 'Refunded' : 'Paid'}</td></tr>`).join('')
-  const cards = runs.map((run) => `<article><header><b>${esc(run.message)}</b><span class="${run.status}">${LABEL[run.status]}</span></header>
+  const cards = runs.map((run) => `<article><header><b>${esc(run.message)}</b><span class="${run.status}">${run.outcome === 'handed_over' ? 'Passed to a person' : LABEL[run.status]}</span></header>
     <ol>${run.steps.filter((s) => s.kind !== 'model').map((s) => `<li>${esc(
       s.kind === 'approval' ? `${s.approved ? 'Approved' : 'Refused'} by ${s.by}` : s.kind === 'finish' ? `Finished: ${s.outcome}` : `Used ${s.tool}`)}
       <small>${esc(s.rule)}</small></li>`).join('')}</ol>
@@ -95,7 +98,7 @@ function page(runs) {
     ${run.answer ? `<p class="answer">${esc(run.answer)}</p>` : ''}${run.reason ? `<p>${esc(run.reason)}</p>` : ''}
     <footer>${esc(run.model)}, ${run.model_calls} model calls, $${run.cost_usd.toFixed(5)}</footer></article>`).join('')
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Demo shop</title>${runs.some((r) => r.status === 'running') ? '<meta http-equiv="refresh" content="2">' : ''}<style>
+<title>Demo shop</title><link rel="icon" href="data:,">${runs.some((r) => r.status === 'running') ? '<meta http-equiv="refresh" content="2">' : ''}<style>
 body{font:16px/1.5 system-ui;max-width:680px;margin:0 auto;padding:24px 16px;color:#1c2430;background:#f6f7f9}
 h1{margin:0}table{width:100%;border-collapse:collapse;background:#fff}td,th{text-align:left;padding:8px;border-bottom:1px solid #dde1e7}
 article{background:#fff;border:1px solid #dde1e7;border-radius:10px;padding:16px;margin:16px 0}article header{display:flex;gap:12px;justify-content:space-between}

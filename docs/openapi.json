@@ -160,6 +160,7 @@
       "required": true,
       "schema": {
        "type": "string",
+       "pattern": "^[0-9a-f]{32}$",
        "title": "Id"
       }
      },
@@ -225,6 +226,7 @@
       "required": true,
       "schema": {
        "type": "string",
+       "pattern": "^[0-9a-f]{32}$",
        "title": "Id"
       }
      },
@@ -300,6 +302,7 @@
       "required": true,
       "schema": {
        "type": "string",
+       "pattern": "^[0-9a-f]{32}$",
        "title": "Id"
       }
      },
@@ -470,6 +473,10 @@
       "type": "string",
       "title": "Model"
      },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     },
      "status": {
       "type": "string",
       "enum": [
@@ -596,6 +603,7 @@
      "agent",
      "agent_version",
      "model",
+     "message",
      "status",
      "reason",
      "outcome",

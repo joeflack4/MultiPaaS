@@ -19,15 +19,14 @@ class Store(Protocol):
     async def close(self) -> None: ...
     async def ping(self) -> None: ...
 
-    async def add(self, run: Run, worker: str) -> Tuple[Run, bool]:
-        """Save a new run. If the company used this request_id before, return that run and False."""
+    async def add(self, run: Run, worker: str, per_minute: int) -> Tuple[Optional[Run], bool]:
+        """Save a new run. If the company used this request_id before, return that run and False. None: too many in a minute."""
 
     async def get(self, org: str, id: str) -> Optional[Run]: ...
     async def recent(self, org: str, limit: int) -> List[Run]: ...
-    async def started_since(self, org: str, seconds: float) -> int: ...
 
     async def save(self, run: Run, worker: str) -> bool:
-        """Save a run that this worker is on. False: it isn't any more, so the worker has to stop."""
+        """Save a run that this worker is on. False: it isn't any more, or it would wait although someone asked to stop it."""
 
     async def alive(self, id: str, worker: str) -> Tuple[bool, bool]:
         """Show a sign of life. Returns whether the run is still this worker's, and whether someone asked to stop it."""
@@ -47,8 +46,8 @@ class Store(Protocol):
     async def end_action(self, key: str, result: Optional[Dict[str, Any]]) -> None:
         """The change is done, with this result. None: it didn't happen, so it may be tried again."""
 
-    async def spend(self, usd: float) -> float:
-        """Add to today's cost, and return the total."""
+    async def spend(self, org: str, usd: float) -> Tuple[float, float]:
+        """Add to today's cost. Returns the totals of all companies and of this one."""
 
 
 def _stopped(run: Run, status: str, why: str) -> Run:
@@ -65,7 +64,7 @@ class MemoryStore:
     def __init__(self) -> None:
         self._runs: Dict[str, Dict[str, Any]] = {}  # id: {"doc" as JSON, "worker", "seen", "stop", "made"}
         self._actions: Dict[str, Dict[str, Any]] = {}
-        self._spent: Dict[str, float] = {}
+        self._spent: Dict[Tuple[str, str], float] = {}
 
     async def open(self) -> None: ...
     async def close(self) -> None: ...
@@ -75,11 +74,14 @@ class MemoryStore:
         row = self._runs.get(id)
         return row if row and json.loads(row["doc"])["org_id"] == org else None
 
-    async def add(self, run: Run, worker: str) -> Tuple[Run, bool]:
+    async def add(self, run: Run, worker: str, per_minute: int) -> Tuple[Optional[Run], bool]:
         for row in self._runs.values():
             other = json.loads(row["doc"])
             if (other["org_id"], other["request_id"]) == (run["org_id"], run["request_id"]):
                 return other, False
+        since = time.monotonic() - 60
+        if sum(row["made"] > since and json.loads(row["doc"])["org_id"] == run["org_id"] for row in self._runs.values()) >= per_minute:
+            return None, False
         self._runs[run["id"]] = {"doc": json.dumps(run), "worker": worker, "seen": time.monotonic(), "stop": False, "made": time.monotonic()}
         return run, True
 
@@ -91,13 +93,11 @@ class MemoryStore:
         rows = sorted(self._runs.values(), key=lambda row: -row["made"])
         return [run for run in (json.loads(row["doc"]) for row in rows) if run["org_id"] == org][:limit]
 
-    async def started_since(self, org: str, seconds: float) -> int:
-        since = time.monotonic() - seconds
-        return sum(row["made"] > since and json.loads(row["doc"])["org_id"] == org for row in self._runs.values())
-
     async def save(self, run: Run, worker: str) -> bool:
         row = self._runs.get(run["id"])
         if not row or row["worker"] != worker or json.loads(row["doc"])["status"] != RUNNING:
+            return False
+        if run["status"] == WAITING and row["stop"]:
             return False
         row.update(doc=json.dumps(run), seen=time.monotonic())
         return True
@@ -147,9 +147,10 @@ class MemoryStore:
         else:
             self._actions[key] = {"state": "done", "result": result}
 
-    async def spend(self, usd: float) -> float:
-        self._spent[today()] = self._spent.get(today(), 0.0) + usd
-        return self._spent[today()]
+    async def spend(self, org: str, usd: float) -> Tuple[float, float]:
+        day = today()
+        self._spent[day, org] = self._spent.get((day, org), 0.0) + usd
+        return sum(spent for (when, _), spent in self._spent.items() if when == day), self._spent[day, org]
 
 
 SCHEMA = """
@@ -163,7 +164,8 @@ CREATE INDEX IF NOT EXISTS agent_runs_running ON agent_runs (seen_at) WHERE stat
 CREATE TABLE IF NOT EXISTS agent_actions (
     key text PRIMARY KEY, run_id text NOT NULL REFERENCES agent_runs (id) ON DELETE CASCADE, state text NOT NULL, result jsonb,
     created_at timestamptz NOT NULL DEFAULT now());
-CREATE TABLE IF NOT EXISTS agent_spend (day date PRIMARY KEY, usd double precision NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_spend (
+    day date NOT NULL, org_id text NOT NULL, usd double precision NOT NULL, PRIMARY KEY (day, org_id));
 """
 
 
@@ -192,14 +194,19 @@ class PostgresStore:
     async def ping(self) -> None:
         await self._pool.fetchval("SELECT 1")
 
-    async def add(self, run: Run, worker: str) -> Tuple[Run, bool]:
-        new = await self._pool.fetchval(
-            "INSERT INTO agent_runs (id, org_id, request_id, status, worker, doc) VALUES ($1, $2, $3, $4, $5, $6) "
-            "ON CONFLICT (org_id, request_id) DO NOTHING RETURNING id",
-            run["id"], run["org_id"], run["request_id"], run["status"], worker, run)
-        if new:
+    async def add(self, run: Run, worker: str, per_minute: int) -> Tuple[Optional[Run], bool]:
+        async with self._pool.acquire() as connection, connection.transaction():
+            # One at a time for each company, so that requests at the same time are counted too
+            await connection.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 7241))", run["org_id"])
+            before = await connection.fetchval("SELECT doc FROM agent_runs WHERE org_id = $1 AND request_id = $2", run["org_id"], run["request_id"])
+            if before:
+                return before, False
+            if await connection.fetchval("SELECT count(*) FROM agent_runs WHERE org_id = $1 AND created_at > now() - interval '1 minute'",
+                                         run["org_id"]) >= per_minute:
+                return None, False
+            await connection.execute("INSERT INTO agent_runs (id, org_id, request_id, status, worker, doc) VALUES ($1, $2, $3, $4, $5, $6)",
+                                     run["id"], run["org_id"], run["request_id"], run["status"], worker, run)
             return run, True
-        return await self._pool.fetchval("SELECT doc FROM agent_runs WHERE org_id = $1 AND request_id = $2", run["org_id"], run["request_id"]), False
 
     async def get(self, org: str, id: str) -> Optional[Run]:
         return await self._pool.fetchval("SELECT doc FROM agent_runs WHERE id = $1 AND org_id = $2", id, org)
@@ -208,14 +215,10 @@ class PostgresStore:
         rows = await self._pool.fetch("SELECT doc FROM agent_runs WHERE org_id = $1 ORDER BY created_at DESC LIMIT $2", org, limit)
         return [row["doc"] for row in rows]
 
-    async def started_since(self, org: str, seconds: float) -> int:
-        return await self._pool.fetchval(
-            "SELECT count(*) FROM agent_runs WHERE org_id = $1 AND created_at > now() - make_interval(secs => $2)", org, float(seconds))
-
     async def save(self, run: Run, worker: str) -> bool:
         return bool(await self._pool.fetchval(
             "UPDATE agent_runs SET doc = $3, status = $4, approval_id = $5, seen_at = now() "
-            "WHERE id = $1 AND worker = $2 AND status = 'running' RETURNING id",
+            "WHERE id = $1 AND worker = $2 AND status = 'running' AND NOT (stop AND $4 = 'waiting_for_approval') RETURNING id",
             run["id"], worker, run, run["status"], (run["approval"] or {}).get("id")))
 
     async def alive(self, id: str, worker: str) -> Tuple[bool, bool]:
@@ -262,10 +265,14 @@ class PostgresStore:
         else:
             await self._pool.execute("UPDATE agent_actions SET state = 'done', result = $2 WHERE key = $1", key, result)
 
-    async def spend(self, usd: float) -> float:
-        return await self._pool.fetchval(
-            "INSERT INTO agent_spend (day, usd) VALUES ($1::text::date, $2) ON CONFLICT (day) DO UPDATE SET usd = agent_spend.usd + $2 "
-            "RETURNING usd", today(), float(usd))
+    async def spend(self, org: str, usd: float) -> Tuple[float, float]:
+        day = today()
+        async with self._pool.acquire() as connection, connection.transaction():
+            await connection.execute("SELECT pg_advisory_xact_lock(7241002)")  # So that each one sees what the others added
+            own = await connection.fetchval(
+                "INSERT INTO agent_spend (day, org_id, usd) VALUES ($1::text::date, $2, $3) "
+                "ON CONFLICT (day, org_id) DO UPDATE SET usd = agent_spend.usd + $3 RETURNING usd", day, org, float(usd))
+            return await connection.fetchval("SELECT sum(usd) FROM agent_spend WHERE day = $1::text::date", day), own
 
 
 def make_store(url: Optional[str]) -> Store:

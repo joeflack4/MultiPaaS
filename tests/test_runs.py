@@ -189,9 +189,144 @@ def test_cost_limits_for_a_run_and_a_day(database):
         async with running(database, says([FIND], [GIVE_UP]), model_name="priced", model_api_key="k", usd_per_run=0.000001) as c:
             run = await c.start()
             assert run["status"] == "failed" and run["reason"] == "It reached its cost limit" and run["cost_usd"] > 0
-            c.service.settings = c.service.settings.model_copy(update={"usd_per_run": 1, "usd_per_day": run["cost_usd"] / 2})
+            c.service.settings = c.service.settings.model_copy(update={"usd_per_run": 1, "usd_per_day": 0.0})
             later = await c.start("r2")
             assert later["reason"] == "Today's cost limit is reached" and later["model_calls"] == 0
+    go(test())
+
+
+def test_one_company_cannot_use_up_the_days_money(database):
+    async def test():
+        async with running(database, says([GIVE_UP]), model_name="priced", model_api_key="k", usd_per_day_per_company=0.01) as c:
+            await c.service.store.spend("org1", 0.0099)
+            assert (await c.start())["reason"] == "Today's cost limit is reached"
+            assert (await c.start(org="org2"))["status"] == "done"
+            everyone, own = await c.service.store.spend("org1", 0)
+            assert own == pytest.approx(0.0099) and everyone < 0.0102  # What was set aside is given back
+    go(test())
+
+
+def test_runs_at_the_same_time_cannot_pass_the_cost_limit_together(database):
+    async def test():
+        model = says([GIVE_UP])
+        async with running(database, model, model_name="priced", model_api_key="k", usd_per_day=0.01) as c:
+            async def slowly(*_):
+                await asyncio.sleep(0.5)
+                return [GIVE_UP]
+            c.service._model = says(slowly)
+            runs = await asyncio.gather(*(c.start(f"r{n}") for n in range(12)))
+            assert sum(run["status"] == "done" for run in runs) == 2  # 0.005 is set aside for each
+    go(test())
+
+
+def test_an_approved_change_is_made_even_near_the_limit_on_model_calls(database):
+    async def test():
+        both = [REFUND, ("refund_order", {"order": "1002", "amount": 12})]
+        async with running(database, says([FIND], [("find_order", {"order": "1002"})], both, [DONE]), model_calls_per_run=5) as c:
+            run = await c.start()
+            ended = (await c.decide((await c.decide(run)).json())).json()
+            assert c.app.used("refund_order") == 2 and ended["status"] == "done"
+    go(test())
+
+
+def test_the_same_number_written_differently_is_the_same_change(database):
+    async def test():
+        turns = [[("refund_order", {"order": "1002", "amount": amount})] for amount in (12, 12.0)]
+        async with running(database, says(*turns, [DONE]), shop(refund_order="on")) as c:
+            await c.start()
+            assert c.app.used("refund_order") == 1
+    go(test())
+
+
+def test_a_change_is_on_record_even_when_the_service_then_fails(database):
+    async def test():
+        async with running(database, says([REFUND], [DONE]), shop(refund_order="on")) as c:
+            async def broken(*_):
+                raise ConnectionError
+            c.service.store.end_action = broken
+            run = await c.start()
+            assert run["status"] == "failed" and run["steps"][-1]["result"] == {"status": "refunded"}
+    go(test())
+
+
+ODD = {"nul": b'{"a": "x\\u0000y"}', "surrogate": b'{"a": "x\\ud800y"}', "nan": b'{"a": NaN}'}
+
+
+@pytest.mark.parametrize("kind", ODD)
+def test_odd_characters_from_the_app(database, kind):
+    async def test():
+        app = App()
+        app.answers["refund_order"] = httpx.Response(200, content=ODD[kind])
+        async with running(database, says([REFUND], [GIVE_UP]), shop(refund_order="on"), app) as c:
+            run = await c.start()
+            step = next(s for s in run["steps"] if s.get("tool") == "refund_order")
+            assert run["status"] == "done" and (step["result"] == {"a": "xy"} or kind == "nan" and "may or may not" in step["result"]["error"])
+            assert len((await c.http.get("/v1/runs", headers={"X-Org-Id": "org1"})).json()) == 1
+    go(test())
+
+
+def test_odd_characters_from_outside_and_from_the_model(database):
+    async def test():
+        async with running(database, says([("find_order", {"order": "\x00"})], [("find_order", {"ctx": 1, "order": "1001"})],
+                                          [("finish", {"outcome": "handed_over", "answer": "a\x00b"})])) as c:
+            for text in ("a\\u0000", "a\\ud800"):
+                body = '{"request_id": "x", "agent": "support", "user_id": "u", "message": "%s"}' % text
+                answer = await c.http.post("/v1/runs", content=body, headers={"X-Org-Id": "org1", "Content-Type": "application/json"})
+                assert answer.status_code == 422
+            assert (await c.get("a%00b")).status_code == 422
+            run = await c.start()
+            assert run["answer"] == "ab" and rules(run)[:2] == ["Refused: wrong arguments"] * 2 and run["message"] == "Order 1001 broke"
+    go(test())
+
+
+def test_an_app_that_answers_drop_by_drop_does_not_hold_a_run_up():
+    class Drops(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            while True:
+                yield b" "
+                await asyncio.sleep(0.05)
+
+    async def test():
+        app = App()
+        app.answers["refund_order"] = httpx.Response(200, stream=Drops())
+        async with running(None, says([REFUND], [GIVE_UP]), shop(refund_order="on"), app, tool_seconds=0.4) as c:
+            run = await c.start(wait=5)
+            assert run["status"] == "done" and "may or may not" in run["steps"][1]["result"]["error"]
+    go(test())
+
+
+def test_an_error_nobody_expected_shows_and_logs_only_its_kind(caplog):
+    async def test():
+        async with running(None) as c:
+            async def broken(*_):
+                raise RuntimeError("SECRET")
+            c.service.store.recent = broken
+            answer = await c.http.get("/v1/runs", headers={"X-Org-Id": "org1"})
+            assert answer.status_code == 500 and "SECRET" not in answer.text + caplog.text and "RuntimeError" in caplog.text
+    go(test())
+
+
+def test_a_stop_just_before_a_run_starts_to_wait_is_not_lost(database):
+    async def test():
+        async with running(database) as c:
+            save = c.service.store.save
+
+            async def stopped_first(run, worker):
+                if run["status"] == "waiting_for_approval":
+                    await c.service.store.stop("org1", run["id"], "boss")
+                return await save(run, worker)
+            c.service.store.save = stopped_first
+            assert (await c.start())["status"] == "stopped"
+    go(test())
+
+
+def test_the_limit_on_runs_holds_for_requests_at_the_same_time_but_not_for_a_repeated_one(database):
+    async def test():
+        async with running(database, says([GIVE_UP]), runs_per_minute=2) as c:
+            bodies = [{"request_id": f"r{n}", "agent": "support", "user_id": "u1", "message": "x"} for n in range(20)]
+            codes = [(await_.status_code, body) for await_, body in zip(await asyncio.gather(*(c.post("", b) for b in bodies)), bodies)]
+            made = [body for code, body in codes if code == 200]
+            assert len(made) == 2 and (await c.post("", made[0])).status_code == 200
     go(test())
 
 

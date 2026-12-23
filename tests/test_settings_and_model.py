@@ -2,7 +2,8 @@
 import asyncio
 import json
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -25,9 +26,11 @@ class _Host(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.asked.append(body)
         busy = body["model"] == "first"
+        if body["model"] == "slow":
+            time.sleep(1.5)
         data = json.dumps({"error": {"message": "overloaded"}} if busy else {
             "id": "1", "object": "chat.completion", "created": 1, "model": "m",
-            "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15, "cost": 0.00012},
+            "usage": None if body["model"] == "silent" else {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15, "cost": 0.00012},
             "choices": [{"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": None, "tool_calls": [
                 {"id": "c", "type": "function", "function": {"name": "finish", "arguments": '{"outcome": "handed_over", "answer": "Hello"}'}}]}}],
         }).encode()
@@ -42,7 +45,7 @@ class _Host(BaseHTTPRequestHandler):
 
 
 def test_a_backup_model_answers_and_the_reported_price_is_kept():
-    host = HTTPServer(("127.0.0.1", 0), _Host)
+    host = ThreadingHTTPServer(("127.0.0.1", 0), _Host)
     threading.Thread(target=host.serve_forever, daemon=True).start()
 
     try:
@@ -53,7 +56,16 @@ def test_a_backup_model_answers_and_the_reported_price_is_kept():
                 run = await c.start()
                 assert (run["answer"], run["cost_usd"], run["tokens_in"]) == ("Hello", 0.00012, 10)
         asyncio.run(go())
+
+        async def trouble():
+            async with running(None, None, **{**chosen, "backup_models": "first"}, model_name="first") as c:
+                assert (await c.start())["reason"] == "The model couldn't be reached"
+            async with running(None, None, **{**chosen, "backup_models": ""}, model_name="silent") as c:
+                assert (await c.start())["cost_usd"] == 0.005  # It didn't say, so the most is assumed
+            async with running(None, None, **{**chosen, "backup_models": ""}, model_name="slow", model_seconds=0.2) as c:
+                assert (await c.start())["reason"] == "The model couldn't be reached"
         assert [body["model"] for body in _Host.asked][-1] == "second"
+        asyncio.run(trouble())
         assert '"strict": true' not in json.dumps(_Host.asked)  # It doubled the price on one route
     finally:
         host.shutdown()

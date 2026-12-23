@@ -20,7 +20,7 @@
         {
           "name": "refund_order",
           "title": "Refund an order",
-          "description": "Refund an order's full price. A person has to approve it.",
+          "description": "Refund an order's full price. A person is asked first, before you get the answer. \"refunded\" means that the money is on its way.",
           "changes": true,
           "mode": "ask",
           "parameters": {
