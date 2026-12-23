@@ -1,0 +1,4 @@
+*
+!agent_service/**
+!requirements.txt
+**/__pycache__

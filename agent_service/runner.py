@@ -97,7 +97,7 @@ class Service:
     async def close(self) -> None:
         tasks = list(self._tasks.values())
         if tasks:
-            await asyncio.wait(tasks, timeout=8)
+            await asyncio.wait(tasks, timeout=6)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
