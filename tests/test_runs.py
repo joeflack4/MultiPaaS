@@ -119,6 +119,34 @@ def test_a_run_can_make_a_tool_stricter_but_never_looser(database, file, asked, 
     go(test())
 
 
+@pytest.mark.parametrize("off", ["file", "run"])
+def test_a_tool_that_is_off_is_not_offered_and_a_call_to_it_is_still_refused(database, off):
+    async def test():
+        model = says([REFUND], [FIND], [GIVE_UP])
+        agents = shop(refund_order="off") if off == "file" else shop()
+        async with running(database, model, agents) as c:
+            run = await c.start(**({"tools": {"refund_order": "off"}} if off == "run" else {}))
+            assert model.seen == [{"find_order", "finish"}] * 3
+            assert rules(run)[0] == "Refused: this tool is switched off" and run["status"] == "done" and not c.app.used("refund_order")
+    go(test())
+
+
+@pytest.mark.parametrize("approve", [True, False])
+def test_a_tool_switched_off_while_a_run_waits_is_decided_and_then_gone(database, approve):
+    async def test():
+        model = says([REFUND], [GIVE_UP])
+        async with running(database, model) as c:
+            run = await c.start()
+            saved = {**await c.service.store.get("org1", run["id"]), "tools": {"refund_order": "off"}}
+            if database:
+                await c.service.store._pool.execute("UPDATE agent_runs SET doc = $1", saved)
+            else:
+                c.service.store._runs[run["id"]]["doc"] = json.dumps(saved)
+            ended = (await c.decide(run, approve=approve)).json()
+            assert ended["outcome"] == "handed_over" and not c.app.used("refund_order") and "refund_order" not in model.seen[-1]
+    go(test())
+
+
 def test_the_stricter_tools_are_for_one_run_only(database):
     async def test():
         async with running(database, says([FIND], [GIVE_UP])) as c:
