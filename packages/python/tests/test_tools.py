@@ -10,7 +10,7 @@ from typing import Any
 import jwt
 import pytest
 
-from multipaas import Context, MemoryOnce, Refused, Tools
+from multipaas import Context, Refused, Tools, memory_once
 
 CONTRACT = json.loads((Path(__file__).parents[3] / "contract" / "passes.json").read_text())
 KEY = CONTRACT["key"]
@@ -28,12 +28,12 @@ def call(tool: str, arguments: Any = None, *, key: str = "k" * 64, body: bytes |
 
 
 def make() -> Tools:
-    return Tools("shop", KEY, MemoryOnce())
+    return Tools("shop", KEY, memory_once())
 
 
 @pytest.mark.parametrize("case", CONTRACT["cases"], ids=[case["name"] for case in CONTRACT["cases"]])
 def test_contract(case: dict[str, Any]) -> None:
-    tools, seen = Tools(CONTRACT["client"], KEY, MemoryOnce(), clock=lambda: CONTRACT["now"]), []
+    tools, seen = Tools(CONTRACT["client"], KEY, memory_once(), clock=lambda: CONTRACT["now"]), []
 
     @tools.change(case["tool"])
     def use(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
@@ -48,7 +48,7 @@ def test_contract(case: dict[str, Any]) -> None:
 
 
 def test_expires_exactly_at_exp() -> None:
-    tools = Tools("shop", KEY, MemoryOnce(), clock=lambda: 1000.0)
+    tools = Tools("shop", KEY, memory_once(), clock=lambda: 1000.0)
     tools.read("look")(lambda arguments, context: {})
     assert run(tools.handle(*call("look", exp=1001)))[0] == 200
     assert run(tools.handle(*call("look", exp=1000)))[0] == 401
@@ -73,8 +73,9 @@ def test_the_pass_is_checked_before_anything_else() -> None:
 def test_requests_that_cannot_be_used() -> None:
     tools = make()
     tools.read("look")(lambda arguments, context: {})
-    for body, status in [(b"x" * 70_000, 413), (b"not json", 400), (b'{"arguments": [1]}', 400), (b"[1]", 400),
-                         (b'{"arguments": {"n": NaN}}', 400), (b"[" * 60_000, 400)]:
+    for body, status in [(b"x" * 70_000, 413), (b"not json", 422), (b'{"arguments": [1]}', 422), (b"[1]", 422),
+                         (b'{"arguments": {"n": NaN}}', 422), (b"[" * 60_000, 422),
+                         ('{"arguments": {}}'.encode("utf-16"), 422)]:
         assert run(tools.handle(*call("look", body=body)))[0] == status
     assert run(tools.handle(*call("unknown")))[0] == 404
 
@@ -164,7 +165,7 @@ def test_refused_changes_nothing_and_may_be_tried_again() -> None:
         return {"ok": True}
 
     status, answer = run(tools.handle(*call("refund")))
-    assert status == 409 and answer["error"].startswith("Not yet") and len(answer["error"]) == 500
+    assert status == 422 and answer["error"].startswith("Not yet") and len(answer["error"]) == 500
     assert run(tools.handle(*call("refund"))) == (200, {"ok": True})
 
 
@@ -182,19 +183,65 @@ def test_half_an_emoji_can_still_be_sent() -> None:
     assert run(tools.handle(*call("look"))) == (200, {"x": "a?"})
 
 
+def test_evidence_is_for_one_tool() -> None:
+    tools = make()
+
+    @tools.evidence("refund")
+    def facts(arguments: dict[str, Any], context: Context) -> list[dict[str, Any]]:
+        return [{"check": "c", "ok": True, "detail": arguments["order"]}]
+
+    wanted = {"tool": "refund", "arguments": {"order": "1"}}
+    assert run(tools.handle(*call("evidence", wanted))) == (200, {"evidence": [{"check": "c", "ok": True, "detail": "1"}]})
+    for other in [{"tool": "other", "arguments": {}}, {"tool": "refund"}, {"tool": ["refund"], "arguments": {}}]:
+        assert run(tools.handle(*call("evidence", other)))[0] == 422
+
+
+def test_check() -> None:
+    tools = make()
+    assert run(tools.handle(*call("check")))[0] == 404
+    tools.check(lambda arguments, context: {"confirmed": True})
+    assert run(tools.handle(*call("check"))) == (200, {"confirmed": True})
+    with pytest.raises(ValueError):
+        tools.check(lambda arguments, context: {})
+
+
+def test_on_error_is_told_and_cannot_break_handle() -> None:
+    told: list[str] = []
+
+    def on_error(error: BaseException, tool: str) -> None:
+        told.append(tool)
+        raise RuntimeError
+
+    tools = Tools("shop", KEY, on_error=on_error)
+    tools.read("look")(lambda arguments, context: None)
+    assert run(tools.handle(*call("look")))[0] == 500 and told == ["look"]
+
+
 def test_registering() -> None:
     tools = make()
     tools.read("look")(lambda arguments, context: {})
     with pytest.raises(ValueError):
         tools.read("look")(lambda arguments, context: {})
+    for name in ("check", "evidence", "finish", "Not a name"):
+        with pytest.raises(ValueError):
+            tools.change(name)(lambda arguments, context: {})
     with pytest.raises(ValueError):
-        tools.change("check")
+        Tools("shop", KEY).change("refund")  # Without `once`
     with pytest.raises(ValueError):
-        Tools("shop", "short", MemoryOnce())
+        Tools("shop", "short")
     assert KEY not in repr(tools) + str(tools)
+
+
+def test_a_pass_with_crit_is_refused() -> None:
+    tools = make()
+    tools.read("look")(lambda arguments, context: {})
+    name, header, body = call("look")
+    claims = jwt.decode(header.split()[1], options={"verify_signature": False})
+    token = jwt.encode(claims, KEY, algorithm="HS256", headers={"crit": ["x"], "x": 1})
+    assert run(tools.handle(name, f"Bearer {token}", body))[0] == 401
 
 
 def test_memory_once_says_what_it_is(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING):
-        MemoryOnce()
+        memory_once()
     assert "development only" in caplog.text

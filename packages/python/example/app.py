@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StrictBool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from multipaas import AsyncClient, Context, MemoryOnce, MultiPaaSError, Refused, Run, Tools
+from multipaas import AsyncClient, Context, Refused, Run, ServiceError, Tools, memory_once
 
 ORG, USER = "demo-shop", "sam"
 MAX_BODY = 64 * 1024
@@ -24,7 +24,7 @@ ORDERS = {
 
 def make_tools(pass_key: str, orders: dict[str, dict[str, Any]]) -> Tools:
     """The shop's functions. The company comes from the pass, never from the model."""
-    tools = Tools("shop", pass_key, MemoryOnce())  # For a real app: multipaas.postgres.PostgresOnce
+    tools = Tools("shop", pass_key, memory_once())  # For a real app: postgres_once(pool)
     refunded_by: dict[str, str] = {}  # Which run refunded which order
 
     def order_of(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
@@ -50,18 +50,15 @@ def make_tools(pass_key: str, orders: dict[str, dict[str, Any]]) -> Tools:
         refunded_by[context.run] = arguments["order"]
         return {"status": "refunded", "amount": found["price"]}
 
-    @tools.evidence
-    def evidence(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
-        if arguments["tool"] != "refund_order":
-            raise Refused("There is nothing to check for this")
-        wanted = arguments["arguments"]
-        found = order_of(wanted, context)
-        return {"evidence": [
+    @tools.evidence("refund_order")
+    def refund_facts(arguments: dict[str, Any], context: Context) -> list[dict[str, Any]]:
+        found = order_of(arguments, context)
+        return [
             {"check": "The customer reported a problem", "ok": found["reported"] != "Nothing", "detail": f"Reported: {found['reported']}."},
             {"check": "It wasn't refunded before", "ok": not found["refunded"],
              "detail": "It was refunded already." if found["refunded"] else "No refund in the books."},
-            {"check": "The amount is the full price", "ok": wanted.get("amount") == found["price"], "detail": f"The price was ${found['price']:.2f}."},
-        ]}
+            {"check": "The amount is the full price", "ok": arguments.get("amount") == found["price"], "detail": f"The price was ${found['price']:.2f}."},
+        ]
 
     @tools.check
     def check(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
@@ -86,8 +83,8 @@ def make_app(client: AsyncClient, tools: Tools) -> FastAPI:
     app = FastAPI(title="Demo shop")
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])  # Against DNS rebinding
 
-    @app.exception_handler(MultiPaaSError)
-    async def service_said_no(_: Request, error: MultiPaaSError) -> JSONResponse:
+    @app.exception_handler(ServiceError)
+    async def service_said_no(_: Request, error: ServiceError) -> JSONResponse:
         return JSONResponse({"error": str(error)}, error.status if error.status in (404, 409, 422, 429) else 502)
 
     @app.post("/agent-tools/{tool}")

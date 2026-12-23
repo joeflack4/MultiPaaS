@@ -49,11 +49,13 @@ class Run:
     created_at: str
     updated_at: str
     ended_at: Optional[str]
+    tools: dict[str, str] = field(default_factory=dict)  # The stricter modes asked for this run
 
 
 def to_run(data: Any) -> Run:
     """Raises KeyError or TypeError if it isn't a run. Fields that a newer service adds are left out."""
-    known = {one.name: data[one.name] for one in fields(Run)}
+    known = {one.name: data[one.name] for one in fields(Run) if one.name != "tools"}
+    known["tools"] = data.get("tools", {})  # An older service has none
     if known["approval"] is not None:
         known["approval"] = _approval(known["approval"])
     return Run(**known)

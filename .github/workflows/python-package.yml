@@ -38,5 +38,5 @@ jobs:
           python -m build -q --outdir /tmp/dist packages/python
           python -m venv /tmp/empty
           /tmp/empty/bin/pip install -q /tmp/dist/*.whl
-          cd /tmp && /tmp/empty/bin/python -W error -c "import multipaas, multipaas.postgres"
+          cd /tmp && /tmp/empty/bin/python -W error -c "import multipaas"
           ! /tmp/empty/bin/pip freeze | grep -iE "pydantic|fastapi|asyncpg|uvicorn"

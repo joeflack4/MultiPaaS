@@ -2,22 +2,20 @@
 import asyncio
 import re
 import time
-import uuid
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional, Sequence
 
 import httpx
 
-from multipaas.errors import (Conflict, InvalidRequest, MultiPaaSError, NoConnection, NotFound, ServiceError, TooManyRequests,
-                              WrongKey)
+from multipaas.errors import AppKeyError, ConflictError, InvalidError, NoAnswerError, NotFoundError, ServiceError, TooManyError
 from multipaas.results import Run, to_run
 
 LOCAL = ("localhost", "127.0.0.1", "::1")
 ID = re.compile(r"[A-Za-z0-9_.:@-]{1,120}")
 RUN_ID = re.compile(r"[0-9a-f]{32}")
-RETRIES, PAUSE = 2, 0.5  # Only for `start`, which the request_id makes safe to send again
+PAUSE = 0.5  # Before `start` is tried once more, which its request_id makes safe
 TRY_AGAIN = (502, 503, 504)
-ERRORS: dict[int, type[MultiPaaSError]] = {401: WrongKey, 404: NotFound, 409: Conflict, 429: TooManyRequests}
+ERRORS: dict[int, type[ServiceError]] = {401: AppKeyError, 404: NotFoundError, 409: ConflictError, 422: InvalidError, 429: TooManyError}
 
 
 @dataclass
@@ -28,7 +26,6 @@ class _Call:
     wait: float = 0
     params: Optional[dict[str, Any]] = None
     body: Optional[dict[str, Any]] = None
-    request_id: Optional[str] = None
 
 
 def _address(url: str) -> httpx.URL:
@@ -54,17 +51,18 @@ def _headers(app_key: str) -> dict[str, str]:
 def _path(run_id: str, then: str = "") -> str:
     """A run's id often comes from a browser, so it mustn't be able to change the path."""
     if not RUN_ID.fullmatch(run_id):
-        raise NotFound("No such run", 404)
+        raise NotFoundError("No such run", 404)
     return f"v1/runs/{run_id}{then}"
 
 
-def _start(org: str, agent: str, user_id: str, message: str, request_id: Optional[str],
-           history: Optional[Sequence[Mapping[str, str]]], wait: float) -> _Call:
-    request_id = uuid.uuid4().hex if request_id is None else request_id
+def _start(org: str, request_id: str, agent: str, user_id: str, message: str,
+           history: Optional[Sequence[Mapping[str, str]]], tools: Optional[Mapping[str, str]], wait: float) -> _Call:
     body: dict[str, Any] = {"request_id": request_id, "agent": agent, "user_id": user_id, "message": message}
     if history is not None:
         body["history"] = [dict(turn) for turn in history]
-    return _Call("POST", "v1/runs", org, wait, body=body, request_id=request_id)
+    if tools is not None:
+        body["tools"] = dict(tools)
+    return _Call("POST", "v1/runs", org, wait, body=body)
 
 
 def _get(org: str, run_id: str, wait: float) -> _Call:
@@ -86,24 +84,24 @@ def _stop(org: str, run_id: str, by: str, wait: float) -> _Call:
     return _Call("POST", _path(run_id, "/stop"), org, wait, body={"by": by})
 
 
-def _request(http: httpx.Client | httpx.AsyncClient, call: _Call, seconds: float) -> httpx.Request:
-    if not isinstance(call.org, str) or not ID.fullmatch(call.org):
-        raise InvalidRequest("Wrong company id", 422, call.request_id, ["X-Org-Id"])
+def _request(http: httpx.Client | httpx.AsyncClient, call: _Call, timeout: float) -> httpx.Request:
+    if not isinstance(call.org, str) or not ID.fullmatch(call.org):  # A missing company mustn't be sent as "None"
+        raise ValueError("org has characters that the service does not take, or is too long")
     params = dict(call.params or {})
     if call.wait:
         params["wait"] = call.wait
     try:
         return http.build_request(call.method, call.path, params=params, json=call.body, headers={"X-Org-Id": call.org},
-                                  timeout=seconds + call.wait)
+                                  timeout=timeout + call.wait)
     except (TypeError, ValueError) as error:  # Such as text with half of an emoji, which can't be sent
-        raise InvalidRequest(f"The request can't be sent ({type(error).__name__})", 422, call.request_id) from None
+        raise InvalidError(f"The request can't be sent ({type(error).__name__})", 422) from None
 
 
-def _no_answer(error: httpx.HTTPError, call: _Call) -> NoConnection:
-    return NoConnection(f"No answer from the service ({type(error).__name__})", request_id=call.request_id)
+def _no_answer(error: httpx.HTTPError) -> NoAnswerError:
+    return NoAnswerError(f"No answer from the service ({type(error).__name__})")
 
 
-def _answer(response: httpx.Response, call: _Call) -> Any:
+def _answer(response: httpx.Response) -> Any:
     try:
         data = response.json()
     except (ValueError, RecursionError):
@@ -112,24 +110,22 @@ def _answer(response: httpx.Response, call: _Call) -> Any:
     if status == 200 and data is not None:
         return data
     said = data.get("error") if isinstance(data, dict) else None
+    listed = data.get("fields") if isinstance(data, dict) else None
     message = f"{status}: {said[:500] if isinstance(said, str) else 'an answer that cannot be used'}"
-    if status == 422:
-        listed = data.get("fields") if isinstance(data, dict) else None
-        raise InvalidRequest(message, status, call.request_id, [str(one) for one in listed] if isinstance(listed, list) else [])
-    raise ERRORS.get(status, ServiceError)(message, status, call.request_id)
+    raise ERRORS.get(status, ServiceError)(message, status, [str(one) for one in listed] if isinstance(listed, list) else [])
 
 
-def _run(data: Any, call: _Call) -> Run:
+def _run(data: Any) -> Run:
     try:
         return to_run(data)
     except (KeyError, TypeError, AttributeError):
-        raise ServiceError("The service's answer isn't a run", 200, call.request_id) from None
+        raise ServiceError("The service's answer isn't a run", 200) from None
 
 
-def _runs(data: Any, call: _Call) -> list[Run]:
+def _runs(data: Any) -> list[Run]:
     if not isinstance(data, list):
         raise ServiceError("The service's answer isn't a list of runs", 200)
-    return [_run(one, call) for one in data]
+    return [_run(one) for one in data]
 
 
 def _options(url: httpx.URL, app_key: str) -> dict[str, Any]:
@@ -145,10 +141,10 @@ class _Base:
 
 
 class Client(_Base):
-    """The service, for code that doesn't use asyncio. `seconds` is how long to wait for an answer, on top of `wait`."""
+    """The service, for code that doesn't use asyncio. `timeout` is how many seconds to wait for an answer, on top of `wait`."""
 
-    def __init__(self, url: str, app_key: str, *, seconds: float = 30, transport: Optional[httpx.BaseTransport] = None):
-        self.url, self._seconds = _address(url), seconds
+    def __init__(self, url: str, app_key: str, *, timeout: float = 15, transport: Optional[httpx.BaseTransport] = None):
+        self.url, self._timeout = _address(url), timeout
         self._http = httpx.Client(transport=transport, **_options(self.url, app_key))
 
     def close(self) -> None:
@@ -161,49 +157,49 @@ class Client(_Base):
         self.close()
 
     def _send(self, call: _Call) -> Any:
-        request = _request(self._http, call, self._seconds)
+        request = _request(self._http, call, self._timeout)
         try:
             response = self._http.send(request)
         except httpx.HTTPError as error:
-            raise _no_answer(error, call) from None
-        return _answer(response, call)
+            raise _no_answer(error) from None
+        return _answer(response)
 
-    def start(self, org: str, *, agent: str, user_id: str, message: str, request_id: Optional[str] = None,
-              history: Optional[Sequence[Mapping[str, str]]] = None, wait: float = 0) -> Run:
-        """Start a run. With the same request_id you get the same run, so it is tried again when no answer comes."""
-        call = _start(org, agent, user_id, message, request_id, history, wait)
-        for attempt in range(RETRIES):
-            try:
-                return _run(self._send(call), call)
-            except (NoConnection, ServiceError) as error:
-                if isinstance(error, ServiceError) and error.status not in TRY_AGAIN:
-                    raise
-                time.sleep(PAUSE * (attempt + 1))
-        return _run(self._send(call), call)
+    def start(self, org: str, *, request_id: str, agent: str, user_id: str, message: str,
+              history: Optional[Sequence[Mapping[str, str]]] = None, tools: Optional[Mapping[str, str]] = None,
+              wait: float = 0) -> Run:
+        """Start a run. The same request_id gives the same run, so it is tried once more if no answer comes."""
+        call = _start(org, request_id, agent, user_id, message, history, tools, wait)
+        try:
+            return _run(self._send(call))
+        except ServiceError as error:
+            if not isinstance(error, NoAnswerError) and error.status not in TRY_AGAIN:
+                raise
+        time.sleep(PAUSE)
+        return _run(self._send(call))
 
     def get(self, org: str, run_id: str, *, wait: float = 0) -> Run:
         call = _get(org, run_id, wait)
-        return _run(self._send(call), call)
+        return _run(self._send(call))
 
     def recent(self, org: str, *, limit: int = 20) -> list[Run]:
         call = _recent(org, limit)
-        return _runs(self._send(call), call)
+        return _runs(self._send(call))
 
     def decide(self, org: str, run_id: str, *, approval_id: str, approve: bool, by: str, wait: float = 0) -> Run:
         """Approve or refuse what waits. `by` is who decided: check first that they may."""
         call = _decide(org, run_id, approval_id, approve, by, wait)
-        return _run(self._send(call), call)
+        return _run(self._send(call))
 
     def stop(self, org: str, run_id: str, *, by: str, wait: float = 0) -> Run:
         call = _stop(org, run_id, by, wait)
-        return _run(self._send(call), call)
+        return _run(self._send(call))
 
 
 class AsyncClient(_Base):
     """The service, for asyncio. The same methods as `Client`."""
 
-    def __init__(self, url: str, app_key: str, *, seconds: float = 30, transport: Optional[httpx.AsyncBaseTransport] = None):
-        self.url, self._seconds = _address(url), seconds
+    def __init__(self, url: str, app_key: str, *, timeout: float = 15, transport: Optional[httpx.AsyncBaseTransport] = None):
+        self.url, self._timeout = _address(url), timeout
         self._http = httpx.AsyncClient(transport=transport, **_options(self.url, app_key))
 
     async def close(self) -> None:
@@ -216,39 +212,39 @@ class AsyncClient(_Base):
         await self.close()
 
     async def _send(self, call: _Call) -> Any:
-        request = _request(self._http, call, self._seconds)
+        request = _request(self._http, call, self._timeout)
         try:
             response = await self._http.send(request)
         except httpx.HTTPError as error:
-            raise _no_answer(error, call) from None
-        return _answer(response, call)
+            raise _no_answer(error) from None
+        return _answer(response)
 
-    async def start(self, org: str, *, agent: str, user_id: str, message: str, request_id: Optional[str] = None,
-                    history: Optional[Sequence[Mapping[str, str]]] = None, wait: float = 0) -> Run:
-        """Start a run. With the same request_id you get the same run, so it is tried again when no answer comes."""
-        call = _start(org, agent, user_id, message, request_id, history, wait)
-        for attempt in range(RETRIES):
-            try:
-                return _run(await self._send(call), call)
-            except (NoConnection, ServiceError) as error:
-                if isinstance(error, ServiceError) and error.status not in TRY_AGAIN:
-                    raise
-                await asyncio.sleep(PAUSE * (attempt + 1))
-        return _run(await self._send(call), call)
+    async def start(self, org: str, *, request_id: str, agent: str, user_id: str, message: str,
+                    history: Optional[Sequence[Mapping[str, str]]] = None, tools: Optional[Mapping[str, str]] = None,
+                    wait: float = 0) -> Run:
+        """Start a run. The same request_id gives the same run, so it is tried once more if no answer comes."""
+        call = _start(org, request_id, agent, user_id, message, history, tools, wait)
+        try:
+            return _run(await self._send(call))
+        except ServiceError as error:
+            if not isinstance(error, NoAnswerError) and error.status not in TRY_AGAIN:
+                raise
+        await asyncio.sleep(PAUSE)
+        return _run(await self._send(call))
 
     async def get(self, org: str, run_id: str, *, wait: float = 0) -> Run:
         call = _get(org, run_id, wait)
-        return _run(await self._send(call), call)
+        return _run(await self._send(call))
 
     async def recent(self, org: str, *, limit: int = 20) -> list[Run]:
         call = _recent(org, limit)
-        return _runs(await self._send(call), call)
+        return _runs(await self._send(call))
 
     async def decide(self, org: str, run_id: str, *, approval_id: str, approve: bool, by: str, wait: float = 0) -> Run:
         """Approve or refuse what waits. `by` is who decided: check first that they may."""
         call = _decide(org, run_id, approval_id, approve, by, wait)
-        return _run(await self._send(call), call)
+        return _run(await self._send(call))
 
     async def stop(self, org: str, run_id: str, *, by: str, wait: float = 0) -> Run:
         call = _stop(org, run_id, by, wait)
-        return _run(await self._send(call), call)
+        return _run(await self._send(call))
