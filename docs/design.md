@@ -1,6 +1,6 @@
 # Design
 
-**Status:** proposed, 2026-12-22. Points marked *decided* are Joe's.
+**Status:** the service's first version works on one computer ([how to use it](api.md)). The rest is a plan.
 
 ## Decided
 
@@ -79,7 +79,7 @@ A management page will list clients, set up new ones and do routine work. Settin
 ## Order
 
 1. **Done.** Try the loop on CarePath's 21 cases.
-2. The service, on one computer.
+2. **Done.** The service, on one computer.
 3. Client files, and deploying to Cloud Run with or without Neon.
 4. CarePath, on a branch, then live.
 5. Chat features: several turns, live streaming, document search.

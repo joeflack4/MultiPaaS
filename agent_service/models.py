@@ -1,9 +1,11 @@
 """The language model: a hosted one with backups, or a mock that costs nothing."""
+import asyncio
 import json
 from decimal import Decimal
 from typing import Any, Dict
 
 from openai import AsyncOpenAI
+from pydantic_ai.exceptions import ModelAPIError
 from pydantic_ai.messages import ModelRequest, ModelResponse, RetryPromptPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.function import FunctionModel
@@ -15,10 +17,20 @@ from agent_service.agents import FINISH, AgentSpec
 from agent_service.config import Settings
 
 HIGH_PRICE = 1e-6  # Dollars for a token when the provider names no price. Too high on purpose, so that the limits hold
+RESERVED = 0.005  # Dollars set aside before each call, so that calls at the same time can't pass a limit together
 
 
 class _PricedModel(OpenAIChatModel):
-    """Keeps the price that the provider reports for each call. Pydantic AI doesn't read it from there."""
+    """Keeps the price that the provider reports for each call, which Pydantic AI doesn't read. And limits the whole call's time."""
+
+    seconds: float = 60
+
+    async def request(self, *args, **more):
+        try:
+            async with asyncio.timeout(self.seconds):
+                return await super().request(*args, **more)
+        except TimeoutError as error:
+            raise ModelAPIError(self.model_name, "It took too long") from error
 
     def _map_usage(self, response):
         usage = super()._map_usage(response)
@@ -29,7 +41,9 @@ class _PricedModel(OpenAIChatModel):
 
 
 def price(usage) -> float:
-    return float(usage.cost) if usage.cost is not None else (usage.input_tokens + usage.output_tokens) * HIGH_PRICE
+    if usage.cost is not None:
+        return float(usage.cost)
+    return (usage.input_tokens + usage.output_tokens) * HIGH_PRICE or RESERVED  # It may not even say how much was used
 
 
 def hosted(settings: Settings):
@@ -42,6 +56,8 @@ def hosted(settings: Settings):
         profile=OpenAIModelProfile(openai_supports_strict_tool_definition=False),
         settings={"temperature": 0.2, "max_tokens": 800, "extra_body": {"reasoning_effort": "none"}},
     ) for name in names]
+    for model in models:
+        model.seconds = settings.model_seconds * 1.5
     return models[0] if len(models) == 1 else FallbackModel(*models)
 
 

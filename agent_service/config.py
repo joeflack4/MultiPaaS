@@ -28,7 +28,8 @@ class Settings(BaseSettings):
 
     model_calls_per_run: int = Field(12, ge=1, le=100)
     usd_per_run: float = Field(0.02, gt=0)
-    usd_per_day: float = Field(1.0, gt=0)
+    usd_per_day: float = Field(1.0, ge=0.01)  # For all companies together
+    usd_per_day_per_company: float = Field(0.5, ge=0.01)
     runs_per_minute: int = Field(20, ge=1)  # For each company
     tool_seconds: float = Field(20, gt=0, le=120)
     stale_seconds: float = Field(60, gt=1)  # A run without a sign of life for this long was cut off

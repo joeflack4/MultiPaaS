@@ -8,5 +8,6 @@ from agent_service.app import create_app
 
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
-logging.getLogger("httpx").setLevel(logging.WARNING)
+for noisy in ("httpx", "httpx2", "openai"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)
 uvicorn.run(create_app(), host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8080")), server_header=False)
