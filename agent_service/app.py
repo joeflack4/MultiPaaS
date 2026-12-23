@@ -50,11 +50,18 @@ class StopRun(_Body):
     by: Id
 
 
+class Fact(BaseModel):
+    check: str
+    ok: bool
+    detail: str
+
+
 class Approval(BaseModel):
     id: str
     tool: str
     title: str
     arguments: Dict[str, Any]
+    evidence: List[Fact] = Field([], description="What the app found that supports this. Show it to the person")
 
 
 class RunView(BaseModel):

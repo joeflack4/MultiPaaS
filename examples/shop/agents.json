@@ -23,6 +23,7 @@
           "description": "Refund an order's full price. A person is asked first, before you get the answer. \"refunded\" means that the money is on its way.",
           "changes": true,
           "mode": "ask",
+          "evidence": true,
           "parameters": {
             "type": "object",
             "properties": {

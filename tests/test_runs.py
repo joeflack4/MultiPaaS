@@ -111,6 +111,60 @@ def test_the_pass_names_the_company_the_run_and_this_very_call(database):
     go(test())
 
 
+FACT = {"check": "Broken", "ok": True, "detail": "Yes."}
+
+
+def test_a_person_sees_the_evidence_and_it_stays_on_record(database):
+    async def test():
+        async with running(database) as c:
+            run = await c.start()
+            assert run["approval"]["evidence"] == [FACT]
+            asked = next(call for call in c.app.calls if call[0] == "evidence")
+            assert asked[1] == {"tool": REFUND[0], "arguments": REFUND[1]} and asked[2]["org"] == "org1"
+            ended = (await c.decide(run)).json()
+            assert next(s for s in ended["steps"] if s["kind"] == "approval")["evidence"] == [FACT]
+            assert c.app.used("evidence") == 1
+    go(test())
+
+
+NO_EVIDENCE = {
+    "one fact against": {"evidence": [FACT, {**FACT, "ok": False}]}, "none": {"evidence": []}, "missing": {}, "not a list": {"evidence": True},
+    "a yes in words": {"evidence": [{**FACT, "ok": "true"}]}, "no name": {"evidence": [{"ok": True}]}, "too many": {"evidence": [FACT] * 21},
+}
+
+
+@pytest.mark.parametrize("mode", ["ask", "on"])
+@pytest.mark.parametrize("kind", [*NO_EVIDENCE, "refused", "down"])
+def test_without_evidence_nobody_is_asked_and_nothing_happens(kind, mode):
+    async def test():
+        app = App()
+        app.answers["evidence"] = {"refused": httpx.Response(404, json={"error": "No"}), "down": httpx.Response(503)}.get(kind) \
+            or httpx.Response(200, json=NO_EVIDENCE[kind])
+        async with running(None, says([REFUND], [GIVE_UP]), shop(refund_order=mode), app) as c:
+            run = await c.start()
+            assert run["status"] == "done" and run["outcome"] == "handed_over" and not app.refunded and not app.used("refund_order")
+            assert rules(run)[0].startswith("Refused: ")
+    go(test())
+
+
+def test_the_model_reads_which_fact_is_missing(database):
+    async def test():
+        app = App()
+        app.answers["evidence"] = httpx.Response(200, json={"evidence": [{"check": "Broken", "ok": False, "detail": "Nothing was reported."}]})
+        async with running(database, says([REFUND], [GIVE_UP]), app=app) as c:
+            step = next(s for s in (await c.start())["steps"] if s["kind"] == "tool")
+            assert "Broken: no. Nothing was reported." in step["result"]["error"] and step["evidence"][0]["ok"] is False
+    go(test())
+
+
+def test_a_person_is_not_asked_again_about_a_change_that_was_made(database):
+    async def test():
+        async with running(database, says([REFUND], [REFUND], [DONE])) as c:
+            ended = (await c.decide(await c.start())).json()
+            assert ended["status"] == "done" and ended["approval"] is None and c.app.used("refund_order") == 1
+    go(test())
+
+
 def test_a_change_is_not_made_twice(database):
     async def test():
         async with running(database, says([REFUND], [REFUND], [DONE]), shop(refund_order="on")) as c:
@@ -425,6 +479,7 @@ def test_messages_and_arguments_stay_out_of_the_log(caplog):
 
 @pytest.mark.parametrize("change", [
     {"success": ["nothing"]}, {"outcomes": ["done"]}, {"surprise": 1},
+    {"tools": [{"name": "evidence", "title": "", "description": "", "changes": False, "mode": "on", "parameters": {"type": "object", "additionalProperties": False}}]},
     {"tools": [{"name": "check", "title": "", "description": "", "changes": False, "mode": "on", "parameters": {"type": "object", "additionalProperties": False}}]},
     {"tools": [{"name": "open", "title": "", "description": "", "changes": False, "mode": "on", "parameters": {"type": "object"}}]},
 ])
