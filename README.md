@@ -4,7 +4,7 @@ One codebase for chatbots and agents in client apps. Each client gets a separate
 
 An app asks its agent service to do something. The service calls the model, applies the rules, waits for a person where needed, limits the cost and keeps the history. The app keeps its users, its data and its screens.
 
-**Status:** two apps use it online, each with its own copy: Sharkboard's assistants and CarePath's clinic service agent.
+**Status:** two apps use it online, each with its own copy: a client's app and CarePath's clinic service agent.
 
 ![A demo shop: a customer asks for a refund, a person approves it, and the order is refunded](docs/media/pr/service-v1/demo-shop.gif)
 

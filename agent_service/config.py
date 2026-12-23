@@ -10,7 +10,8 @@ from multipaas.engine.settings import CLIENT, EngineSettings, check_key, secure_
 class Settings(EngineSettings, BaseSettings):
     """The engine's limits and model (multipaas/engine/settings.py), and what only the service needs."""
 
-    model_config = SettingsConfigDict(env_prefix="AGENTS_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="AGENTS_", extra="ignore", hide_input_in_errors=True)  # A key must not end up in the log
 
     client: str = Field(pattern=CLIENT)
     agents_file: Path

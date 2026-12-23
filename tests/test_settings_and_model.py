@@ -19,6 +19,13 @@ def test_wrong_settings_are_refused(wrong):
         settings(**wrong)
 
 
+@pytest.mark.parametrize("wrong", [{"app_key": "SECRET"}, {"model": "real"}, {"pass_key": "SECRET" * 8, "app_key": "SECRET" * 8}, {"tools_url": "https://u:SECRET@a.example"}])
+def test_an_error_about_settings_shows_no_key(wrong):
+    with pytest.raises(ValueError) as error:
+        settings(**{"app_key": "SECRET" * 7, "pass_key": "SECRET" * 9, **wrong})
+    assert "SECRET" not in str(error.value)
+
+
 class _Host(BaseHTTPRequestHandler):
     asked = []
 
