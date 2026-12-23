@@ -10,7 +10,7 @@ Every request needs two headers: `Authorization: Bearer <app key>` and `X-Org-Id
 
 | Request | Does |
 |---|---|
-| `POST /v1/runs` | Starts a run: `request_id`, `agent`, `user_id`, `message` |
+| `POST /v1/runs` | Starts a run: `request_id`, `agent`, `user_id`, `message`, and if wanted `history` and `tools` |
 | `GET /v1/runs/{id}` | Shows it |
 | `GET /v1/runs` | The company's latest runs |
 | `POST /v1/runs/{id}/decision` | Approves or refuses what waits: `approval_id`, `approve`, `by` |
@@ -20,7 +20,13 @@ Every request needs two headers: `Authorization: Bearer <app key>` and `X-Org-Id
 - **Waiting:** add `?wait=20` to get the answer as soon as the run ends or needs a person, or after 20 seconds at most. The work goes on even when the connection closes.
 - **Conversations:** the app keeps them. Send the earlier messages as `history`: a list of `{"role": "user" or "assistant", "content"}`, oldest first, ending with the
   assistant. At most 20 messages and 24,000 characters, so leave out the oldest. They aren't kept with the run, apart from while it waits for approval.
-- **Trying again:** send the same `request_id`, and you get the same run.
+- **Stricter tools for one run:** send `tools`, such as `{"refund_order": "ask", "find_order": "off"}`. It can only make a tool stricter than the
+  agents file says: if the file says `off`, sending `ask` leaves it off. A name that isn't one of the agent's tools gets a 422. The run keeps it until
+  it ends, and a saved `off` wins over a person's approval.
+- **The model's words:** each `model` step in `steps` has `text`: what the model wrote beside its tool calls, up to 2000 characters, or null. It's kept only in the run, and never
+  logged. It isn't the answer, and nothing has checked it. With `scope`, it appears only after the message is found to belong.
+- **Trying again:** send the same `request_id`, and you get the same run. With a different `agent`, `user_id` or `message`, you get a 409. A different
+  `history` or `tools` is ignored: the first run is returned, and its `tools` shows what holds.
 
 | Status | Means |
 |---|---|

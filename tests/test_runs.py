@@ -89,6 +89,147 @@ def test_several_approvals_are_decided_one_by_one(database):
     go(test())
 
 
+OTHER_REFUND = ("refund_order", {"order": "1002", "amount": 12})
+
+
+@pytest.mark.parametrize("file, asked, expected", [
+    ("on", "ask", "waits"), ("on", "off", "off"), ("ask", "off", "off"), ("ask", "ask", "waits"), ("off", "ask", "off"), ("off", "off", "off"),
+])
+def test_a_run_can_make_a_tool_stricter_but_never_looser(database, file, asked, expected):
+    async def test():
+        async with running(database, says([REFUND], [GIVE_UP]), shop(refund_order=file)) as c:
+            run = await c.start(tools={"refund_order": asked})
+            assert run["tools"] == {"refund_order": asked} and not c.app.refunded
+            if expected == "waits":
+                assert run["status"] == "waiting_for_approval"
+                assert (await c.decide(run)).json()["status"] == "done" and c.app.used("refund_order") == 1
+            else:
+                assert run["status"] == "done" and rules(run)[0] == "Refused: this tool is switched off" and c.app.used("evidence") == 0
+    go(test())
+
+
+def test_the_stricter_tools_are_for_one_run_only(database):
+    async def test():
+        async with running(database, says([FIND], [GIVE_UP])) as c:
+            strict = await c.start(tools={"find_order": "off"})
+            assert rules(strict)[0] == "Refused: this tool is switched off" and c.app.calls == []
+            plain = await c.start("r2")
+            assert plain["tools"] == {} and c.app.used("find_order") == 0  # The model only finishes by now
+    go(test())
+
+
+def test_a_reading_tool_can_be_made_to_ask(database):
+    async def test():
+        async with running(database, says([FIND], [GIVE_UP])) as c:
+            run = await c.start(tools={"find_order": "ask"})
+            assert run["status"] == "waiting_for_approval" and c.app.calls == []
+            assert (await c.decide(run)).json()["status"] == "done" and c.app.used("find_order") == 1
+    go(test())
+
+
+def test_stricter_tools_still_hold_after_an_approval_and_a_restart(postgres):
+    async def test():
+        model, on = says([REFUND], [OTHER_REFUND], [DONE]), shop(refund_order="on")
+        async with running(postgres, model, on) as c:
+            run = await c.start(tools={"refund_order": "ask"})
+        async with running(postgres, model, on, clean=False) as c:
+            second = (await c.decide(run)).json()
+            assert second["status"] == "waiting_for_approval" and second["approval"]["arguments"] == OTHER_REFUND[1]
+            assert second["tools"] == {"refund_order": "ask"} and c.app.used("refund_order") == 1
+    go(test())
+
+
+def test_a_run_saved_before_tools_could_be_sent_still_loads(database):
+    async def test():
+        async with running(database) as c:
+            run = await c.start()
+            if database:
+                await c.service.store._pool.execute("UPDATE agent_runs SET doc = doc - 'tools'")
+            else:
+                row = c.service.store._runs[run["id"]]
+                row["doc"] = json.dumps({key: value for key, value in json.loads(row["doc"]).items() if key != "tools"})
+            assert "tools" not in await c.service.store.get("org1", run["id"])
+            assert (await c.start())["id"] == run["id"] and (await c.get(run["id"])).json()["tools"] == {}
+            assert (await c.decide(run)).json()["status"] == "done" and c.app.used("refund_order") == 1
+    go(test())
+
+
+def test_the_same_request_with_other_tools_returns_the_first_run(database):
+    async def test():
+        async with running(database) as c:
+            first = await c.start(tools={"refund_order": "off"})
+            for more in ({}, {"tools": {}}, {"tools": {"find_order": "ask"}}):
+                again = await c.start(**more)
+                assert (again["id"], again["tools"]) == (first["id"], {"refund_order": "off"})
+            plain = await c.start("r2")
+            again = await c.start("r2", tools={"refund_order": "off"})
+            assert (again["id"], again["tools"]) == (plain["id"], {})
+    go(test())
+
+
+def test_a_saved_off_wins_over_an_approval(database):
+    async def test():
+        async with running(database) as c:
+            run = await c.start()
+            saved = {**await c.service.store.get("org1", run["id"]), "tools": {"refund_order": "off"}}
+            if database:
+                await c.service.store._pool.execute("UPDATE agent_runs SET doc = $1", saved)
+            else:
+                c.service.store._runs[run["id"]]["doc"] = json.dumps(saved)
+            ended = (await c.decide(run)).json()
+            assert ended["outcome"] == "handed_over" and c.app.used("refund_order") == 0
+            assert "Refused: this tool is switched off" in rules(ended)
+    go(test())
+
+
+def test_wrong_tools_are_refused_and_start_nothing():
+    async def test():
+        async with running(None) as c:
+            body = {"request_id": "r1", "agent": "support", "user_id": "u1", "message": "x"}
+            unknown = await c.post("", {**body, "tools": {"find_order": "off", "delete_shop": "off"}})
+            assert unknown.status_code == 422 and unknown.json() == {"error": "This agent has no tool called delete_shop"}
+            wrong = ({"finish": "off"}, {"check": "off"}, {"find_order": "on"}, {"find_order": "never"}, {"Not a name": "off"}, ["find_order"], None)
+            for tools in wrong:
+                answer = await c.post("", {**body, "tools": tools})
+                assert answer.status_code == 422 and "error" in answer.json(), tools
+            assert (await c.http.get("/v1/runs", headers={"X-Org-Id": "org1"})).json() == []
+    go(test())
+
+
+def words(run):
+    return [step["text"] for step in run["steps"] if step["kind"] == "model"]
+
+
+def test_the_models_own_words_are_kept_with_each_step(database, caplog):
+    async def test():
+        turns = says(["  SECRET-ONE\x00", "SECRET-TWO \n", FIND], [" \x00 ", FIND], [REFUND], ["x" * 2500, GIVE_UP])
+        async with running(database, turns, shop(refund_order="on")) as c:
+            assert words(await c.start()) == ["SECRET-ONE\nSECRET-TWO", None, None, "x" * 2000]
+    caplog.set_level(logging.DEBUG)
+    go(test())
+    assert "Run " in caplog.text and "SECRET" not in caplog.text
+
+
+@pytest.mark.parametrize("word, kept", [("belongs", "A POEM"), ("maybe", "A POEM"), ("other", None)])
+def test_the_models_words_are_shown_only_once_the_message_belongs(database, word, kept):
+    async def test():
+        async def run_with(turns, delay):
+            model = scoped(word, *turns)
+            quick = model.function
+
+            async def answer(messages, info):
+                if not info.output_tools:
+                    await asyncio.sleep(delay)
+                return await quick(messages, info)
+            async with running(database, FunctionModel(answer, model_name="test"), shop(scope=SCOPE), model_name="priced", model_api_key="k") as c:
+                return await c.start()
+
+        # Words with no call, then a call: both model steps come before the check is waited for
+        assert words(await run_with((["A POEM"], [GIVE_UP]), 0.3))[:1] == [kept]
+        assert words(await run_with((["A POEM", FIND], [GIVE_UP]), 0))[0] == kept
+    go(test())
+
+
 def test_one_company_cannot_reach_anothers_run(database):
     async def test():
         async with running(database) as c:
