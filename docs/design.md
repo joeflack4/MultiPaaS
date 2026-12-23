@@ -1,6 +1,6 @@
 # Design
 
-**Status:** the service's first version works on one computer ([how to use it](api.md)). The rest is a plan.
+**Status:** the service works, and two apps use it online ([how to use it](api.md)). The rest is a plan.
 
 ## Decided
 
@@ -82,7 +82,7 @@ A management page will list clients, set up new ones and do routine work. Settin
 1. **Done.** Try the loop on CarePath's 21 cases.
 2. **Done.** The service, on one computer.
 3. Client files, and deploying to Cloud Run with or without Neon.
-4. CarePath, on a branch, then live.
+4. **Done.** CarePath's clinic service agent: 110 of 110 test runs right, as with its own loop ([#6](https://github.com/joeflack4/MultiPaaS/issues/6)).
 5. Chat features: several turns, live streaming, document search.
 6. The next client app.
 7. The management page.
