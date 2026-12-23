@@ -201,6 +201,8 @@ class Service:
         """A person approves or refuses. What runs is what we saved, not what is sent now."""
         worker = uuid.uuid4().hex
         run = await self.store.claim(org, id, approval, worker)
+        if run and (run["org_id"], run["id"]) != (org, id):  # An app's own store that hands out the wrong run
+            raise RuntimeError("The store gave another run than the one asked for")
         if run:
             self._go(run, worker, (approve, by))
         return run

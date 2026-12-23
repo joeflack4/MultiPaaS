@@ -118,13 +118,13 @@ class Engine:
         self._agents = agent_files.load(Path(agents))
         self._tools, self._model, self._store, self._rules = tools, own, store, tuple(rules)
         self._service: Optional[Service] = None
-        self._closed = False
+        self._opened = False
 
     def __repr__(self) -> str:
         return f"Engine({self._settings.client!r}, {sorted(self._agents)})"
 
     async def open(self) -> None:
-        if self._service or self._closed:
+        if self._opened:
             raise RuntimeError("An Engine is opened once")
         problems = _unregistered(self._agents, self._tools)
         if problems:
@@ -133,12 +133,17 @@ class Engine:
         store = self._store or make_store(database.get_secret_value() if database else None)
         service = Service(self._settings, self._agents, store, _LocalTools(self._tools, self._settings.tool_seconds),
                           self._model, self._rules)
-        await service.open()
+        self._opened = True  # Before the wait, so that two calls at the same time don't open two
+        try:
+            await service.open()
+        except BaseException:
+            self._opened = False  # Such as a database that isn't up yet: try again later
+            raise
         self._service = service
 
     async def close(self) -> None:
         """Waits a little for runs that are about to end, as the service does."""
-        service, self._service, self._closed = self._service, None, True
+        service, self._service, self._opened = self._service, None, True
         if service:
             await service.shutdown()
 
