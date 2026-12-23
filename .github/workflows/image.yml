@@ -36,9 +36,9 @@ jobs:
       - name: Build and push
         run: |
           set -euo pipefail
-          IMAGE="$REGION-docker.pkg.dev/$PROJECT/cloud-run-source-deploy/agent-platform:$GITHUB_SHA"
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT/cloud-run-source-deploy/multipaas:$GITHUB_SHA"
           gcloud builds submit . --project "$PROJECT" --region "$REGION" --config cloudbuild.yaml --substitutions "_IMAGE=$IMAGE" \
             --service-account "projects/$PROJECT/serviceAccounts/$BUILDER" \
-            --gcs-source-staging-dir "gs://run-sources-$PROJECT-$REGION/agent-platform"
+            --gcs-source-staging-dir "gs://run-sources-$PROJECT-$REGION/multipaas"
           DIGEST="$(gcloud artifacts docker images describe "$IMAGE" --format 'value(image_summary.digest)')"
           printf 'Published `%s`\n\nDigest: `%s`\n' "$IMAGE" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
