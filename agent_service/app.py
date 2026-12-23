@@ -17,7 +17,8 @@ from agent_service.store import make_store
 from agent_service.tools import NOT_TEXT, AppTools
 
 logger = logging.getLogger(__name__)
-MAX_BODY = 64 * 1024
+MAX_BODY = 256 * 1024
+MAX_TURNS, MAX_HISTORY = 20, 24_000  # Earlier messages, and their characters together
 ID = r"^[A-Za-z0-9_.:@-]{1,120}$"
 Id = Annotated[str, Field(pattern=ID)]
 
@@ -26,16 +27,34 @@ class _Body(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class Turn(_Body):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=MAX_HISTORY)
+
+
 class StartRun(_Body):
     request_id: Id = Field(description="Made by the app. Sending the same one again returns the same run, and starts nothing")
     agent: Id
     user_id: Id = Field(description="Who asks. The app has checked this")
     message: str = Field(min_length=1, max_length=8000)
+    history: List[Turn] = Field([], max_length=MAX_TURNS, description="What was said before, oldest first, ending with the assistant. The app keeps "
+                                f"the conversation, and sends what matters: at most {MAX_TURNS} messages and {MAX_HISTORY} characters. Not kept with the run")
 
     @field_validator("message")
     @classmethod
     def _text(cls, value: str) -> str:
         if NOT_TEXT.search(value):
+            raise ValueError("has characters that can't be used")
+        return value
+
+    @field_validator("history")
+    @classmethod
+    def _turns(cls, value: List[Turn]) -> List[Turn]:
+        if value and value[-1].role != "assistant":
+            raise ValueError("has to end with the assistant")
+        if sum(len(turn.content) for turn in value) > MAX_HISTORY:
+            raise ValueError(f"has more than {MAX_HISTORY} characters")
+        if any(NOT_TEXT.search(turn.content) for turn in value):
             raise ValueError("has characters that can't be used")
         return value
 
@@ -174,7 +193,8 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
     async def start(body: StartRun, org: Org, own: Running, wait: Wait = 0):
         if body.agent not in own.agents:
             raise HTTPException(404, "No such agent")
-        run = await own.start(org, body.user_id, body.agent, body.request_id, body.message)
+        run = await own.start(org, body.user_id, body.agent, body.request_id, body.message,
+                              [(turn.role, turn.content) for turn in body.history])
         if not run:
             raise HTTPException(429, "Too many runs in a minute")
         if (run["agent"], run["user_id"], run["message"]) != (body.agent, body.user_id, body.message):

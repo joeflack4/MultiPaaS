@@ -679,6 +679,16 @@
       "maxLength": 8000,
       "minLength": 1,
       "title": "Message"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/Turn"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "title": "History",
+      "description": "What was said before, oldest first, ending with the assistant. The app keeps the conversation, and sends what matters: at most 20 messages and 24000 characters. Not kept with the run",
+      "default": []
      }
     },
     "additionalProperties": false,
@@ -705,6 +715,31 @@
      "by"
     ],
     "title": "StopRun"
+   },
+   "Turn": {
+    "properties": {
+     "role": {
+      "type": "string",
+      "enum": [
+       "user",
+       "assistant"
+      ],
+      "title": "Role"
+     },
+     "content": {
+      "type": "string",
+      "maxLength": 24000,
+      "minLength": 1,
+      "title": "Content"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "role",
+     "content"
+    ],
+    "title": "Turn"
    },
    "ValidationError": {
     "properties": {

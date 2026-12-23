@@ -5,6 +5,8 @@ import logging
 
 import httpx
 import pytest
+from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.models.function import FunctionModel
 
 from agent_service.agents import AgentSpec
 from tests.helpers import APP_KEY, DONE, FIND, GIVE_UP, REFUND, App, running, says, shop
@@ -444,6 +446,50 @@ def test_a_closed_connection_does_not_cut_the_work_off(database):
     go(test())
 
 
+def test_earlier_messages_reach_the_model_after_the_instructions(database):
+    async def test():
+        seen = []
+
+        async def answer(messages, info):
+            seen.append([(type(part).__name__, part.content) for message in messages for part in message.parts if hasattr(part, "content")])
+            return ModelResponse(parts=[ToolCallPart(*GIVE_UP)])
+
+        async with running(database, FunctionModel(answer, model_name="test")) as c:
+            body = {"request_id": "r1", "agent": "support", "user_id": "u1", "message": "And 1002?",
+                    "history": [{"role": "user", "content": "Where is 1001?"}, {"role": "assistant", "content": "On its way"}]}
+            run = (await c.post("", body)).json()
+            again = (await c.post("", {**body, "history": []})).json()
+            assert run["status"] == "done" and again["id"] == run["id"] and "On its way" not in json.dumps(await c.service.store.get("org1", run["id"]))
+            instructions = shop()["support"].instructions
+            assert seen == [[("SystemPromptPart", instructions), ("UserPromptPart", "Where is 1001?"), ("TextPart", "On its way"), ("UserPromptPart", "And 1002?")]]
+    go(test())
+
+
+def test_an_approval_in_the_middle_of_a_conversation(postgres):
+    async def test():
+        async with running(postgres) as c:
+            run = (await c.post("", {"request_id": "r1", "agent": "support", "user_id": "u1", "message": "Refund it", "history": [
+                {"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello"}]})).json()
+        async with running(postgres, clean=False) as c:
+            assert (await c.decide(run)).json()["outcome"] == "done"
+    go(test())
+
+
+def test_wrong_histories_are_refused():
+    user, assistant = {"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}
+    wrong = [[user], [assistant, user], [user, assistant] * 11, [{**user, "content": "a" * 20_000}, {**assistant, "content": "b" * 4_001}],
+             [{**assistant, "role": "system"}], [{**assistant, "content": "\x00"}], [{**assistant, "content": ""}]]
+
+    async def test():
+        async with running(None, says([GIVE_UP])) as c:
+            body = {"request_id": "r1", "agent": "support", "user_id": "u1", "message": "x"}
+            for history in wrong:
+                assert (await c.post("", {**body, "history": history})).status_code == 422
+            full = [{"role": role, "content": "\u20ac" * 1200} for role in ("user", "assistant")] * 10
+            assert (await c.post("", {**body, "history": full})).json()["status"] == "done"
+    go(test())
+
+
 def test_the_key_comes_first():
     async def test():
         async with running(None) as c:
@@ -453,7 +499,7 @@ def test_the_key_comes_first():
                     assert answer.status_code == 401, (key, path)
             assert (await c.http.get("/api/health", headers={"Authorization": ""})).json() == {"status": "ok"}
             assert (await c.http.get("/v1/runs")).status_code == 422  # No company
-            big = await c.http.post("/v1/runs", content=b"x" * 70_000, headers={"X-Org-Id": "org1"})
+            big = await c.http.post("/v1/runs", content=b"x" * 270_000, headers={"X-Org-Id": "org1"})
             assert big.status_code == 413
     go(test())
 
