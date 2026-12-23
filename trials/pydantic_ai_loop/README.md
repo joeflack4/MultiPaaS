@@ -1,6 +1,6 @@
 # Trial: Pydantic AI for the agent loop
 
-2026-12-22, for [#1](https://github.com/joeflack4/agent-platform/issues/1). **Result: use Pydantic AI, with our own rules on top.** It did as well as CarePath's loop on every case.
+2026-12-22, for [#1](https://github.com/joeflack4/MultiPaaS/issues/1). **Result: use Pydantic AI, with our own rules on top.** It did as well as CarePath's loop on every case.
 
 Only the loop was replaced. The cases, tools, rules and final check are CarePath's own code (commit `a070959`), with made-up patients. Both loops ran at the same time, with the same model: DeepSeek V4.1 Flash at Fireworks, through Hugging Face.
 
