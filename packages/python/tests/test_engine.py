@@ -532,6 +532,25 @@ def test_an_own_store_that_forgets_the_company_leaks_nothing() -> None:
     go(test())
 
 
+def test_an_own_store_that_hands_out_another_companys_run_changes_nothing() -> None:
+    class Mixed(MemoryStore):
+        async def claim(self, org: str, id: str, approval: str, worker: str) -> Any:
+            other = next(row for key, row in self._runs.items() if key != id)
+            run = json.loads(other["doc"])
+            return await super().claim(run["org_id"], run["id"], run["approval"]["id"], worker)
+
+    async def test() -> None:
+        shop = Shop()
+        async with Engine(AGENTS, shop.tools, store=Mixed()) as engine:
+            await start(engine, "victim")
+            mine = await start(engine, "org1")
+            with pytest.raises(ServiceError):
+                await approve(engine, mine)
+            assert not shop.made
+
+    go(test())
+
+
 def test_an_own_store_that_lets_everything_twice_still_changes_once() -> None:
     class Careless(MemoryStore):
         async def claim(self, org: str, id: str, approval: str, worker: str) -> Any:
