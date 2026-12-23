@@ -27,7 +27,14 @@ testpaths = ["tests"]
 
 [tool.mypy]
 strict = true
+plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = "asyncpg"
+module = ["asyncpg", "jsonschema"]
 ignore_missing_imports = true
+
+# Moved from the service as they were. Their tests are the service's
+[[tool.mypy.overrides]]
+module = ["multipaas.engine.agents", "multipaas.engine.api", "multipaas.engine.calls", "multipaas.engine.models",
+          "multipaas.engine.runner", "multipaas.engine.scope", "multipaas.engine.store"]
+ignore_errors = true

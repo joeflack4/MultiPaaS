@@ -4,7 +4,6 @@ It has no sign-in, so it only runs on this computer. A real app takes the compan
 checks that the user may approve a refund.
 """
 import os
-from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -12,61 +11,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StrictBool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from multipaas import AsyncClient, Context, Refused, Run, ServiceError, Tools, memory_once
+from multipaas import AsyncClient, Run, ServiceError, Tools
+from shop import ORDERS, ORG, USER, make_tools
 
-ORG, USER = "demo-shop", "sam"
 MAX_BODY = 64 * 1024
-ORDERS = {
-    "1001": {"org": ORG, "item": "Blue mug", "price": 24.5, "reported": "It arrived broken", "refunded": 0.0},
-    "1002": {"org": ORG, "item": "Tea towel", "price": 12.0, "reported": "Nothing", "refunded": 0.0},
-}
-
-
-def make_tools(pass_key: str, orders: dict[str, dict[str, Any]]) -> Tools:
-    """The shop's functions. The company comes from the pass, never from the model."""
-    tools = Tools("shop", pass_key, memory_once())  # For a real app: postgres_once(pool)
-    refunded_by: dict[str, str] = {}  # Which run refunded which order
-
-    def order_of(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
-        found = orders.get(str(arguments.get("order")))
-        if not found or found["org"] != context.org:
-            raise Refused("There is no such order")
-        return found
-
-    @tools.read("find_order")
-    def find_order(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
-        found = order_of(arguments, context)
-        return {"order": arguments["order"], **{name: value for name, value in found.items() if name != "org"}}
-
-    # async, so that nothing else runs between the checks and the change. A database would lock the row instead
-    @tools.change("refund_order")
-    async def refund_order(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
-        found = order_of(arguments, context)
-        if found["refunded"]:
-            raise Refused("It was refunded already")
-        if arguments.get("amount") != found["price"]:
-            raise Refused(f"The refund has to be the full price, {found['price']}")
-        found["refunded"] = found["price"]
-        refunded_by[context.run] = arguments["order"]
-        return {"status": "refunded", "amount": found["price"]}
-
-    @tools.evidence("refund_order")
-    def refund_facts(arguments: dict[str, Any], context: Context) -> list[dict[str, Any]]:
-        found = order_of(arguments, context)
-        return [
-            {"check": "The customer reported a problem", "ok": found["reported"] != "Nothing", "detail": f"Reported: {found['reported']}."},
-            {"check": "It wasn't refunded before", "ok": not found["refunded"],
-             "detail": "It was refunded already." if found["refunded"] else "No refund in the books."},
-            {"check": "The amount is the full price", "ok": arguments.get("amount") == found["price"], "detail": f"The price was ${found['price']:.2f}."},
-        ]
-
-    @tools.check
-    def check(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
-        found = orders.get(refunded_by.get(context.run, ""))
-        confirmed = bool(found and found["org"] == context.org and found["refunded"] == found["price"])
-        return {"confirmed": confirmed, "detail": "The refund is in the books." if confirmed else "The books have no refund for this request."}
-
-    return tools
 
 
 class Ask(BaseModel):
