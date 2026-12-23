@@ -1,0 +1,176 @@
+{
+ "about": "Passes that an app must accept or refuse. Both packages run these. The key is made up. `now` is the time to test at, in seconds. No leeway: refuse a pass once `exp` is reached.",
+ "key": "contract-test-key-that-is-not-a-secret-0001",
+ "client": "shop",
+ "now": 1800000000,
+ "right_use": {
+  "org": "org1",
+  "sub": "user1",
+  "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "tool": "refund_order",
+  "key": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+ },
+ "cases": [
+  {
+   "name": "right",
+   "accept": true,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInJ1biI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwidG9vbCI6InJlZnVuZF9vcmRlciIsImtleSI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJib2R5X3NoYTI1NiI6IjA3ODRhNGM2Y2Y2MzRjYjEzNjFjMmY2NjAxNTQzOTEwZmYzNDM0NWVlOGRjODE0N2Y1ZDI5OGViMDczM2M0OWEifQ.5lp2QD7Nss6K3a6tz6A3CBgiHK9vpNWfy9OWZUTYVT0",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "wrong key",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInJ1biI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwidG9vbCI6InJlZnVuZF9vcmRlciIsImtleSI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJib2R5X3NoYTI1NiI6IjA3ODRhNGM2Y2Y2MzRjYjEzNjFjMmY2NjAxNTQzOTEwZmYzNDM0NWVlOGRjODE0N2Y1ZDI5OGViMDczM2M0OWEifQ.8RFkmQF0Bwm69tQLdzJNwNSfmkMPghtkTfboviRDIfs",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "expired",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxNzk5OTk5OTk5LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInJ1biI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwidG9vbCI6InJlZnVuZF9vcmRlciIsImtleSI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJib2R5X3NoYTI1NiI6IjA3ODRhNGM2Y2Y2MzRjYjEzNjFjMmY2NjAxNTQzOTEwZmYzNDM0NWVlOGRjODE0N2Y1ZDI5OGViMDczM2M0OWEifQ.FxUc65wntd51DTKfRlQ4VeZq1VlJ-eWebl6pODCkhQk",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "wrong client",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoib3RoZXIiLCJpYXQiOjE3OTk5OTk5OTUsImV4cCI6MTgwMDAwMDA1NSwianRpIjoiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJvcmciOiJvcmcxIiwic3ViIjoidXNlcjEiLCJydW4iOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsInRvb2wiOiJyZWZ1bmRfb3JkZXIiLCJrZXkiOiJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiIiwiYm9keV9zaGEyNTYiOiIwNzg0YTRjNmNmNjM0Y2IxMzYxYzJmNjYwMTU0MzkxMGZmMzQzNDVlZThkYzgxNDdmNWQyOThlYjA3MzNjNDlhIn0.qqvlv6Rr8UMytXKIdTyX9UXYxN4Mk8W1h8VBT0dt4kw",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "wrong issuer",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzb21lb25lIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInJ1biI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwidG9vbCI6InJlZnVuZF9vcmRlciIsImtleSI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJib2R5X3NoYTI1NiI6IjA3ODRhNGM2Y2Y2MzRjYjEzNjFjMmY2NjAxNTQzOTEwZmYzNDM0NWVlOGRjODE0N2Y1ZDI5OGViMDczM2M0OWEifQ.ZqJV5XT836N4xGxcxfHwVap4o6-I49BK25wjaYXUaBk",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "another tool",
+   "accept": false,
+   "tool": "find_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInJ1biI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwidG9vbCI6InJlZnVuZF9vcmRlciIsImtleSI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJib2R5X3NoYTI1NiI6IjA3ODRhNGM2Y2Y2MzRjYjEzNjFjMmY2NjAxNTQzOTEwZmYzNDM0NWVlOGRjODE0N2Y1ZDI5OGViMDczM2M0OWEifQ.5lp2QD7Nss6K3a6tz6A3CBgiHK9vpNWfy9OWZUTYVT0",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "changed body",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInJ1biI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwidG9vbCI6InJlZnVuZF9vcmRlciIsImtleSI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJib2R5X3NoYTI1NiI6IjA3ODRhNGM2Y2Y2MzRjYjEzNjFjMmY2NjAxNTQzOTEwZmYzNDM0NWVlOGRjODE0N2Y1ZDI5OGViMDczM2M0OWEifQ.5lp2QD7Nss6K3a6tz6A3CBgiHK9vpNWfy9OWZUTYVT0",
+   "body": "{\"arguments\": {\"order\": \"1002\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "unsigned",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiAibm9uZSIsICJ0eXAiOiAiSldUIn0.eyJpc3MiOiAiYWdlbnQtc2VydmljZSIsICJhdWQiOiAic2hvcCIsICJpYXQiOiAxNzk5OTk5OTk1LCAiZXhwIjogMTgwMDAwMDA1NSwgImp0aSI6ICIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsICJvcmciOiAib3JnMSIsICJzdWIiOiAidXNlcjEiLCAicnVuIjogImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwgInRvb2wiOiAicmVmdW5kX29yZGVyIiwgImtleSI6ICJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiIiwgImJvZHlfc2hhMjU2IjogIjA3ODRhNGM2Y2Y2MzRjYjEzNjFjMmY2NjAxNTQzOTEwZmYzNDM0NWVlOGRjODE0N2Y1ZDI5OGViMDczM2M0OWEifQ.",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "another algorithm",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInJ1biI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwidG9vbCI6InJlZnVuZF9vcmRlciIsImtleSI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJib2R5X3NoYTI1NiI6IjA3ODRhNGM2Y2Y2MzRjYjEzNjFjMmY2NjAxNTQzOTEwZmYzNDM0NWVlOGRjODE0N2Y1ZDI5OGViMDczM2M0OWEifQ.skxhOiIKGAzUMhfLQVWy_-WUUAwtcPUlEurkF7F-foEsSEYJ_d6CMDhVSr6YYQ5AHUgqTIRG-W4FH6CQ4YRfGg",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "changed after signing",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInJ1biI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwidG9vbCI6InJlZnVuZF9vcmRlciIsImtleSI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJib2R5X3NoYTI1NiI6IjA3ODRhNGM2Y2Y2MzRjYjEzNjFjMmY2NjAxNTQzOTEwZmYzNDM0NWVlOGRjODE0N2Y1ZDI5OGViMDczM2M0OWEifQ.5lp2QD7Nss6K3a6tz6A3CBgiHK9vpNWfy9OWZUTYAAA",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "empty",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "not a token",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "abc",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "no exp",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwianRpIjoiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJvcmciOiJvcmcxIiwic3ViIjoidXNlcjEiLCJydW4iOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsInRvb2wiOiJyZWZ1bmRfb3JkZXIiLCJrZXkiOiJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiIiwiYm9keV9zaGEyNTYiOiIwNzg0YTRjNmNmNjM0Y2IxMzYxYzJmNjYwMTU0MzkxMGZmMzQzNDVlZThkYzgxNDdmNWQyOThlYjA3MzNjNDlhIn0.zOhdTung7yVQAzsQ__f03vIF20ZFo1iQVdtXfrgKgz0",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "no iss",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJzaG9wIiwiaWF0IjoxNzk5OTk5OTk1LCJleHAiOjE4MDAwMDAwNTUsImp0aSI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwib3JnIjoib3JnMSIsInN1YiI6InVzZXIxIiwicnVuIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJ0b29sIjoicmVmdW5kX29yZGVyIiwia2V5IjoiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsImJvZHlfc2hhMjU2IjoiMDc4NGE0YzZjZjYzNGNiMTM2MWMyZjY2MDE1NDM5MTBmZjM0MzQ1ZWU4ZGM4MTQ3ZjVkMjk4ZWIwNzMzYzQ5YSJ9.dfFOmP3FP1UZ3L7tHZmowdLrpjHfvoGUZLgG02h0jgY",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "no aud",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiaWF0IjoxNzk5OTk5OTk1LCJleHAiOjE4MDAwMDAwNTUsImp0aSI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwib3JnIjoib3JnMSIsInN1YiI6InVzZXIxIiwicnVuIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJ0b29sIjoicmVmdW5kX29yZGVyIiwia2V5IjoiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsImJvZHlfc2hhMjU2IjoiMDc4NGE0YzZjZjYzNGNiMTM2MWMyZjY2MDE1NDM5MTBmZjM0MzQ1ZWU4ZGM4MTQ3ZjVkMjk4ZWIwNzMzYzQ5YSJ9.xw9TAerPp-64YSHtoKff7CjVfZAO2_iwxLQUCbqJW9I",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "no org",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInN1YiI6InVzZXIxIiwicnVuIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJ0b29sIjoicmVmdW5kX29yZGVyIiwia2V5IjoiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsImJvZHlfc2hhMjU2IjoiMDc4NGE0YzZjZjYzNGNiMTM2MWMyZjY2MDE1NDM5MTBmZjM0MzQ1ZWU4ZGM4MTQ3ZjVkMjk4ZWIwNzMzYzQ5YSJ9.8IAkKKVz_EwdxJkNAx4opeOetVh-PsJBL6XTXYisZ-Y",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "no sub",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJydW4iOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsInRvb2wiOiJyZWZ1bmRfb3JkZXIiLCJrZXkiOiJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiIiwiYm9keV9zaGEyNTYiOiIwNzg0YTRjNmNmNjM0Y2IxMzYxYzJmNjYwMTU0MzkxMGZmMzQzNDVlZThkYzgxNDdmNWQyOThlYjA3MzNjNDlhIn0.Osc4pql_Xw83aOro_6GW9AZHDrApBycZAsEz8XkWE3o",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "no run",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInRvb2wiOiJyZWZ1bmRfb3JkZXIiLCJrZXkiOiJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiIiwiYm9keV9zaGEyNTYiOiIwNzg0YTRjNmNmNjM0Y2IxMzYxYzJmNjYwMTU0MzkxMGZmMzQzNDVlZThkYzgxNDdmNWQyOThlYjA3MzNjNDlhIn0.srH2FIHqlhuQmiRMUm1euNjTLzSvMbiDnFzXf7CwxvU",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "no tool",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInJ1biI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwia2V5IjoiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsImJvZHlfc2hhMjU2IjoiMDc4NGE0YzZjZjYzNGNiMTM2MWMyZjY2MDE1NDM5MTBmZjM0MzQ1ZWU4ZGM4MTQ3ZjVkMjk4ZWIwNzMzYzQ5YSJ9.J_7WgzzoCQCnUNnu_rLi2ms51s9BvF_5iNu4u_jYpb8",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "no key",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInJ1biI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwidG9vbCI6InJlZnVuZF9vcmRlciIsImJvZHlfc2hhMjU2IjoiMDc4NGE0YzZjZjYzNGNiMTM2MWMyZjY2MDE1NDM5MTBmZjM0MzQ1ZWU4ZGM4MTQ3ZjVkMjk4ZWIwNzMzYzQ5YSJ9.YRbgX2rcKTBaMKE8f0-_Qe-v8sMvtLrO2Ktiq8a-nv8",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "no body_sha256",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6Im9yZzEiLCJzdWIiOiJ1c2VyMSIsInJ1biI6ImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwidG9vbCI6InJlZnVuZF9vcmRlciIsImtleSI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIifQ.gu-7UlQtqOWbTHp0C-OBM7o9kPEGbMbufhDmY3txr24",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "org isn't text",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhZ2VudC1zZXJ2aWNlIiwiYXVkIjoic2hvcCIsImlhdCI6MTc5OTk5OTk5NSwiZXhwIjoxODAwMDAwMDU1LCJqdGkiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm9yZyI6WyJvcmcxIl0sInN1YiI6InVzZXIxIiwicnVuIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJ0b29sIjoicmVmdW5kX29yZGVyIiwia2V5IjoiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsImJvZHlfc2hhMjU2IjoiMDc4NGE0YzZjZjYzNGNiMTM2MWMyZjY2MDE1NDM5MTBmZjM0MzQ1ZWU4ZGM4MTQ3ZjVkMjk4ZWIwNzMzYzQ5YSJ9.IYfk-h6hPqwjvR5oVNL6m23sVBzR_nGmJWYSSBn52jA",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  },
+  {
+   "name": "exp isn't a number",
+   "accept": false,
+   "tool": "refund_order",
+   "token": "eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9.eyJpc3MiOiAiYWdlbnQtc2VydmljZSIsICJhdWQiOiAic2hvcCIsICJpYXQiOiAxNzk5OTk5OTk1LCAiZXhwIjogInRvbW9ycm93IiwgImp0aSI6ICIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsICJvcmciOiAib3JnMSIsICJzdWIiOiAidXNlcjEiLCAicnVuIjogImFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwgInRvb2wiOiAicmVmdW5kX29yZGVyIiwgImtleSI6ICJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiIiwgImJvZHlfc2hhMjU2IjogIjA3ODRhNGM2Y2Y2MzRjYjEzNjFjMmY2NjAxNTQzOTEwZmYzNDM0NWVlOGRjODE0N2Y1ZDI5OGViMDczM2M0OWEifQ.AAAA",
+   "body": "{\"arguments\": {\"order\": \"1001\", \"note\": \"café\"}}"
+  }
+ ]
+}
