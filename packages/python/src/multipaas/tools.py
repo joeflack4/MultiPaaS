@@ -4,6 +4,7 @@ import hashlib
 import inspect
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass, replace
 from typing import Any, Callable, Optional, TypeVar
@@ -11,13 +12,16 @@ from typing import Any, Callable, Optional, TypeVar
 import jwt
 
 from multipaas.errors import Refused
-from multipaas.once import Answer, Busy, Once
+from multipaas.once import Busy, Once
 
 MAX_BYTES = 64 * 1024  # For a request and for an answer
 MAX_PASS = 8 * 1024
 EVIDENCE, CHECK = "evidence", "check"
+NAME = re.compile(r"[a-z][a-z0-9_]{0,60}")  # As in the agents file
+RESERVED = (EVIDENCE, CHECK, "finish")
+Answer = dict[str, Any]
 logger = logging.getLogger("multipaas")
-Function = TypeVar("Function", bound=Callable[..., Any])  # function(arguments, context) -> dict, async or not
+Function = TypeVar("Function", bound=Callable[..., Any])  # function(arguments, context), async or not
 
 
 @dataclass(frozen=True)
@@ -38,15 +42,21 @@ class _Tool:
 
 
 class Tools:
-    """`client_name` is your client's name (AGENTS_CLIENT), and `pass_key` the key that the service signs passes with."""
+    """`client_name` is your client's name (AGENTS_CLIENT), and `pass_key` the key that the service signs passes with.
+    `once` is needed for tools that change something. `on_error(error, tool)` is told about an error that was answered
+    with a 500; without it, only its kind and place are logged."""
 
-    def __init__(self, client_name: str, pass_key: str, once: Once, *, clock: Callable[[], float] = time.time):
+    def __init__(self, client_name: str, pass_key: str, once: Optional[Once] = None, *,
+                 on_error: Optional[Callable[[BaseException, str], None]] = None, clock: Callable[[], float] = time.time):
         if not client_name:
             raise ValueError("client_name is missing")
         if not isinstance(pass_key, str) or len(pass_key) < 32:
             raise ValueError("pass_key needs at least 32 characters")
         self.client_name, self._key, self._once, self._clock = client_name, pass_key, once, clock
+        self._on_error = on_error
         self._tools: dict[str, _Tool] = {}
+        self._evidence: dict[str, Callable[..., Any]] = {}
+        self._check: Optional[Callable[..., Any]] = None
 
     def __repr__(self) -> str:
         return f"Tools({self.client_name!r}, {sorted(self._tools)})"
@@ -59,20 +69,31 @@ class Tools:
 
     def change(self, name: str) -> Callable[[Function], Function]:
         """A tool that changes something. `once` sees to it that the same change isn't made twice."""
-        if name in (EVIDENCE, CHECK):
-            raise ValueError(f"{name} only reads. Use tools.{name}")
+        if self._once is None:
+            raise ValueError("A tool that changes something needs `once`")
         return self._add(name, changes=True)
 
-    def evidence(self, function: Function) -> Function:
-        """The facts for a change, before a person is asked. Gets {"tool", "arguments"}, returns {"evidence": [...]}."""
-        return self._add(EVIDENCE, changes=False)(function)
+    def evidence(self, tool_name: str) -> Callable[[Function], Function]:
+        """The facts that the service asks for before it uses `tool_name`. The function gets the arguments that the model
+        wants to use, and returns a list of {"check", "ok", "detail"}. It only reads."""
+        def add(function: Function) -> Function:
+            if tool_name in self._evidence:
+                raise ValueError(f"There is evidence for {tool_name} already")
+            self._evidence[tool_name] = function
+            return function
+        return add
 
     def check(self, function: Function) -> Function:
-        """Was this run's work really done? Gets {"outcome"}, returns {"confirmed", "detail"}."""
-        return self._add(CHECK, changes=False)(function)
+        """Was this run's work really done? Gets {"outcome"}, returns {"confirmed", "detail"}. It only reads."""
+        if self._check:
+            raise ValueError("There is a check already")
+        self._check = function
+        return function
 
     def _add(self, name: str, changes: bool) -> Callable[[Function], Function]:
         def add(function: Function) -> Function:
+            if not NAME.fullmatch(name) or name in RESERVED:
+                raise ValueError(f"A tool can't be named {name}")
             if name in self._tools:
                 raise ValueError(f"There is a tool {name} already")
             self._tools[name] = _Tool(function, changes)
@@ -91,28 +112,58 @@ class Tools:
             return 401, {"error": "Wrong pass"}
         if len(body) > MAX_BYTES:
             return 413, {"error": "Too long"}
-        found = self._tools.get(tool)
-        if not found:
-            return 404, {"error": "There is no such tool"}
         arguments = _arguments(body)
         if arguments is None:
-            return 400, {"error": "The arguments can't be read"}
-        return await self._use(tool, found, arguments, context)
+            return 422, {"error": "Wrong request"}
+        return await self._answer(tool, arguments, context)
 
-    async def _use(self, name: str, tool: _Tool, arguments: Answer, context: Context) -> tuple[int, Answer]:
-        async def change(db: Any) -> Answer:
-            return await _call(tool.function, arguments, replace(context, db=db))
-
+    async def _answer(self, name: str, arguments: Answer, context: Context) -> tuple[int, Answer]:
         try:
-            answer = await self._once.run(context.key, change) if tool.changes else await _call(tool.function, arguments, context)
-            return 200, _as_json(answer)
+            written = await self._use(name, arguments, context)
+            if written is None:
+                return 404, {"error": "There is no such tool"}
+            return 200, dict(json.loads(written))
         except Refused as no:  # Nothing was changed. 4xx says so
-            return 409, {"error": str(no)[:500]}
+            return 422, {"error": str(no)[:500]}
         except Busy:  # Nobody knows, so never a 4xx
             return 503, {"error": "This was started before, and how it ended isn't known"}
-        except Exception as error:  # Only the kind and place are logged: the text could hold a client's data
-            logger.error("Tool %s: %s at %s", name, type(error).__name__, _where(error))
+        except Exception as error:
+            self._tell(error, name)
             return 500, {"error": "Something went wrong in the app"}
+
+    async def _use(self, name: str, arguments: Answer, context: Context) -> Optional[str]:
+        """The answer as JSON text, or None if there's no such tool."""
+        if name == EVIDENCE:
+            return _write({"evidence": await self._facts(arguments, context)})
+        if name == CHECK:
+            return _write(await _call(self._check, arguments, context)) if self._check else None
+        tool = self._tools.get(name)
+        if not tool:
+            return None
+        if not tool.changes:
+            return _write(await _call(tool.function, arguments, context))
+
+        async def work(db: Any) -> str:  # Written here, so that a change with an unusable answer isn't committed
+            return _write(await _call(tool.function, arguments, replace(context, db=db)))
+
+        assert self._once  # `change` saw to it
+        return await self._once.run(context.key, work)
+
+    async def _facts(self, wanted: Answer, context: Context) -> Any:
+        name, arguments = wanted.get("tool"), wanted.get("arguments")
+        function = self._evidence.get(name) if isinstance(name, str) else None
+        if not function or not isinstance(arguments, dict):
+            raise Refused("There is nothing to check for this")
+        return await _call(function, arguments, context)
+
+    def _tell(self, error: Exception, tool: str) -> None:
+        if self._on_error:
+            try:
+                return self._on_error(error, tool)
+            except Exception:  # `handle` never fails because of the app's own logging
+                pass
+        # Only the kind and place are logged: the text could hold a client's data
+        logger.error("Tool %s: %s at %s", tool, type(error).__name__, _where(error))
 
     def _read_pass(self, tool: str, authorization: Optional[str], body: bytes) -> Optional[Context]:
         kind, _, token = (authorization or "").partition(" ")
@@ -133,18 +184,15 @@ class Tools:
         return Context(*who)
 
 
-async def _call(function: Callable[..., Any], arguments: Answer, context: Context) -> Answer:
+async def _call(function: Callable[..., Any], arguments: Answer, context: Context) -> Any:
     """A plain function runs in a thread, so that it doesn't hold up other calls."""
     if inspect.iscoroutinefunction(function):
-        answer = await function(arguments, context)
-    else:
-        answer = await asyncio.to_thread(function, arguments, context)
-        if inspect.isawaitable(answer):  # Such as an object with an async __call__
-            answer = await answer
-    return _as_json(answer)  # Here, so that a change with an unusable answer isn't committed
+        return await function(arguments, context)
+    answer = await asyncio.to_thread(function, arguments, context)
+    return await answer if inspect.isawaitable(answer) else answer  # Such as an object with an async __call__
 
 
-def _as_json(answer: Any) -> Answer:
+def _write(answer: Any) -> str:
     """As the service will read it. Raises if it can't: a JSON object, up to 64 KB."""
     if not isinstance(answer, dict):
         raise TypeError("A tool has to return a dict")
@@ -152,7 +200,7 @@ def _as_json(answer: Any) -> Answer:
     text = json.dumps(answer, ensure_ascii=False, allow_nan=False).encode("utf-8", "replace")  # Half an emoji can't be sent
     if len(text) > MAX_BYTES:
         raise ValueError("A tool's answer is over 64 KB")
-    return dict(json.loads(text))
+    return text.decode()
 
 
 def _no_constant(name: str) -> None:
@@ -161,7 +209,7 @@ def _no_constant(name: str) -> None:
 
 def _arguments(body: bytes) -> Optional[Answer]:
     try:
-        arguments = json.loads(body, parse_constant=_no_constant)["arguments"]
+        arguments = json.loads(body.decode("utf-8"), parse_constant=_no_constant)["arguments"]
     except (ValueError, KeyError, TypeError, RecursionError):
         return None
     return arguments if isinstance(arguments, dict) else None

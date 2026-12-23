@@ -15,7 +15,7 @@ It's version 0.x, so things may still change. Only your app's server uses it, ne
 from multipaas import Client
 
 client = Client("https://agents.example.com", app_key)
-run = client.start(org, agent="support", user_id=user, message=message, request_id=form_id, wait=20)
+run = client.start(org, request_id=form_id, agent="support", user_id=user, message=message, wait=20)
 
 if run.status == "waiting_for_approval":
     show(run.approval.title, run.approval.arguments, run.approval.evidence)
@@ -25,20 +25,20 @@ if run.status == "waiting_for_approval":
 
 - **Methods:** `start`, `get`, `recent`, `decide` and `stop`. Each is for one company, `org`: take it from your own sign-in.
 - **`AsyncClient`** has the same methods, for asyncio.
-- **`request_id`:** make it in your app, for example with the form. With the same one you get the same run. `start` tries again by
-  itself when no answer comes, with the same one, so it can take three times as long.
-- **`history`:** the earlier messages of a conversation, as [the service describes](../../docs/api.md).
-- **Errors** are all `MultiPaaSError`: `WrongKey` (401), `NotFound` (404), `Conflict` (409), `InvalidRequest` (422),
-  `TooManyRequests` (429), `NoConnection` and `ServiceError`. After `NoConnection` on `decide` or `stop`, look with `get`.
+- **`request_id`:** make one for each thing the user asks, and keep it. The same one gives the same run. `start` uses that to try
+  once more if no answer comes. Nothing else is tried again.
+- **`history` and `tools`:** the earlier messages of a conversation, and stricter tools for one run, as
+  [the service describes](../../docs/api.md).
+- **Errors** are all a `ServiceError` with a `status`: `AppKeyError` (401), `NotFoundError` (404), `ConflictError` (409),
+  `InvalidError` (422, with `fields`), `TooManyError` (429) and `NoAnswerError`. After no answer to `decide` or `stop`, look with `get`.
 - **https** is required, except on this computer. Redirects aren't followed, and proxy settings from the environment aren't used.
 
 ## Offer tools
 
 ```python
-from multipaas import Refused, Tools
-from multipaas.postgres import PostgresOnce
+from multipaas import Refused, Tools, postgres_once
 
-tools = Tools("my-client", pass_key, PostgresOnce(pool))
+tools = Tools("my-client", pass_key, postgres_once(pool))
 
 @tools.read("find_order")
 def find_order(arguments, context):          # A plain function runs in a thread
@@ -52,6 +52,14 @@ async def refund_order(arguments, context):
     if not row:
         raise Refused("There is no such order, or it was refunded already")
     return {"status": "refunded"}
+
+@tools.evidence("refund_order")              # The facts, before a person is asked
+def refund_facts(arguments, context):
+    return [{"check": "The order exists", "ok": exists(context.org, arguments.get("order")), "detail": ""}]
+
+@tools.check                                 # Was this run's work really done?
+def check(arguments, context):
+    return {"confirmed": refunded_by(context.org, context.run)}
 ```
 
 Then one route, in any framework. Pass on the body **as it arrived**, since the pass is signed over its bytes:
@@ -68,14 +76,15 @@ async def use_tool(tool: str, request: Request):
 - **`context`** has `org`, `user`, `run` and `key`, from the signed pass. Never take the company or user from `arguments`:
   the model wrote them. Check the arguments as you would any input.
 - **`read` or `change`:** mark them right. Only a `change` is protected from being made twice.
-- **`@tools.evidence` and `@tools.check`** are the two tools that [the service asks for itself](../../docs/api.md). Both only read.
-- **`Refused("why")`** means that nothing was changed. The service gets a 409, and the model reads why. Any other error is a 500
-  without details, and the log has only its kind and place.
+- **`evidence` and `check`** are what [the service asks for itself](../../docs/api.md). Both only read.
+- **`Refused("why")`** means that nothing was changed. The service gets a 422, and the model reads why. Any other error is a 500
+  without details, and the log has only its kind and place. To see more, pass `on_error(error, tool)`, and keep clients' data out
+  of your logs.
 - **Answers** are a dict, up to 64 KB. Send them as UTF-8. Writing other letters as `\u` escapes, as Flask does, makes them longer.
-- **Flask and other code without asyncio:** `asyncio.run(tools.handle(...))`. `PostgresOnce` needs asyncio throughout, so write
-  [your own `Once`](src/multipaas/once.py).
+- **Flask and other code without asyncio:** `asyncio.run(tools.handle(...))`. `postgres_once` needs asyncio throughout, so write
+  [your own `once`](src/multipaas/once.py).
 
-## Once: no change twice
+## Never make a change twice
 
 The service gives the same change in a run the same key. `once` saves it, so that a repeat gets the first answer.
 
@@ -87,13 +96,14 @@ The service gives the same change in a run the same key. `once` saves it, so tha
 | Failed some other way, or the app stopped | 503: nobody knows what happened |
 
 **A change and its key belong in the same database transaction.** Otherwise a crash between the two leaves a change that nothing
-remembers, or a key for a change that never happened. `PostgresOnce` does this with an asyncpg pool:
+remembers, or a key for a change that never happened. `postgres_once(pool)` does this with an asyncpg pool, and this table (the
+Node package uses the same one):
 
 ```sql
 CREATE TABLE IF NOT EXISTS multipaas_once (
     key text PRIMARY KEY,  -- From the pass
     answer text,           -- Empty: started, and not known to have ended
-    created_at timestamptz NOT NULL DEFAULT now()
+    made_at timestamptz NOT NULL DEFAULT now()
 );
 ```
 
@@ -107,7 +117,7 @@ CREATE TABLE IF NOT EXISTS multipaas_once (
 - **A row without an answer** stays. Look what happened before you remove it.
 - **Keep the rows** at least as long as a run can wait for approval.
 
-`MemoryOnce()` is **for development only**: it forgets everything at a restart, and two copies of your app don't share it.
+`memory_once()` is **for development only**: it forgets everything at a restart, and two copies of your app don't share it.
 
 ## Try the example
 
@@ -128,7 +138,7 @@ curl -s http://127.0.0.1:3200/runs/RUN_ID/decision -H 'content-type: application
 
 ## What the package can't protect
 
-It runs in your app, so your code can weaken it: a change marked as `read`, a company taken from the arguments, or `MemoryOnce`
+It runs in your app, so your code can weaken it: a change marked as `read`, a company taken from the arguments, or `memory_once`
 in production. Keep the two keys secret and different, and give the pass key to nothing but the service and `Tools`.
 
 ## Tests
@@ -137,7 +147,7 @@ From the repo's root, with the service's `requirements.txt` installed:
 
 ```bash
 pip install -e "packages/python[test]"
-python -m pytest packages/python -W ignore   # Set TEST_DATABASE_URL to test PostgresOnce too
+python -m pytest packages/python -W ignore   # Set TEST_DATABASE_URL to test postgres_once too
 (cd packages/python && mypy src example)
 ```
 

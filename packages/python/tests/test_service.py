@@ -19,7 +19,7 @@ import uvicorn
 sys.path.insert(0, str(Path(__file__).parents[1] / "example"))
 from app import ORDERS, ORG, make_app, make_tools  # noqa: E402
 
-from multipaas import AsyncClient, Client, Conflict, NotFound, WrongKey  # noqa: E402
+from multipaas import AppKeyError, AsyncClient, Client, ConflictError, NotFoundError  # noqa: E402
 
 ROOT = Path(__file__).parents[3]
 
@@ -76,17 +76,19 @@ def test_a_full_run(shop: tuple[str, str, dict[str, dict[str, object]]]) -> None
         assert run.approval and run.approval.tool == "refund_order" and all(fact.ok for fact in run.approval.evidence)
         assert orders["1001"]["refunded"] == 0
         assert client.start(ORG, agent="support", user_id="sam", message="Order 1001 arrived broken", request_id=request_id).id == run.id
-        with pytest.raises(Conflict):
+        with pytest.raises(ConflictError):
             client.start(ORG, agent="support", user_id="sam", message="Another", request_id=request_id)
         done = client.decide(ORG, run.id, approval_id=run.approval.id, approve=True, by="sam", wait=20)
         assert (done.status, done.outcome, done.confirmed) == ("done", "done", True), done
         assert orders["1001"]["refunded"] == 24.5
-        with pytest.raises(Conflict):
+        with pytest.raises(ConflictError):
             client.decide(ORG, run.id, approval_id=run.approval.id, approve=True, by="sam")
         assert client.get(ORG, run.id).status == "done"
         assert [one.id for one in client.recent(ORG)] == [run.id]
         assert client.stop(ORG, run.id, by="sam").status == "done"
-        with pytest.raises(NotFound):
+        with pytest.raises(NotFoundError):
             client.get("another-company", run.id)
-    with Client(url, "x" * 64) as stranger, pytest.raises(WrongKey):
+        off = client.start(ORG, request_id="off", agent="support", user_id="sam", message="Order 1001", tools={"refund_order": "off"}, wait=20)
+        assert off.tools == {"refund_order": "off"} and off.status == "done", off
+    with Client(url, "x" * 64) as stranger, pytest.raises(AppKeyError):
         stranger.recent(ORG)
