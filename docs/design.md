@@ -1,12 +1,13 @@
 # Design
 
-**Status:** the service works, and two apps use it online ([how to use it](api.md)). The rest is a plan.
+**Status:** the service works, and two apps use it online ([how to use it](api.md)). Its engine is also a Python package, which an
+app can run inside itself ([packages](packages.md)). The rest is a plan.
 
 ## Decided
 
 | Decision | Why |
 |---|---|
-| **A service that apps call,** not a package inside each app | Client apps are in different languages |
+| **A service that apps call** is the main product. A client with developers may run the engine inside a Python app instead | Client apps are in different languages. One engine serves both, so no rule exists twice |
 | **A separate copy and database for each client** | A break-in, bad release or busy client stays with one client |
 | **One codebase, and every client runs `main`** by default | One place to fix things |
 | **Where a client runs is a setting of that client** | Start cheap. Move one client to something bigger when it needs it |
@@ -62,6 +63,9 @@ Google's trust setup accepts deployments only from `main`. So the deploy workflo
 6. The app checks the result, and the service records the answer.
 
 Every run records its client and company, so clients could share a copy later without changing the apps.
+
+**Where the code is:** the parts on the left are `packages/python/src/multipaas/engine/`. `agent_service/` puts a web API in front
+of it, reads the settings, and calls the app over HTTP with a pass. An app with the engine inside calls its functions directly.
 
 ## Security rules
 

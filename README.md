@@ -25,7 +25,8 @@ Then open http://127.0.0.1:3200. It uses a mock model, so it costs nothing. The 
 .venv/bin/python -m pytest -q tests
 ```
 
-They run twice: with runs kept in memory, and in Postgres if it's installed.
+They run twice: with runs kept in memory, and in Postgres if it's installed. The engine that they test is in
+`packages/python` ([its own tests](packages/python/README.md#tests)).
 
 ## More
 

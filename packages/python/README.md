@@ -1,10 +1,12 @@
 # multipaas for Python
 
 Use a [MultiPaaS service](../../README.md) from a Python app, and offer it your functions as tools. Python 3.11 or later.
-The package needs only httpx and PyJWT. It isn't published yet, so install it from this repo:
+The package needs only httpx and PyJWT. With the extra `engine`, it can also [run MultiPaaS inside your app](#without-the-service).
+It isn't published yet, so install it from this repo:
 
 ```bash
 pip install ./packages/python   # or: pip install "git+ssh://git@github.com/joeflack4/MultiPaaS.git#subdirectory=packages/python"
+pip install "./packages/python[engine]"   # With the engine
 ```
 
 It's version 0.x, so things may still change. Only your app's server uses it, never a browser.
@@ -120,12 +122,58 @@ CREATE TABLE IF NOT EXISTS multipaas_once (
 
 `memory_once()` is **for development only**: it forgets everything at a restart, and two copies of your app don't share it.
 
+## Without the service
+
+With `multipaas[engine]`, your app runs the engine itself: the same rules, approvals and cost limits as the service, which runs
+on it too. There is no second server, and no HTTP, pass or key between you and your tools.
+
+```python
+from multipaas import Tools, postgres_once
+from multipaas.engine import Engine, Limits
+
+tools = Tools(once=postgres_once(pool))        # The same functions as above. No client name or pass key is needed
+...
+
+async with Engine("agents.json", tools, model="openai/gpt-oss-120b", model_api_key=key,
+                  database_url=database_url, limits=Limits(usd_per_day=2), rules=[no_large_refunds]) as engine:
+    run = await engine.start(org, request_id=form_id, agent="support", user_id=user, message=message, wait=20)
+```
+
+- **The same words as `AsyncClient`:** `start`, `get`, `recent`, `decide` and `stop`, with the same arguments, `Run` and errors.
+  To move between the service and the engine, change the line that makes it.
+- **The [agents file](../../docs/api.md#the-agents-file)** is the same. At the start, every tool, `evidence` and `check` that it
+  names has to be registered, and `read` and `change` have to agree with its `changes`.
+- **Your functions behave as over HTTP:** `Refused`, unknown ends, 64 KB and `once` are the same. After `limits.tool_seconds`,
+  nobody waits for a function any longer, but it isn't cancelled.
+- **`model`** is `"mock"`, a model's name at `model_url` (Hugging Face unless you set it), or your own
+  [Pydantic AI model](https://ai.pydantic.dev/models/). Its cost is counted from what it reports, or else at a high price.
+- **Runs** are kept in `database_url` (Postgres, in the tables `agent_runs`, `agent_actions` and `agent_spend`), or in your own
+  [`Store`](src/multipaas/engine/store.py) with `store=`. Without either, they're in memory and lost at a restart.
+- **One `Engine` for each app process.** Several processes may share the database.
+- **Close it,** with `async with` or `await engine.close()`. It waits a few seconds for what is about to end.
+
+### Rules of your own
+
+A rule is a function, `async` or not, that is asked before each use of a tool: `rule(tool, arguments, context)`.
+
+| The rule | Then |
+|---|---|
+| returns `None` | The use goes on, as the agents file says |
+| returns `"ask"` | A person has to approve it |
+| raises `Refused("why")` | It isn't used, and the model reads why |
+| does anything else: another error, another value, or takes too long | It isn't used |
+
+A rule can only make things stricter. It comes after a tool being `off`, the evidence and the limits, and it can't undo an `ask`.
+After a person approved, rules that refuse are asked again.
+
+[The example](example/engine.py) runs like this, with the mock model.
+
 ## Try the example
 
 A small shop with FastAPI ([example/app.py](example/app.py)), with the service's mock model. From the repo's root:
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -r requirements.txt ./packages/python fastapi uvicorn
+python -m venv .venv && .venv/bin/pip install -r requirements.txt fastapi uvicorn && .venv/bin/pip install --no-deps ./packages/python
 PYTHON="$PWD/.venv/bin/python" packages/python/example/run.sh
 ```
 
@@ -142,6 +190,17 @@ curl -s http://127.0.0.1:3200/runs/RUN_ID/decision -H 'content-type: application
 It runs in your app, so your code can weaken it: a change marked as `read`, a company taken from the arguments, or `memory_once`
 in production. Keep the two keys secret and different, and give the pass key to nothing but the service and `Tools`.
 
+With the engine, there is no separate service that guards your app, so also:
+
+- **Any code in your process can get around it:** call your functions directly, change the engine's insides or write to its
+  tables. It guards against what a model asks for, not against your own code or someone who got into your app.
+- **You decide who is who.** `org`, `user_id` and `by` are taken as given. Take them from your own sign-in.
+- **Rules and tools see your data.** A rule that changes something, or one that trusts the arguments, is yours to get right.
+- **Your own `Store`** has to do what [the protocol](src/multipaas/engine/store.py) says, above all let only one caller take an
+  approval or start a change. `once` still keeps a change from being made twice, but not the rest.
+- **The limits are yours.** Set a spending limit at the model's host as well.
+- **The database holds the messages, tool results and conversations.** Protect and back it up as your own data.
+
 ## Tests
 
 From the repo's root, with the service's `requirements.txt` installed:
@@ -152,4 +211,5 @@ python -m pytest packages/python -W ignore   # Set TEST_DATABASE_URL to test pos
 (cd packages/python && mypy src example)
 ```
 
-They include [the shared pass cases](../../contract/passes.json) and one full run against the real service.
+They include [the shared pass cases](../../contract/passes.json), one full run against the real service, and the engine against
+the service: the same requests have to get the same answers. The engine's rules are tested with the service's, in `tests/`.

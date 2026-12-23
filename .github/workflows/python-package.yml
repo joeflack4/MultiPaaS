@@ -40,3 +40,9 @@ jobs:
           /tmp/empty/bin/pip install -q /tmp/dist/*.whl
           cd /tmp && /tmp/empty/bin/python -W error -c "import multipaas"
           ! /tmp/empty/bin/pip freeze | grep -iE "pydantic|fastapi|asyncpg|uvicorn"
+      - name: The wheel with the engine runs the example, without the service's packages
+        run: |
+          python -m venv /tmp/engine
+          /tmp/engine/bin/pip install -q "$(ls /tmp/dist/*.whl)[engine]"
+          echo y | /tmp/engine/bin/python packages/python/example/engine.py | tee /tmp/engine.txt
+          grep -q "^done done" /tmp/engine.txt
