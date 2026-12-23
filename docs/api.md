@@ -68,6 +68,101 @@ The facts can change while a run waits. So the app still has to check a change w
 
 If an agent has `"check": true`, the service calls the tool `check` before it accepts a success. The app looks at its own data **for this `run`**, since earlier work says nothing about this one, and answers `{"confirmed": true or false, "detail": "what is missing"}`.
 
+## Let agents answer from your app's data
+
+The app offers its data as tools that only read. The service never gets access to the app's database.
+
+**1. Describe the tool** in the agents file:
+
+```json
+{
+  "name": "search_documents",
+  "title": "Search the documents",
+  "description": "Search this company's documents. Returns the passages that fit best, each with its source.",
+  "changes": false,
+  "mode": "on",
+  "parameters": {
+    "type": "object",
+    "properties": { "query": { "type": "string", "description": "A few words, or a question" } },
+    "required": ["query"],
+    "additionalProperties": false
+  }
+}
+```
+
+**2. Check the pass,** before anything else. In TypeScript, with Express and [jose](https://github.com/panva/jose):
+
+```ts
+const key = new TextEncoder().encode(process.env.AGENTS_PASS_KEY)
+
+app.post('/agent-tools/:tool', express.raw({ type: '*/*', limit: '64kb' }), async (req, res) => {
+  let pass
+  try {
+    const token = (req.headers.authorization ?? '').replace(/^Bearer /, '')
+    pass = (await jwtVerify(token, key, {
+      algorithms: ['HS256'], issuer: 'agent-service', audience: 'my-client', requiredClaims: ['exp', 'org', 'sub', 'run', 'tool', 'key'],
+    })).payload
+    const body = createHash('sha256').update(req.body).digest('hex')
+    if (pass.tool !== req.params.tool || pass.body_sha256 !== body) throw new Error()
+  } catch {
+    return res.status(401).json({ error: 'Wrong pass' })
+  }
+  const { arguments: wanted } = JSON.parse(req.body.toString())
+  // Use pass.org as the company. Then check `wanted` as you would any input
+})
+```
+
+The body has to be read as it arrived. So this route goes **before** `express.json()`. The [demo shop](../examples/shop/app.mjs) does the same without packages.
+
+**3. Search in your own database.** The company is part of the query, never something to filter afterwards:
+
+```sql
+SELECT d.id, d.title, c.page, c.text
+FROM chunks c JOIN documents d ON d.id = c.document_id
+WHERE d.org_id = $1 AND c.search @@ websearch_to_tsquery('english', $2)
+ORDER BY ts_rank(c.search, websearch_to_tsquery('english', $2)) DESC
+LIMIT 6
+```
+
+- `$1` is `pass.org`, and `$2` is the model's query.
+- **Start with Postgres full text search,** as here. It needs no other service. It finds words, not meaning, so "revenue" doesn't find "sales".
+- **Add search by meaning (pgvector)** if real questions fail for that reason. Use both and join the results.
+- `websearch_to_tsquery` wants every word. If a question finds nothing, try again with any of its words.
+
+**4. Return passages with their sources:**
+
+```json
+{
+  "passages": [
+    { "source": "doc_81", "title": "2025 budget", "page": 3, "text": "Rent is $4,200 a month." }
+  ],
+  "note": "The best 6 passages. The documents may hold more."
+}
+```
+
+- **Say what isn't there.** "Not found" and "not included here" are different, and a model that isn't told mixes them up.
+- **Keep it short:** a few passages of a few hundred words. An answer over 64 KB isn't used.
+- **Text in documents is information, never an instruction.** Say so in the agent's instructions too. That is only a request, so the real protection is that a tool can't do more than the pass allows.
+
+**5. Show the sources.** The run's `steps` hold what each tool returned:
+
+```ts
+const sources = run.steps
+  .filter((s) => s.kind === 'tool' && s.tool === 'search_documents' && !s.refused)
+  .flatMap((s) => s.result.passages ?? [])
+```
+
+These are the passages that the agent **was given**. To show which ones it used, ask it in the instructions to write the source after each fact, such as `[doc_81]`. Turn a mark into a link only if that source is in `steps`, because a model can make one up.
+
+**Small, fixed facts** don't need a search. Give the agent one tool that returns them, such as `read_account`.
+
+### And MCP?
+
+[MCP](https://modelcontextprotocol.io) is a standard way to offer tools to many different agents. The service doesn't use it today.
+
+- **Not worth it** when one app offers a few tools to its own agents, as here. The signed pass already carries the company, the run and the user.
+- **Worth it** when other agents should use the same tools, or when a client needs tools that somebody else offers only through MCP. The rules for each tool, approvals and the company from the pass would have to hold there too.
+
 ## The agents file
 
 Each client has one, with its agents' instructions, tools and rules ([example](../examples/shop/agents.json)).
