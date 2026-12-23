@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import uuid
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -121,6 +122,10 @@ class Work:
     def mode(self, tool: ToolSpec) -> str:
         """The stricter of the agents file and what was asked for this run."""
         return max(tool.mode, self.run.get("tools", {}).get(tool.name, "on"), key=STRICTNESS.index)
+
+    def switched_off(self, name: str) -> bool:
+        tool = self.spec.tool(name)
+        return bool(tool) and self.mode(tool) == "off"
 
     def offered(self) -> bool:
         """May the model still use tools, or only finish?"""
@@ -341,7 +346,10 @@ async def _limits(ctx: RunContext[Work], request_context):
         if everyone > settings.usd_per_day or company > settings.usd_per_day_per_company:
             raise Stop("failed", "Today's cost limit is reached")
     work.ask_scope()
-    return request_context
+    # A tool that is off isn't shown to the model. It stays known, so that a call to it is still refused and on record
+    asked = request_context.model_request_parameters
+    shown = [tool for tool in asked.function_tools if not work.switched_off(tool.name)]
+    return replace(request_context, model_request_parameters=replace(asked, function_tools=shown))
 
 
 @hooks.on.after_model_request
