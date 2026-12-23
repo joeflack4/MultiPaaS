@@ -26,7 +26,7 @@ Every request needs two headers: `Authorization: Bearer <app key>` and `X-Org-Id
 |---|---|
 | `running` | It's working. Ask again |
 | `waiting_for_approval` | A person has to decide about `approval` |
-| `done` | It ended with an `outcome` and an `answer`. **An outcome can also be that it couldn't do the work** |
+| `done` | It ended with an `outcome` and an `answer`. **An outcome can also be that it couldn't do the work,** or `refused` |
 | `failed`, `stopped` | `reason` says why. A change may have been made before that: `steps` shows which |
 
 `confirmed` says whether the app's own check agreed that the work was done.
@@ -172,7 +172,29 @@ Each client has one, with its agents' instructions, tools and rules ([example](.
 - `mode` is `on`, `ask` (a person approves each use) or `off`.
 - `changes` says whether a tool changes anything. A tool that does is never used twice for the same thing in one run.
 - `evidence`: ask the app for the facts before each use.
+- `scope`: refuse what the agent isn't for, [described below](#refusing-what-doesnt-belong).
 - `mock` is what the mock model does, for trying the app without a real one.
+
+### Refusing what doesn't belong
+
+Without this, only the instructions keep a shop's assistant from writing poems or code. With it, each message is checked by a short, separate model call:
+
+```json
+"scope": {
+  "about": "Questions about the shop: orders, deliveries, refunds, products and opening hours.",
+  "not_about": "Advice on other shops' products.",
+  "refusal": "I can only help with questions about this shop."
+}
+```
+
+- **What doesn't belong** ends as `done` with the outcome `refused`, and `refusal` as the answer, always in the same words.
+- **It runs beside the agent's first step,** so it adds little time. No tool is used and nothing is answered before it says yes.
+- **Follow-ups:** it also sees the user's last three messages from `history`.
+- **If it can't be reached,** the run goes on, and only the instructions apply. The step `scope` in `steps` says so. CarePath's chat does the same.
+- **Not with the mock model.**
+- **Describe `about` generously,** and name what people's data holds. For a made-up bookkeeping firm, "why did my rent go up?" was refused until `about` mentioned the client's own
+  spending. After that, 102 of 102 fair and 93 of 93 unfair messages came out right, in 0.5 seconds and for $0.00002 each
+  ([evals/scope_check.py](../evals/scope_check.py)). We wrote those messages ourselves, so try your own agent with real ones.
 
 ## Settings
 

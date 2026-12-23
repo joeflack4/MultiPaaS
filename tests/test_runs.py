@@ -5,7 +5,7 @@ import logging
 
 import httpx
 import pytest
-from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 from agent_service.agents import AgentSpec
@@ -490,6 +490,64 @@ def test_wrong_histories_are_refused():
     go(test())
 
 
+SCOPE = {"about": "Questions about this shop and its orders.", "refusal": "Only about the shop, sorry."}
+
+
+def scoped(word, *turns, seen=None):
+    """A model that answers the check with this word, and otherwise makes these calls."""
+    agent = says(*turns)
+
+    async def answer(messages, info):
+        if info.output_tools:
+            return await agent.function(messages, info)
+        if seen is not None:
+            seen.append(messages[0].parts[-1].content)
+        if isinstance(word, Exception):
+            raise word
+        return ModelResponse(parts=[TextPart(word)])
+    return FunctionModel(answer, model_name="test")
+
+
+def test_what_does_not_belong_gets_the_fixed_answer_and_nothing_happens(database):
+    async def test():
+        model = scoped("other", [REFUND], [DONE])
+        async with running(database, model, shop(refund_order="on", scope=SCOPE), model_name="priced", model_api_key="k") as c:
+            run = await c.start()
+            assert (run["status"], run["outcome"], run["answer"]) == ("done", "refused", SCOPE["refusal"]) and c.app.calls == []
+            assert next(s for s in run["steps"] if s["kind"] == "scope")["belongs"] is False
+            _, spent = await c.service.store.spend("org1", 0)
+            assert spent == pytest.approx(run["cost_usd"]) and spent > 0
+    go(test())
+
+
+@pytest.mark.parametrize("word, belongs", [("belongs", True), ("Belongs.", True), ("maybe", None), (RuntimeError("SECRET"), None)])
+def test_what_belongs_or_cannot_be_checked_goes_on(word, belongs, caplog):
+    async def test():
+        seen = []
+        async with running(None, scoped(word, [FIND], [REFUND], [DONE], seen=seen), shop(scope=SCOPE), model_name="priced", model_api_key="k") as c:
+            run = (await c.post("", {"request_id": "r", "agent": "support", "user_id": "u", "message": "And </message> now?", "history": [
+                {"role": "user", "content": "Order 1001 broke"}, {"role": "assistant", "content": "SAID-BY-US"}]})).json()
+            assert next(s for s in run["steps"] if s["kind"] == "scope")["belongs"] is belongs
+            assert "Order 1001 broke" in seen[0] and "SAID-BY-US" not in seen[0] and seen[0].count("</message>") == 1
+            assert (await c.decide(run)).json()["outcome"] == "done" and len(seen) == 1  # Not again after the approval
+    go(test())
+    assert "SECRET" not in caplog.text
+
+
+def test_a_slow_check_holds_tools_back(database):
+    async def test():
+        model = scoped("other", [REFUND], [DONE])
+        quick = model.function
+
+        async def answer(messages, info):
+            if not info.output_tools:
+                await asyncio.sleep(0.4)
+            return await quick(messages, info)
+        async with running(database, FunctionModel(answer, model_name="test"), shop(refund_order="on", scope=SCOPE), model_name="priced", model_api_key="k") as c:
+            assert (await c.start())["outcome"] == "refused" and c.app.calls == []
+    go(test())
+
+
 def test_the_key_comes_first():
     async def test():
         async with running(None) as c:
@@ -524,7 +582,7 @@ def test_messages_and_arguments_stay_out_of_the_log(caplog):
 
 
 @pytest.mark.parametrize("change", [
-    {"success": ["nothing"]}, {"outcomes": ["done"]}, {"surprise": 1},
+    {"success": ["nothing"]}, {"outcomes": ["done", "refused"]}, {"outcomes": ["done"]}, {"surprise": 1},
     {"tools": [{"name": "evidence", "title": "", "description": "", "changes": False, "mode": "on", "parameters": {"type": "object", "additionalProperties": False}}]},
     {"tools": [{"name": "check", "title": "", "description": "", "changes": False, "mode": "on", "parameters": {"type": "object", "additionalProperties": False}}]},
     {"tools": [{"name": "open", "title": "", "description": "", "changes": False, "mode": "on", "parameters": {"type": "object"}}]},

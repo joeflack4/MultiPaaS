@@ -7,6 +7,7 @@ from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 FINISH = "finish"
+REFUSED = "refused"  # The outcome when a message doesn't belong with the agent
 CHECK, EVIDENCE = "check", "evidence"  # What we ask the app ourselves. The model never sees these
 NAME = r"^[a-z][a-z0-9_]{0,60}$"
 
@@ -53,6 +54,14 @@ class Mock(_Strict):
     answer: str
 
 
+class ScopeSpec(_Strict):
+    """What the agent is for. Each message is checked against it, and anything else gets one fixed answer."""
+
+    about: str = Field(min_length=10, max_length=2000)  # What belongs, in a few plain words, with examples
+    not_about: str = Field("", max_length=1000)  # What doesn't, where that isn't clear
+    refusal: str = Field(min_length=1, max_length=500)  # Exactly what the user reads then
+
+
 class AgentSpec(_Strict):
     version: str = Field(max_length=40)
     instructions: str
@@ -60,6 +69,7 @@ class AgentSpec(_Strict):
     outcomes: List[str] = ["done", "handed_over"]
     success: List[str] = ["done"]  # Outcomes that say the work was done
     check: bool = False  # Ask the app whether it really was, before a success is accepted
+    scope: Optional[ScopeSpec] = None
     mock: Optional[Mock] = None
 
     @model_validator(mode="after")
@@ -67,6 +77,8 @@ class AgentSpec(_Strict):
         names = [tool.name for tool in self.tools]
         if len(set(names)) != len(names) or {FINISH, CHECK, EVIDENCE} & set(names):
             raise ValueError('tool names must differ, and can\'t be "finish", "check" or "evidence"')
+        if REFUSED in self.outcomes:
+            raise ValueError('"refused" is the service\'s own outcome')
         if not self.outcomes or not set(self.success) <= set(self.outcomes):
             raise ValueError("success must be some of the outcomes")
         if set(self.outcomes) == set(self.success):
