@@ -31,5 +31,6 @@ They run twice: with runs kept in memory, and in Postgres if it's installed.
 
 - [Using it from an app](docs/api.md)
 - [Design](docs/design.md)
+- [As a package, for Python and Node](docs/packages.md)
 - [Issues](https://github.com/users/joeflack4/projects/23)
 - [Trial: Pydantic AI for the agent loop](trials/pydantic_ai_loop/README.md)
