@@ -21,6 +21,7 @@ MAX_BODY = 256 * 1024
 MAX_TURNS, MAX_HISTORY = 20, 24_000  # Earlier messages, and their characters together
 ID = r"^[A-Za-z0-9_.:@-]{1,120}$"
 Id = Annotated[str, Field(pattern=ID)]
+Stricter = Dict[Annotated[str, Field(pattern=agent_files.NAME)], Literal["ask", "off"]]  # Tool name: its mode for one run
 
 
 class _Body(BaseModel):
@@ -39,6 +40,9 @@ class StartRun(_Body):
     message: str = Field(min_length=1, max_length=8000)
     history: List[Turn] = Field([], max_length=MAX_TURNS, description="What was said before, oldest first, ending with the assistant. The app keeps "
                                 f"the conversation, and sends what matters: at most {MAX_TURNS} messages and {MAX_HISTORY} characters. Not kept with the run")
+
+    tools: Stricter = Field({}, description="Stricter modes for this run only: tool name to \"ask\" or \"off\". The stricter of this and "
+                            "the agents file holds, so it never loosens a tool")
 
     @field_validator("message")
     @classmethod
@@ -95,6 +99,7 @@ class RunView(BaseModel):
     agent_version: str
     model: str
     message: str
+    tools: Stricter = Field({}, description="The stricter modes that were asked for this run")
     status: Literal["running", "waiting_for_approval", "done", "failed", "stopped"]
     reason: Optional[str] = Field(description="Why it failed or was stopped")
     outcome: Optional[str]
@@ -193,11 +198,14 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
     async def start(body: StartRun, org: Org, own: Running, wait: Wait = 0):
         if body.agent not in own.agents:
             raise HTTPException(404, "No such agent")
+        unknown = [name for name in body.tools if not own.agents[body.agent].tool(name)]
+        if unknown:
+            raise HTTPException(422, f"This agent has no tool called {', '.join(unknown[:5])}")
         run = await own.start(org, body.user_id, body.agent, body.request_id, body.message,
-                              [(turn.role, turn.content) for turn in body.history])
+                              [(turn.role, turn.content) for turn in body.history], body.tools)
         if not run:
             raise HTTPException(429, "Too many runs in a minute")
-        if (run["agent"], run["user_id"], run["message"]) != (body.agent, body.user_id, body.message):
+        if (run["agent"], run["user_id"], run["message"], run.get("tools", {})) != (body.agent, body.user_id, body.message, body.tools):
             raise HTTPException(409, "This request_id was used for another request")
         await own.rest(run["id"], wait)
         return await view(own, org, run["id"])

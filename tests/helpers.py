@@ -5,7 +5,7 @@ from pathlib import Path
 
 import httpx
 import jwt
-from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 from agent_service.agents import AgentSpec, load
@@ -36,7 +36,7 @@ def shop(**changes) -> dict:
 
 
 def says(*turns):
-    """A model that makes these calls: a list for each answer. It repeats the last one."""
+    """A model that makes these calls: a list for each answer, where a string is words beside them. It repeats the last one."""
     seen = []
 
     async def answer(messages, info):
@@ -44,7 +44,7 @@ def says(*turns):
         turn = turns[min(len(seen), len(turns)) - 1]
         if callable(turn):
             turn = await turn()
-        return ModelResponse(parts=[ToolCallPart(name, args) for name, args in turn])
+        return ModelResponse(parts=[TextPart(call) if isinstance(call, str) else ToolCallPart(*call) for call in turn])
 
     model = FunctionModel(answer, model_name="test")
     model.seen = seen
@@ -84,8 +84,8 @@ class Client:
     async def post(self, path, body, org="org1", wait=10):
         return await self.http.post(f"/v1/runs{path}", json=body, params={"wait": wait}, headers={"X-Org-Id": org})
 
-    async def start(self, request_id="r1", org="org1", wait=10, message="Order 1001 broke"):
-        answer = await self.post("", {"request_id": request_id, "agent": "support", "user_id": "u1", "message": message}, org, wait)
+    async def start(self, request_id="r1", org="org1", wait=10, message="Order 1001 broke", **more):
+        answer = await self.post("", {"request_id": request_id, "agent": "support", "user_id": "u1", "message": message, **more}, org, wait)
         assert answer.status_code == 200, answer.text
         return answer.json()
 
