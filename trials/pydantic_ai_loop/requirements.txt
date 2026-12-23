@@ -1,0 +1,2 @@
+# With CarePath's own requirements-dev.txt
+pydantic-ai-slim[openai]==2.84.0

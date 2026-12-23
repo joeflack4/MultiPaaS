@@ -12,7 +12,7 @@
 | **Where a client runs is a setting of that client** | Start cheap. Move one client to something bigger when it needs it |
 | **Cloud Run, with or without Neon, first.** AWS EKS later | Close to free while quiet, and already used by Joe's other apps |
 | **CarePath is the first app** | It has working agents and 21 test cases to compare with |
-| **Try Pydantic AI for the loop** | Less of our own code, if the test cases do as well |
+| **Pydantic AI runs the loop, with our own rules on top** | It did as well as CarePath's loop: 105 of 105 cases right, at about the same cost and speed ([trial](../trials/pydantic_ai_loop/README.md)) |
 | **Mission Control gets a short summary of each run** | [Full details are a later question](https://github.com/joeflack4/mission-control/issues/62) |
 
 ## Each client has one file
@@ -78,7 +78,7 @@ A management page will list clients, set up new ones and do routine work. Settin
 
 ## Order
 
-1. Try the loop on CarePath's 21 cases.
+1. **Done.** Try the loop on CarePath's 21 cases.
 2. The service, on one computer.
 3. Client files, and deploying to Cloud Run with or without Neon.
 4. CarePath, on a branch, then live.
