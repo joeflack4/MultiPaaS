@@ -13,7 +13,7 @@
 | **Cloud Run, with or without Neon, first.** AWS EKS later | Close to free while quiet, and already used by Joe's other apps |
 | **CarePath is the first app** | It has working agents and 21 test cases to compare with |
 | **Pydantic AI runs the loop, with our own rules on top** | It did as well as CarePath's loop: 105 of 105 cases right, at about the same cost and speed ([trial](../trials/pydantic_ai_loop/README.md)) |
-| **Mission Control gets a short summary of each run** | [Full details are a later question](https://github.com/joeflack4/mission-control/issues/62) |
+| **Mission Control gets a short summary of each run** | [Full details are a later question](https://github.com/joeflack4/mission-control-center/issues/62) |
 
 ## Each client has one file
 
