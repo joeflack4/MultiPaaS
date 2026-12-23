@@ -3,7 +3,7 @@ name: Image
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "trials/**"]
+    paths-ignore: ["**.md", "docs/**", "trials/**", "packages/node/**"]
   workflow_dispatch:
 permissions:
   contents: read
