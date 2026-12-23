@@ -34,11 +34,14 @@ class _Host(BaseHTTPRequestHandler):
             "choices": [{"index": 0, "finish_reason": "tool_calls", "message": {"role": "assistant", "content": None, "tool_calls": [
                 {"id": "c", "type": "function", "function": {"name": "finish", "arguments": '{"outcome": "handed_over", "answer": "Hello"}'}}]}}],
         }).encode()
-        self.send_response(503 if busy else 200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.send_response(503 if busy else 200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except ConnectionError:
+            pass  # Nobody waits for the slow answer any more
 
     def log_message(self, *_):
         pass
@@ -46,6 +49,7 @@ class _Host(BaseHTTPRequestHandler):
 
 def test_a_backup_model_answers_and_the_reported_price_is_kept():
     host = ThreadingHTTPServer(("127.0.0.1", 0), _Host)
+    host.daemon_threads = False  # So server_close() waits for them. One that was left writing made Python crash as it closed
     threading.Thread(target=host.serve_forever, daemon=True).start()
 
     try:
@@ -69,3 +73,4 @@ def test_a_backup_model_answers_and_the_reported_price_is_kept():
         assert '"strict": true' not in json.dumps(_Host.asked)  # It doubled the price on one route
     finally:
         host.shutdown()
+        host.server_close()
