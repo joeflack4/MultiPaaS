@@ -13,6 +13,8 @@ MAX_WAIT, MAX_LIMIT = 120, 100
 ID = r"^[A-Za-z0-9_.:@-]{1,120}$"
 RUN_ID = r"^[0-9a-f]{32}$"
 Id = Annotated[str, Field(pattern=ID)]
+Wait = Annotated[float, Field(ge=0, le=MAX_WAIT)]
+Limit = Annotated[int, Field(ge=1, le=MAX_LIMIT)]
 Stricter = Dict[Annotated[str, Field(pattern=agent_files.NAME)], Literal["ask", "off"]]  # Tool name: its mode for one run
 
 
