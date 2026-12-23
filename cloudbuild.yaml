@@ -1,0 +1,8 @@
+# Builds the image and pushes it. Started by .github/workflows/image.yml, whose account can't push by itself.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, --tag, "$_IMAGE", .]
+images: ["$_IMAGE"]
+timeout: 600s
+options:
+  logging: CLOUD_LOGGING_ONLY

@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!.dockerignore
+!requirements.txt
+!cloudbuild.yaml
+!agent_service
+!agent_service/**
+**/__pycache__
