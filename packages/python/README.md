@@ -198,6 +198,8 @@ With the engine, there is no separate service that guards your app, so also:
 - **Rules and tools see your data.** A rule that changes something, or one that trusts the arguments, is yours to get right.
 - **Your own `Store`** has to do what [the protocol](src/multipaas/engine/store.py) says, above all let only one caller take an
   approval or start a change. `once` still keeps a change from being made twice, but not the rest.
+- **Rules live in the engine that has them.** Another engine, or the service, on the same database can approve and go on with a
+  waiting run by its own rules and agents file. Give each app its own database.
 - **The limits are yours.** Set a spending limit at the model's host as well.
 - **The database holds the messages, tool results and conversations.** Protect and back it up as your own data.
 
