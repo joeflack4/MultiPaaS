@@ -1,0 +1,83 @@
+"""What a client's agents are: instructions, tools and rules. They come from one file, never from a request."""
+import json
+from pathlib import Path
+from typing import Any, Dict, List, Literal, Optional
+
+from jsonschema import Draft202012Validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+FINISH = "finish"
+NAME = r"^[a-z][a-z0-9_]{0,60}$"
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class ToolSpec(_Strict):
+    name: str = Field(pattern=NAME)
+    title: str = Field(max_length=120)  # For the person who approves
+    description: str  # For the model
+    changes: bool  # Does it change anything, or only read?
+    mode: Literal["on", "ask", "off"]
+    parameters: Dict[str, Any]
+
+    @field_validator("parameters")
+    @classmethod
+    def _schema(cls, value: Dict[str, Any]) -> Dict[str, Any]:
+        Draft202012Validator.check_schema(value)
+        if value.get("type") != "object" or value.get("additionalProperties") is not False:
+            raise ValueError('needs "type": "object" and "additionalProperties": false')
+        if "$ref" in json.dumps(value):
+            raise ValueError("can't use $ref")
+        return value
+
+    def problem(self, arguments: Any) -> Optional[str]:
+        """Why these arguments don't fit, or None."""
+        error = next(Draft202012Validator(self.parameters).iter_errors(arguments), None)
+        return error.message[:200] if error else None
+
+
+class MockStep(_Strict):
+    tool: str
+    arguments: Dict[str, Any]
+
+
+class Mock(_Strict):
+    """What the mock model does, so that an app can be tried without a real one."""
+
+    steps: List[MockStep] = []
+    outcome: str
+    answer: str
+
+
+class AgentSpec(_Strict):
+    version: str = Field(max_length=40)
+    instructions: str
+    tools: List[ToolSpec] = []
+    outcomes: List[str] = ["done", "handed_over"]
+    success: List[str] = ["done"]  # Outcomes that say the work was done
+    check: bool = False  # Ask the app whether it really was, before a success is accepted
+    mock: Optional[Mock] = None
+
+    @model_validator(mode="after")
+    def _fits(self) -> "AgentSpec":
+        names = [tool.name for tool in self.tools]
+        if len(set(names)) != len(names) or FINISH in names or "check" in names:
+            raise ValueError('tool names must differ, and can\'t be "finish" or "check"')
+        if not self.outcomes or not set(self.success) <= set(self.outcomes):
+            raise ValueError("success must be some of the outcomes")
+        if set(self.outcomes) == set(self.success):
+            raise ValueError("an agent needs an outcome for when it couldn't do the work")
+        return self
+
+    def tool(self, name: str) -> Optional[ToolSpec]:
+        return next((tool for tool in self.tools if tool.name == name), None)
+
+
+class _File(_Strict):
+    agents: Dict[str, AgentSpec]
+
+
+def load(path: Path) -> Dict[str, AgentSpec]:
+    return _File.model_validate_json(path.read_text(encoding="utf-8")).agents

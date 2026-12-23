@@ -1,0 +1,722 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Agent service",
+  "version": "1"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "type": "object",
+         "title": "Response Health Api Health Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/runs": {
+   "post": {
+    "summary": "Start a run",
+    "operationId": "start_v1_runs_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "maximum": 120,
+       "minimum": 0,
+       "description": "Seconds to wait for the run to end or need a person. Then it returns what there is",
+       "default": 0,
+       "title": "Wait"
+      },
+      "description": "Seconds to wait for the run to end or need a person. Then it returns what there is"
+     },
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartRun"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunView"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "summary": "The company's latest runs",
+    "operationId": "recent_v1_runs_get",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 20,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/RunView"
+         },
+         "title": "Response Recent V1 Runs Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/runs/{id}": {
+   "get": {
+    "summary": "One run",
+    "operationId": "one_v1_runs__id__get",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Id"
+      }
+     },
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "maximum": 120,
+       "minimum": 0,
+       "description": "Seconds to wait for the run to end or need a person. Then it returns what there is",
+       "default": 0,
+       "title": "Wait"
+      },
+      "description": "Seconds to wait for the run to end or need a person. Then it returns what there is"
+     },
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunView"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/runs/{id}/decision": {
+   "post": {
+    "summary": "Approve or refuse what waits",
+    "operationId": "decide_v1_runs__id__decision_post",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Id"
+      }
+     },
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "maximum": 120,
+       "minimum": 0,
+       "description": "Seconds to wait for the run to end or need a person. Then it returns what there is",
+       "default": 0,
+       "title": "Wait"
+      },
+      "description": "Seconds to wait for the run to end or need a person. Then it returns what there is"
+     },
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Decide"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunView"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/runs/{id}/stop": {
+   "post": {
+    "summary": "Stop a run",
+    "operationId": "stop_v1_runs__id__stop_post",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Id"
+      }
+     },
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "maximum": 120,
+       "minimum": 0,
+       "description": "Seconds to wait for the run to end or need a person. Then it returns what there is",
+       "default": 0,
+       "title": "Wait"
+      },
+      "description": "Seconds to wait for the run to end or need a person. Then it returns what there is"
+     },
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StopRun"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RunView"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Approval": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "tool": {
+      "type": "string",
+      "title": "Tool"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "arguments": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Arguments"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "tool",
+     "title",
+     "arguments"
+    ],
+    "title": "Approval"
+   },
+   "Decide": {
+    "properties": {
+     "approval_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+      "title": "Approval Id"
+     },
+     "approve": {
+      "type": "boolean",
+      "title": "Approve"
+     },
+     "by": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+      "title": "By",
+      "description": "Who decided. The app has checked that they may"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "approval_id",
+     "approve",
+     "by"
+    ],
+    "title": "Decide"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "RunView": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "client": {
+      "type": "string",
+      "title": "Client"
+     },
+     "org_id": {
+      "type": "string",
+      "title": "Org Id"
+     },
+     "user_id": {
+      "type": "string",
+      "title": "User Id"
+     },
+     "request_id": {
+      "type": "string",
+      "title": "Request Id"
+     },
+     "agent": {
+      "type": "string",
+      "title": "Agent"
+     },
+     "agent_version": {
+      "type": "string",
+      "title": "Agent Version"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "running",
+       "waiting_for_approval",
+       "done",
+       "failed",
+       "stopped"
+      ],
+      "title": "Status"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason",
+      "description": "Why it failed or was stopped"
+     },
+     "outcome": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outcome"
+     },
+     "answer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Answer"
+     },
+     "confirmed": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confirmed",
+      "description": "Did the app's own check agree? Null: there was nothing to check"
+     },
+     "refused_claims": {
+      "type": "integer",
+      "title": "Refused Claims"
+     },
+     "approval": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Approval"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What a person has to decide now"
+     },
+     "steps": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Steps"
+     },
+     "model_calls": {
+      "type": "integer",
+      "title": "Model Calls"
+     },
+     "tokens_in": {
+      "type": "integer",
+      "title": "Tokens In"
+     },
+     "tokens_out": {
+      "type": "integer",
+      "title": "Tokens Out"
+     },
+     "cost_usd": {
+      "type": "number",
+      "title": "Cost Usd"
+     },
+     "created_at": {
+      "type": "string",
+      "title": "Created At"
+     },
+     "updated_at": {
+      "type": "string",
+      "title": "Updated At"
+     },
+     "ended_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ended At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "client",
+     "org_id",
+     "user_id",
+     "request_id",
+     "agent",
+     "agent_version",
+     "model",
+     "status",
+     "reason",
+     "outcome",
+     "answer",
+     "confirmed",
+     "refused_claims",
+     "approval",
+     "steps",
+     "model_calls",
+     "tokens_in",
+     "tokens_out",
+     "cost_usd",
+     "created_at",
+     "updated_at",
+     "ended_at"
+    ],
+    "title": "RunView",
+    "description": "A run, as the app sees it."
+   },
+   "StartRun": {
+    "properties": {
+     "request_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+      "title": "Request Id",
+      "description": "Made by the app. Sending the same one again returns the same run, and starts nothing"
+     },
+     "agent": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+      "title": "Agent"
+     },
+     "user_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+      "title": "User Id",
+      "description": "Who asks. The app has checked this"
+     },
+     "message": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Message"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "request_id",
+     "agent",
+     "user_id",
+     "message"
+    ],
+    "title": "StartRun"
+   },
+   "StopRun": {
+    "properties": {
+     "by": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+      "title": "By"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "by"
+    ],
+    "title": "StopRun"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  },
+  "securitySchemes": {
+   "appKey": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  }
+ },
+ "security": [
+  {
+   "appKey": []
+  }
+ ]
+}
