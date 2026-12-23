@@ -1,0 +1,200 @@
+import asyncio
+import hashlib
+import json
+import logging
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import jwt
+import pytest
+
+from multipaas import Context, MemoryOnce, Refused, Tools
+
+CONTRACT = json.loads((Path(__file__).parents[3] / "contract" / "passes.json").read_text())
+KEY = CONTRACT["key"]
+
+
+def run(coroutine: Any) -> Any:
+    return asyncio.run(coroutine)
+
+
+def call(tool: str, arguments: Any = None, *, key: str = "k" * 64, body: bytes | None = None, **claims: Any) -> tuple[str, str, bytes]:
+    body = json.dumps({"arguments": arguments or {}}, ensure_ascii=False).encode() if body is None else body
+    payload = {"iss": "agent-service", "aud": "shop", "exp": int(time.time()) + 60, "iat": int(time.time()), "org": "org1",
+               "sub": "user1", "run": "r" * 32, "tool": tool, "key": key, "body_sha256": hashlib.sha256(body).hexdigest(), **claims}
+    return tool, f"Bearer {jwt.encode(payload, KEY, algorithm='HS256')}", body
+
+
+def make() -> Tools:
+    return Tools("shop", KEY, MemoryOnce())
+
+
+@pytest.mark.parametrize("case", CONTRACT["cases"], ids=[case["name"] for case in CONTRACT["cases"]])
+def test_contract(case: dict[str, Any]) -> None:
+    tools, seen = Tools(CONTRACT["client"], KEY, MemoryOnce(), clock=lambda: CONTRACT["now"]), []
+
+    @tools.change(case["tool"])
+    def use(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
+        seen.append(context)
+        return {}
+
+    status, _ = run(tools.handle(case["tool"], f"Bearer {case['token']}", case["body"].encode()))
+    assert status == (200 if case["accept"] else 401)
+    right = CONTRACT["right_use"]
+    expected = [Context(right["org"], right["sub"], right["run"], right["key"])] if case["accept"] else []
+    assert seen == expected
+
+
+def test_expires_exactly_at_exp() -> None:
+    tools = Tools("shop", KEY, MemoryOnce(), clock=lambda: 1000.0)
+    tools.read("look")(lambda arguments, context: {})
+    assert run(tools.handle(*call("look", exp=1001)))[0] == 200
+    assert run(tools.handle(*call("look", exp=1000)))[0] == 401
+
+
+@pytest.mark.parametrize("claims", [{"aud": ["shop", "other"]}, {"exp": True}, {"org": ""}, {"run": 5}, {"key": None}])
+def test_odd_claims_are_refused(claims: dict[str, Any]) -> None:
+    tools = make()
+    tools.read("look")(lambda arguments, context: {})
+    assert run(tools.handle(*call("look", **claims)))[0] == 401
+
+
+@pytest.mark.parametrize("header", [None, "", "Bearer", "Basic abc", "Bearer é.é.é", "Bearer " + "a" * 100_000, "Bearer a.b.c"])
+def test_odd_headers_are_refused(header: str | None) -> None:
+    assert run(make().handle("look", header, b"{}")) == (401, {"error": "Wrong pass"})
+
+
+def test_the_pass_is_checked_before_anything_else() -> None:
+    assert run(make().handle("nothing", None, b"x" * 100_000))[0] == 401
+
+
+def test_requests_that_cannot_be_used() -> None:
+    tools = make()
+    tools.read("look")(lambda arguments, context: {})
+    for body, status in [(b"x" * 70_000, 413), (b"not json", 400), (b'{"arguments": [1]}', 400), (b"[1]", 400),
+                         (b'{"arguments": {"n": NaN}}', 400), (b"[" * 60_000, 400)]:
+        assert run(tools.handle(*call("look", body=body)))[0] == status
+    assert run(tools.handle(*call("unknown")))[0] == 404
+
+
+def test_context_comes_from_the_pass() -> None:
+    tools = make()
+    tools.read("look")(lambda arguments, context: {"org": context.org, "user": context.user, "said": arguments["org"]})
+    assert run(tools.handle(*call("look", {"org": "other"}))) == (200, {"org": "org1", "user": "user1", "said": "other"})
+
+
+def test_a_repeat_gets_the_first_answer() -> None:
+    tools, made = make(), []
+
+    @tools.change("refund")
+    async def refund(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
+        made.append(1)
+        return {"n": len(made)}
+
+    assert run(tools.handle(*call("refund"))) == run(tools.handle(*call("refund"))) == (200, {"n": 1})
+    assert run(tools.handle(*call("refund", key="other"))) == (200, {"n": 2})
+
+
+@pytest.mark.parametrize("plain", [True, False])
+def test_two_identical_calls_at_the_same_time(plain: bool) -> None:
+    tools, made, release = make(), [], threading.Event()
+
+    def slow(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
+        made.append(1)
+        assert release.wait(5)
+        return {"done": True}
+
+    async def slow_async(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
+        return await asyncio.to_thread(slow, arguments, context)
+
+    tools.change("refund")(slow if plain else slow_async)
+
+    async def both() -> None:
+        first = asyncio.create_task(tools.handle(*call("refund")))
+        while not made:  # A plain function that blocked the loop would never let us get here
+            await asyncio.sleep(0.01)
+        assert (await tools.handle(*call("refund")))[0] == 503
+        release.set()
+        assert await first == (200, {"done": True})
+        assert await tools.handle(*call("refund")) == (200, {"done": True})
+
+    run(both())
+    assert made == [1]
+
+
+def test_an_unknown_end_stays_unknown(caplog: pytest.LogCaptureFixture) -> None:
+    tools, made = make(), []
+
+    @tools.change("refund")
+    def refund(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
+        made.append(1)
+        raise RuntimeError("secret customer data")
+
+    first = run(tools.handle(*call("refund")))
+    assert first == (500, {"error": "Something went wrong in the app"})
+    assert run(tools.handle(*call("refund")))[0] == 503
+    assert made == [1] and "secret customer data" not in caplog.text
+
+
+def test_a_cancelled_change_stays_unknown() -> None:
+    tools = make()
+
+    @tools.change("refund")
+    async def refund(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
+        await asyncio.sleep(30)
+        return {}
+
+    async def cut() -> None:
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(tools.handle(*call("refund")), 0.05)
+        assert (await tools.handle(*call("refund")))[0] == 503
+
+    run(cut())
+
+
+def test_refused_changes_nothing_and_may_be_tried_again() -> None:
+    tools, stock = make(), [False, True]
+
+    @tools.change("refund")
+    def refund(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
+        if not stock.pop(0):
+            raise Refused("Not yet " + "x" * 1000)
+        return {"ok": True}
+
+    status, answer = run(tools.handle(*call("refund")))
+    assert status == 409 and answer["error"].startswith("Not yet") and len(answer["error"]) == 500
+    assert run(tools.handle(*call("refund"))) == (200, {"ok": True})
+
+
+@pytest.mark.parametrize("bad", [None, [1], {"n": float("nan")}, {"x": object()}, {"x": "é" * 40_000}])
+def test_an_unusable_answer_is_500_and_not_made_twice(bad: Any) -> None:
+    tools = make()
+    tools.change("refund")(lambda arguments, context: bad)
+    assert run(tools.handle(*call("refund")))[0] == 500
+    assert run(tools.handle(*call("refund")))[0] == 503
+
+
+def test_half_an_emoji_can_still_be_sent() -> None:
+    tools = make()
+    tools.read("look")(lambda arguments, context: {"x": "a\ud800"})
+    assert run(tools.handle(*call("look"))) == (200, {"x": "a?"})
+
+
+def test_registering() -> None:
+    tools = make()
+    tools.read("look")(lambda arguments, context: {})
+    with pytest.raises(ValueError):
+        tools.read("look")(lambda arguments, context: {})
+    with pytest.raises(ValueError):
+        tools.change("check")
+    with pytest.raises(ValueError):
+        Tools("shop", "short", MemoryOnce())
+    assert KEY not in repr(tools) + str(tools)
+
+
+def test_memory_once_says_what_it_is(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        MemoryOnce()
+    assert "development only" in caplog.text

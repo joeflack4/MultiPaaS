@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "multipaas"
+version = "0.1.0"
+description = "Use a MultiPaaS service from your app, and offer it tools safely"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27,<1", "PyJWT>=2.10,<3"]
+classifiers = ["Typing :: Typed", "Private :: Do Not Upload"]  # PyPI refuses an upload with the last one
+
+[project.optional-dependencies]
+test = ["pytest", "fastapi", "uvicorn", "asyncpg", "mypy"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/multipaas"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+
+[[tool.mypy.overrides]]
+module = "asyncpg"
+ignore_missing_imports = true
