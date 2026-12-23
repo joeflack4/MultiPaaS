@@ -1,7 +1,7 @@
 """The five requests an app makes, and their checks. The service's web layer and `Engine` both go through here."""
 from typing import Annotated, Any, Dict, List, Literal, NoReturn, Optional, Sequence
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from multipaas.engine import agents as agent_files
 from multipaas.engine.calls import NOT_TEXT
@@ -57,7 +57,7 @@ class StartRun(_Body):
 
 class Decide(_Body):
     approval_id: Id
-    approve: bool
+    approve: StrictBool  # "yes" or 1 mustn't approve
     by: Id = Field(description="Who decided. The app has checked that they may")
 
 

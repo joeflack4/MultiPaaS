@@ -49,6 +49,17 @@ def test_an_approval_counts_once_even_when_sent_many_times(database):
     go(test())
 
 
+def test_only_a_real_true_or_false_decides(database):
+    async def test():
+        async with running(database) as c:
+            run = await c.start()
+            for approve in ("yes", "true", "no", 1, 0, "1", None):
+                assert (await c.decide(run, approve=approve)).status_code == 422, approve
+            assert not c.app.refunded and (await c.get(run["id"])).json()["status"] == "waiting_for_approval"
+            assert (await c.decide(run)).json()["status"] == "done" and c.app.used("refund_order") == 1
+    go(test())
+
+
 def test_a_refusal_stands(database):
     async def test():
         async with running(database, says([FIND], [REFUND], [REFUND], [GIVE_UP])) as c:
