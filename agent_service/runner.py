@@ -1,0 +1,349 @@
+"""Works on a run: the model proposes each step, and this code decides whether it happens."""
+import asyncio
+import json
+import logging
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+from pydantic_ai import (Agent, ApprovalRequired, ConversationTypeAdapter, DeferredToolRequests, DeferredToolResults, ModelRetry, RunContext,
+                         Tool, ToolDenied, ToolOutput)
+from pydantic_ai.capabilities import Hooks
+from pydantic_ai.exceptions import AgentRunError, ModelAPIError
+
+from agent_service import models
+from agent_service.agents import FINISH, AgentSpec, ToolSpec
+from agent_service.config import Settings
+from agent_service.store import RUNNING, WAITING, Run, Store
+from agent_service.tools import AppTools, Refused, Unknown, action_key
+
+logger = logging.getLogger(__name__)
+KEPT_FOR_FINISH = 2  # Model calls at the end that can only finish, so that the work is handed over with a summary
+CUT_OFF = "The service stopped while it worked on this. A change may have been made, so check before you start again."
+REPEATED = "Refused: the same question again"
+
+
+class Stop(Exception):
+    """A rule ends the run."""
+
+    def __init__(self, status: str, why: str):
+        super().__init__(why)
+        self.status, self.why = status, why
+
+
+class Lost(Exception):
+    """This run isn't ours any more, so nothing may be saved."""
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+class Work:
+    """One worker on one run."""
+
+    def __init__(self, service: "Service", run: Run, spec: AgentSpec, worker: str):
+        self.service, self.run, self.spec, self.worker = service, run, spec, worker
+
+    async def still_ours(self) -> None:
+        """Asked before each model call and each tool."""
+        ours, stop = await self.service.store.alive(self.run["id"], self.worker)
+        if not ours:
+            raise Lost
+        if stop:
+            raise Stop("stopped", "Stopped on request")
+
+    async def save(self) -> None:
+        self.run["updated_at"] = now()
+        if not await self.service.store.save(self.run, self.worker):
+            raise Lost
+
+    def step(self, **details: Any) -> None:
+        self.run["steps"].append({"n": len(self.run["steps"]) + 1, "at": now(), **details})
+
+    def offered(self) -> bool:
+        """May the model still use tools, or only finish?"""
+        if self.service.settings.model_calls_per_run - self.run["model_calls"] <= KEPT_FOR_FINISH:
+            return False
+        last = [step for step in self.run["steps"] if step["kind"] == "tool"][-2:]
+        return not (len(last) == 2 and all(step["rule"] == REPEATED for step in last))
+
+
+class Service:
+    def __init__(self, settings: Settings, agents: Dict[str, AgentSpec], store: Store, tools: AppTools, model: Any = None):
+        self.settings, self.agents, self.store, self.tools = settings, agents, store, tools
+        self._model = model
+        self._tasks: Dict[str, asyncio.Task] = {}
+        self._built = {name: build(spec) for name, spec in agents.items()}
+        self._hosted = None if settings.model == "mock" or model else models.hosted(settings)
+        self._mocks = {name: models.mock(spec) for name, spec in agents.items()} if settings.model == "mock" and not model else {}
+
+    def model(self, agent: str) -> Any:
+        return self._model or self._hosted or self._mocks[agent]
+
+    async def close(self) -> None:
+        tasks = list(self._tasks.values())
+        if tasks:
+            await asyncio.wait(tasks, timeout=8)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def start(self, org: str, user: str, agent: str, request_id: str, message: str) -> Run:
+        worker, at = uuid.uuid4().hex, now()
+        run: Run = {
+            "id": uuid.uuid4().hex, "client": self.settings.client, "org_id": org, "user_id": user, "request_id": request_id,
+            "agent": agent, "agent_version": self.agents[agent].version, "model": self.settings.model, "message": message,
+            "status": RUNNING, "reason": None, "outcome": None, "answer": None, "confirmed": None, "refused_claims": 0, "approval": None,
+            "steps": [], "model_calls": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0, "created_at": at, "updated_at": at,
+            "ended_at": None, "conversation": None, "more": [], "decided": {},
+        }
+        saved, new = await self.store.add(run, worker)
+        if new:
+            self._go(run, worker)
+        return saved
+
+    async def decide(self, org: str, id: str, approval: str, approve: bool, by: str) -> Optional[Run]:
+        """A person approves or refuses. What runs is what we saved, not what is sent now."""
+        worker = uuid.uuid4().hex
+        run = await self.store.claim(org, id, approval, worker)
+        if run:
+            self._go(run, worker, (approve, by))
+        return run
+
+    def _go(self, run: Run, worker: str, decision: Optional[tuple] = None) -> None:
+        # Not tied to the request, so that a closed connection doesn't cut the work off
+        task = asyncio.create_task(self._work(run, worker, decision))
+        self._tasks[run["id"]] = task
+        task.add_done_callback(lambda _: self._tasks.pop(run["id"], None) if self._tasks.get(run["id"]) is task else None)
+
+    async def rest(self, id: str, seconds: float) -> None:
+        """Wait until the run ends or waits for a person, but no longer than this."""
+        task = self._tasks.get(id)
+        if task and seconds > 0:
+            await asyncio.wait([task], timeout=seconds)
+
+    async def _work(self, run: Run, worker: str, decision: Optional[tuple]) -> None:
+        spec = self.agents.get(run["agent"])
+        work = Work(self, run, spec, worker)
+        beat = asyncio.create_task(self._beat(run["id"], worker))
+        try:
+            try:
+                await self._advance(work, decision)
+            except Stop as stop:
+                run.update(status=stop.status, reason=stop.why)
+            except ModelAPIError as error:
+                logger.warning("Run %s: the model failed (%s)", run["id"], getattr(error, "status_code", type(error).__name__))
+                run.update(status="failed", reason="The model couldn't be reached")
+            except AgentRunError as error:
+                logger.warning("Run %s: %s", run["id"], type(error).__name__)
+                run.update(status="failed", reason="The model's answers couldn't be used")
+            if run["status"] != WAITING:
+                run.update(approval=None, conversation=None, more=[], decided={}, ended_at=now())
+            await work.save()
+            logger.info("Run %s: %s after %s model calls, $%.6f", run["id"], run["status"], run["model_calls"], run["cost_usd"])
+        except Lost:
+            logger.info("Run %s: someone else ended it", run["id"])
+        except Exception as error:  # Only the kind is logged: the text could hold a client's data
+            logger.error("Run %s: %s at %s", run["id"], type(error).__name__, _where(error))
+            run.update(status="failed", reason="Something went wrong in the service", approval=None, conversation=None, more=[], decided={},
+                       ended_at=now())
+            try:
+                await self.store.save(run, worker)
+            except Exception as again:
+                logger.error("Run %s: not saved either: %s", run["id"], type(again).__name__)
+        finally:
+            beat.cancel()
+
+    async def _beat(self, id: str, worker: str) -> None:
+        while True:
+            await asyncio.sleep(self.settings.stale_seconds / 4)
+            try:
+                await self.store.alive(id, worker)
+            except Exception as error:
+                logger.warning("Run %s: no sign of life saved: %s", id, type(error).__name__)
+
+    async def _advance(self, work: Work, decision: Optional[tuple]) -> None:
+        run, spec = work.run, work.spec
+        if not spec:
+            raise Stop("failed", "This agent doesn't exist any more")
+        saved, results = run["conversation"], None
+        if decision:
+            approve, by = decision
+            asked = run["approval"]
+            work.step(kind="approval", tool=asked["tool"], arguments=asked["arguments"], approved=approve, by=by,
+                      rule="This tool is set to ask, so a person decides")
+            run["decided"][asked["call"]] = approve
+            run["approval"] = None
+            if run["more"]:  # The model asked for several at once. Each is decided by itself
+                run.update(status=WAITING, approval=run["more"].pop(0))
+                return
+            results = DeferredToolResults(approvals={
+                call: True if yes else ToolDenied(json.dumps({"error": "A person refused this. Don't ask for it again"}))
+                for call, yes in run["decided"].items()})
+            run["decided"] = {}
+        agent, model = self._built[run["agent"]], self.model(run["agent"])
+        if results:
+            ended = await agent.run(model=model, deps=work, deferred_tool_results=results, conversation=ConversationTypeAdapter.validate_json(saved))
+        else:
+            ended = await agent.run(run["message"], model=model, deps=work)
+        if isinstance(ended.output, DeferredToolRequests):
+            asked = [{"id": uuid.uuid4().hex, "call": part.tool_call_id, "tool": part.tool_name, "title": spec.tool(part.tool_name).title,
+                      "arguments": ended.output.metadata[part.tool_call_id]["arguments"]} for part in ended.output.approvals]
+            run.update(status=WAITING, conversation=ConversationTypeAdapter.dump_json(ended.conversation).decode(), approval=asked[0], more=asked[1:])
+        else:
+            run.update(status="done", **ended.output)
+
+
+def _where(error: BaseException) -> str:
+    trace = error.__traceback__
+    while trace and trace.tb_next:
+        trace = trace.tb_next
+    return f"{trace.tb_frame.f_code.co_filename.rsplit('/', 1)[-1]}:{trace.tb_lineno}" if trace else "?"
+
+
+# One agent, as Pydantic AI needs it
+
+hooks = Hooks()
+
+
+@hooks.on.before_model_request
+async def _limits(ctx: RunContext[Work], request_context):
+    work, settings = ctx.deps, ctx.deps.service.settings
+    await work.still_ours()
+    if work.run["model_calls"] >= settings.model_calls_per_run:
+        raise Stop("failed", f"It reached its limit of {settings.model_calls_per_run} model calls")
+    if work.run["cost_usd"] >= settings.usd_per_run:
+        raise Stop("failed", "It reached its cost limit")
+    if await work.service.store.spend(0) >= settings.usd_per_day:
+        raise Stop("failed", "Today's cost limit is reached")
+    return request_context
+
+
+@hooks.on.after_model_request
+async def _count(ctx: RunContext[Work], *, request_context, response):
+    work, usage = ctx.deps, response.usage
+    cost = 0.0 if work.service.settings.model == "mock" else models.price(usage)
+    run = work.run
+    run.update(model_calls=run["model_calls"] + 1, tokens_in=run["tokens_in"] + usage.input_tokens,
+               tokens_out=run["tokens_out"] + usage.output_tokens, cost_usd=round(run["cost_usd"] + cost, 8))
+    await work.service.store.spend(cost)
+    work.step(kind="model", tokens_in=usage.input_tokens, tokens_out=usage.output_tokens, cost_usd=cost)
+    await work.save()
+    return response
+
+
+def build(spec: AgentSpec) -> Agent:
+    async def finish(ctx: RunContext[Work], outcome: str, answer: str) -> Dict[str, Any]:
+        return await _finish(ctx.deps, outcome, answer)
+
+    finish.__annotations__["outcome"] = _one_of(spec.outcomes)
+    return Agent(
+        deps_type=Work, system_prompt=spec.instructions,
+        output_type=[ToolOutput(finish, name=FINISH, description=f"End the work, with an answer for the user. Use {' or '.join(spec.success)} "
+                                "only when it was really done."), DeferredToolRequests],
+        tools=[_tool(tool) for tool in spec.tools],
+        retries={"tools": 100, "output": 100}, capabilities=[hooks],  # Our own limit on model calls comes first
+    )
+
+
+def _one_of(names: List[str]) -> Any:
+    from typing import Literal
+    return Literal[tuple(names)]
+
+
+def _tool(spec: ToolSpec) -> Tool:
+    async def use(ctx: RunContext[Work], **arguments: Any) -> Dict[str, Any]:
+        return await _consider(ctx, spec, arguments)
+
+    async def prepare(ctx: RunContext[Work], definition):
+        return definition if ctx.deps.offered() else None
+
+    tool = Tool.from_schema(use, spec.name, spec.description, spec.parameters, takes_ctx=True, sequential=True)
+    tool.prepare = prepare
+    return tool
+
+
+async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    """Our rules for one call. The model has no say in this part."""
+    work = ctx.deps
+    await work.still_ours()
+
+    async def note(rule: str, result: Dict[str, Any], refused: bool = False, args: Optional[Dict[str, Any]] = arguments) -> Dict[str, Any]:
+        work.step(kind="tool", tool=tool.name, arguments=args, rule=rule, refused=refused, result=result)
+        await work.save()
+        return result
+
+    problem = tool.problem(arguments)  # A tool made from a schema isn't checked by Pydantic AI
+    if problem:
+        return await note("Refused: wrong arguments", {"error": f"Wrong arguments: {problem}"}, True, None)
+    if tool.mode == "off":
+        return await note("Refused: this tool is switched off", {"error": "This tool is switched off. Finish without it, or hand the work over"}, True)
+    key = action_key(work.run["id"], tool.name, arguments)
+    if not ctx.tool_call_approved:
+        steps = work.run["steps"]
+        if any(s["kind"] == "approval" and not s["approved"] and s["tool"] == tool.name and s["arguments"] == arguments for s in steps):
+            return await note("Refused: a person said no to this already", {"error": "A person refused this before. Don't ask for it again"}, True)
+        if not tool.changes and _asked_before(work, tool.name, arguments):
+            return await note(REPEATED, {"error": "You asked this before, and nothing has changed since. Take another step, or finish"}, True)
+        if tool.mode == "ask":
+            raise ApprovalRequired(metadata={"arguments": arguments})
+    allowed = "Allowed: a person approved it" if ctx.tool_call_approved else "Allowed: this tool is on" if tool.changes else "Allowed: it only reads"
+    if not tool.changes:
+        return await note(allowed, await _read(work, tool.name, arguments))
+    earlier = await work.service.store.begin_action(key, work.run["id"])
+    if earlier and earlier["state"] == "done":
+        return await note("Already done, so it wasn't repeated. This is the first answer", earlier["result"])
+    if earlier:
+        return await note("Stopped: how an earlier try ended isn't known", {
+            "error": "This was started before, and nobody knows how it ended. Read what is there now, or hand the work over"}, True)
+    try:
+        result = await work.service.tools.call(work.run, tool.name, arguments)
+    except Refused as no:
+        await work.service.store.end_action(key, None)
+        return await note("Allowed, but the app refused it", {"error": str(no)}, True)
+    except Unknown:  # The key stays, so it can't be tried again blindly
+        return await note(allowed, {"error": "The app didn't answer. The change may or may not have happened. Read what is there now, or hand the work over"})
+    await work.service.store.end_action(key, result)
+    return await note(allowed, result)
+
+
+async def _read(work: Work, tool: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    for last in (False, True):
+        try:
+            return await work.service.tools.call(work.run, tool, arguments)
+        except Refused as no:
+            return {"error": str(no)}
+        except Unknown:
+            if last:
+                return {"error": "The app didn't answer"}
+            await asyncio.sleep(0.5)
+    raise AssertionError
+
+
+def _asked_before(work: Work, name: str, arguments: Dict[str, Any]) -> bool:
+    """Did it ask exactly this since something last changed?"""
+    for step in reversed(work.run["steps"]):
+        if step["kind"] == "tool" and not step["refused"]:
+            if step["tool"] == name and step["arguments"] == arguments:
+                return "error" not in step["result"]
+            used = work.spec.tool(step["tool"])
+            if not used or used.changes:
+                return False
+    return False
+
+
+async def _finish(work: Work, outcome: str, answer: str) -> Dict[str, Any]:
+    await work.still_ours()
+    confirmed = None
+    if outcome in work.spec.success and work.spec.check:
+        check = await _read(work, "check", {"outcome": outcome})
+        confirmed = check.get("confirmed") is True
+        if not confirmed:
+            why = str(check.get("detail") or check.get("error") or "")[:500]
+            work.run["refused_claims"] += 1
+            work.step(kind="finish", outcome=outcome, refused=True, rule="Refused: the app's own check doesn't agree", detail=why)
+            await work.save()
+            raise ModelRetry(f"The work can't end as {outcome}: the app's own check doesn't agree. {why} Fix the cause, or finish with another outcome")
+    work.step(kind="finish", outcome=outcome, refused=False, rule="Allowed: the app confirmed it" if confirmed else "Allowed")
+    return {"outcome": outcome, "answer": answer[:8000], "confirmed": confirmed}
