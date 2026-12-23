@@ -1,0 +1,14 @@
+{
+  "client": "example",
+  "enabled": false,
+  "host": "cloudrun",
+  "database": "neon",
+  "version": "main",
+  "model": { "name": "set-per-client", "backup_providers": [] },
+  "limits": { "usd_per_day": 1, "runs_per_minute": 10 },
+  "secrets": {
+    "DATABASE_URL": "example-agents-database-url:latest",
+    "MODEL_API_KEY": "example-agents-model-key:latest",
+    "APP_KEY": "example-agents-app-key:latest"
+  }
+}
