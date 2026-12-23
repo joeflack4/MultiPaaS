@@ -24,6 +24,7 @@ CHECK_FIRST = "A change may have been made, so check before you start again."
 CUT_OFF = f"The service stopped while it worked on this. {CHECK_FIRST}"
 REPEATED = "Refused: the same question again"
 ALREADY = "Already done, so it wasn't repeated. This is the first answer"
+STRICTNESS = ("on", "ask", "off")
 
 
 class Stop(Exception):
@@ -55,6 +56,7 @@ class Work:
         self.changing = False  # Is a change being made that isn't on record yet?
         self.reserved = 0.0
         self.history: Sequence[Tuple[str, str]] = ()
+        self.held: List[Tuple[Dict[str, Any], str]] = []  # Model steps and their words, kept back until the message is known to belong
         self.once = asyncio.Lock()
         self.asked: Optional[asyncio.Task] = None  # Whether the message belongs here
         self.asks = spec is not None and spec.scope is not None and service.settings.model != "mock"
@@ -73,6 +75,10 @@ class Work:
     async def _settle_scope(self) -> None:
         kind, response = await asyncio.shield(self.asked)
         self.asked, self.asks = None, False
+        if kind != scope.OTHER:
+            for step, words in self.held:
+                step["text"] = words
+        self.held = []
         cost = 0.0
         if response:
             cost = models.price(response.usage)
@@ -110,6 +116,10 @@ class Work:
     def step(self, **details: Any) -> None:
         self.run["steps"].append({"n": len(self.run["steps"]) + 1, "at": now(), **details})
 
+    def mode(self, tool: ToolSpec) -> str:
+        """The stricter of the agents file and what was asked for this run."""
+        return max(tool.mode, self.run.get("tools", {}).get(tool.name, "on"), key=STRICTNESS.index)
+
     def offered(self) -> bool:
         """May the model still use tools, or only finish?"""
         if self.service.settings.model_calls_per_run - self.run["model_calls"] <= KEPT_FOR_FINISH:
@@ -139,11 +149,12 @@ class Service:
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def start(self, org: str, user: str, agent: str, request_id: str, message: str,
-                    history: Sequence[Tuple[str, str]] = ()) -> Optional[Run]:
+                    history: Sequence[Tuple[str, str]] = (), tools: Optional[Dict[str, str]] = None) -> Optional[Run]:
         worker, at = uuid.uuid4().hex, now()
         run: Run = {
             "id": uuid.uuid4().hex, "client": self.settings.client, "org_id": org, "user_id": user, "request_id": request_id,
             "agent": agent, "agent_version": self.agents[agent].version, "model": self.settings.model, "message": message,
+            "tools": tools or {},
             "status": RUNNING, "reason": None, "outcome": None, "answer": None, "confirmed": None, "refused_claims": 0, "approval": None,
             "steps": [], "model_calls": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0, "created_at": at, "updated_at": at,
             "ended_at": None, "conversation": None, "more": [], "decided": {},
@@ -314,7 +325,11 @@ async def _count(ctx: RunContext[Work], *, request_context, response):
                tokens_out=run["tokens_out"] + usage.output_tokens, cost_usd=round(run["cost_usd"] + cost, 8))
     if work.service.settings.model != "mock":
         await work.pay(cost)
-    work.step(kind="model", tokens_in=usage.input_tokens, tokens_out=usage.output_tokens, cost_usd=cost)
+    words = "\n".join(part.content for part in response.parts if isinstance(part, TextPart))
+    words = NOT_TEXT.sub("", words).strip()[:2000] or None  # The model's own words. They're never logged
+    work.step(kind="model", tokens_in=usage.input_tokens, tokens_out=usage.output_tokens, cost_usd=cost, text=None if work.asks else words)
+    if work.asks and words:
+        work.held.append((run["steps"][-1], words))
     await work.save()
     return response
 
@@ -367,7 +382,8 @@ async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, 
     problem = "characters that can't be used" if clean(arguments) != arguments else tool.problem(arguments)
     if problem:
         return await note("Refused: wrong arguments", {"error": f"Wrong arguments: {problem}"}, True, None)
-    if tool.mode == "off":
+    mode = work.mode(tool)
+    if mode == "off":
         return await note("Refused: this tool is switched off", {"error": "This tool is switched off. Finish without it, or hand the work over"}, True)
     key = action_key(work.run["id"], tool.name, arguments)
     if not ctx.tool_call_approved:
@@ -388,7 +404,7 @@ async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, 
         if missing:
             return await note("Refused: the facts don't support this", {
                 "error": f"There isn't enough evidence for this. {' '.join(missing)} Hand the work over if you can't settle it"}, True, evidence=evidence)
-        if tool.mode == "ask":
+        if mode == "ask":
             raise ApprovalRequired(metadata={"arguments": arguments, "evidence": evidence})
     if ctx.tool_call_approved:
         work.approved.remove(tool.name)

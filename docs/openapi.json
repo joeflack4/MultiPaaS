@@ -509,6 +509,21 @@
       "type": "string",
       "title": "Message"
      },
+     "tools": {
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,60}$": {
+        "type": "string",
+        "enum": [
+         "ask",
+         "off"
+        ]
+       }
+      },
+      "type": "object",
+      "title": "Tools",
+      "description": "The stricter modes that were asked for this run",
+      "default": {}
+     },
      "status": {
       "type": "string",
       "enum": [
@@ -689,6 +704,21 @@
       "title": "History",
       "description": "What was said before, oldest first, ending with the assistant. The app keeps the conversation, and sends what matters: at most 20 messages and 24000 characters. Not kept with the run",
       "default": []
+     },
+     "tools": {
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,60}$": {
+        "type": "string",
+        "enum": [
+         "ask",
+         "off"
+        ]
+       }
+      },
+      "type": "object",
+      "title": "Tools",
+      "description": "Stricter modes for this run only: tool name to \"ask\" or \"off\". The stricter of this and the agents file holds, so it never loosens a tool",
+      "default": {}
      }
     },
     "additionalProperties": false,
