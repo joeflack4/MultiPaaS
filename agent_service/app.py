@@ -205,7 +205,7 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
                               [(turn.role, turn.content) for turn in body.history], body.tools)
         if not run:
             raise HTTPException(429, "Too many runs in a minute")
-        if (run["agent"], run["user_id"], run["message"], run.get("tools", {})) != (body.agent, body.user_id, body.message, body.tools):
+        if (run["agent"], run["user_id"], run["message"]) != (body.agent, body.user_id, body.message):
             raise HTTPException(409, "This request_id was used for another request")
         await own.rest(run["id"], wait)
         return await view(own, org, run["id"])
