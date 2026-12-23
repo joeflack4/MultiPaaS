@@ -2,6 +2,9 @@
 
 Is it a good idea to offer MultiPaaS as a package too, for Python and Node? Written 2026-12-23.
 
+**Status:** both packages are built, and the Python package has the engine, which the service now runs on. Nothing is published.
+See [Python](../packages/python/README.md) and [Node](../packages/node/README.md).
+
 ## Answer
 
 **Yes, for both languages, but not the same package in each.**
@@ -39,12 +42,12 @@ The engine is the part that must not be wrong: approvals, no change made twice, 
 - **The package is heavy.** The engine and what it needs take about 190 MB. So `pip install multipaas` has only the small part, and `multipaas[engine]` adds the rest.
 - **No client has asked for it yet.** So build the small, useful version now, and wait for a real client before going further.
 
-## What gets built
+## What was built
 
 ```
-agent_service/      the service, as now. Its engine moves to packages/python once CarePath's move is done
+agent_service/      the service: the web side, its settings, and calling the app with a pass
 contract/           test cases that both packages must pass
-packages/python/    pip: multipaas
+packages/python/    pip: multipaas. Its engine is what the service runs on
 packages/node/      npm: multipaas
 ```
 
@@ -53,14 +56,12 @@ packages/node/      npm: multipaas
 | Start, follow, approve and stop runs | yes | yes |
 | Turn functions into tools: check the pass, and never make a change twice | yes | yes |
 | Run the engine inside the app | yes, `multipaas[engine]` | no |
+| Add stricter rules in code | yes, with the engine | no |
 
 **The same words in both:** `client.start()`, `get()`, `recent()`, `decide()`, `stop()`, and `tools.handle()`.
 
-## Order
-
-1. **CarePath's move comes first.** Nobody changes `agent_service/` until its branch is merged and working.
-2. **At the same time:** the Node package, and the small part of the Python package. Neither touches the service.
-3. **After CarePath:** the engine moves into the Python package, and the service uses it from there. The service must behave exactly as before.
+**Installing from the private repo:** Python can install from a Git address. Node can't, since the package isn't at the top of the
+repo. It needs the packed file ([how](../packages/node/README.md#install)).
 
 ## For Joe to decide
 

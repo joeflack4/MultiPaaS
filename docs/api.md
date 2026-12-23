@@ -25,6 +25,7 @@ Every request needs two headers: `Authorization: Bearer <app key>` and `X-Org-Id
   it ends, and a saved `off` wins over a person's approval.
 - **The model's words:** each `model` step in `steps` has `text`: what the model wrote beside its tool calls, up to 2000 characters, or null. It's kept only in the run, and never
   logged. It isn't the answer, and nothing has checked it. With `scope`, it appears only after the message is found to belong.
+- **`approve`** is `true` or `false`. `"yes"` or `1` gets a 422.
 - **Trying again:** send the same `request_id`, and you get the same run. With a different `agent`, `user_id` or `message`, you get a 409. A different
   `history` or `tools` is ignored: the first run is returned, and its `tools` shows what holds.
 
@@ -55,8 +56,8 @@ To use a tool, the service sends `POST <tools address>/<tool>` with `{"arguments
 | The app answers | The service takes it as |
 |---|---|
 | 200 with a JSON object, up to 64 KB | The result |
-| 4xx with `{"error": "why"}` | Nothing was changed. The model reads the reason |
-| Anything else, or no answer | For a change: nobody knows whether it happened, so it isn't tried again |
+| 4xx with `{"error": "why"}`, except 408 and 429 | Nothing was changed. The model reads the reason |
+| Anything else (also 408 and 429), or no answer | For a change: nobody knows whether it happened, so it isn't tried again |
 
 ### Evidence, before a person is asked
 
@@ -175,7 +176,7 @@ These are the passages that the agent **was given**. To show which ones it used,
 
 Each client has one, with its agents' instructions, tools and rules ([example](../examples/shop/agents.json)).
 
-- `mode` is `on`, `ask` (a person approves each use) or `off`.
+- `mode` is `on`, `ask` (a person approves each use) or `off` (the model isn't offered it, and a call to it is refused).
 - `changes` says whether a tool changes anything. A tool that does is never used twice for the same thing in one run.
 - `evidence`: ask the app for the facts before each use.
 - `scope`: refuse what the agent isn't for, [described below](#refusing-what-doesnt-belong).
@@ -204,4 +205,4 @@ Without this, only the instructions keep a shop's assistant from writing poems o
 
 ## Settings
 
-Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py)). Needed: `CLIENT`, `AGENTS_FILE`, `TOOLS_URL`, `APP_KEY`, `PASS_KEY`. For a real model: `MODEL`, `MODEL_API_KEY`. To keep runs: `DATABASE_URL`.
+Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py), and the [limits and model](../packages/python/src/multipaas/engine/settings.py)). Needed: `CLIENT`, `AGENTS_FILE`, `TOOLS_URL`, `APP_KEY`, `PASS_KEY`. For a real model: `MODEL`, `MODEL_API_KEY`. To keep runs: `DATABASE_URL`.
