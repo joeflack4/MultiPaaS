@@ -41,6 +41,13 @@ describe('with the real service', { skip: !found && "no Python with the service'
   const start = (client, requestId, more) =>
     client.start('demo-shop', { requestId, agent: 'support', userId: 'sam', message: 'Order 1001 arrived broken', wait: 30, ...more })
 
+  test('one run can make a tool stricter', async () => {
+    const client = new Client({ url, appKey: APP_KEY })
+    const run = await start(client, 'r0', { tools: { find_order: 'ask' } })
+    assert.deepEqual([run.tools, run.approval.tool], [{ find_order: 'ask' }, 'find_order'])
+    assert.equal((await client.stop('demo-shop', run.id, { by: 'sam', wait: 10 })).status, 'stopped')
+  })
+
   test('a full run: look up, ask a person, refund once, confirm', async () => {
     const client = new Client({ url, appKey: APP_KEY })
     let run = await start(client, 'r1')

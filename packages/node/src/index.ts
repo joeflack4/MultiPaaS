@@ -1,6 +1,6 @@
 export { expressHandler, fetchHandler } from './adapters.js'
 export * from './client.js'
-export { memoryOnce, postgresOnce } from './once.js'
+export { Busy, memoryOnce, postgresOnce } from './once.js'
 export type { Once, PostgresClient, PostgresPool } from './once.js'
 export { Refused } from './refused.js'
 export { Tools } from './tools.js'

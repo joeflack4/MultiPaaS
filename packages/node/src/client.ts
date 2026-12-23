@@ -14,6 +14,9 @@ export interface Turn {
   content: string
 }
 
+/** Stricter modes for one run: tool name to "ask" or "off". It never loosens what the agents file says. */
+export type ToolModes = Record<string, 'ask' | 'off'>
+
 export interface Waiting {
   /** Seconds to wait for the run to end or need a person, up to 120. */
   wait?: number
@@ -27,6 +30,7 @@ export interface StartOptions extends Waiting {
   message: string
   /** The earlier messages, oldest first, ending with the assistant. */
   history?: Turn[]
+  tools?: ToolModes
 }
 
 export interface DecideOptions extends Waiting {
@@ -74,6 +78,8 @@ export interface Run {
   createdAt: string
   updatedAt: string
   endedAt: string | null
+  /** The stricter modes that were asked for this run. */
+  tools: ToolModes
 }
 
 /** The service didn't do what was asked. `status` is the HTTP status, if there was an answer. */
@@ -131,10 +137,11 @@ function baseAddress(url: string): string {
 function toRun(sent: any): Run {
   if (typeof sent?.id !== 'string') throw new ServiceError('The service sent something unexpected', 200)
   const { id, client, org_id, user_id, request_id, agent, agent_version, model, message, status, reason, outcome, answer, confirmed,
-    refused_claims, approval, steps, model_calls, tokens_in, tokens_out, cost_usd, created_at, updated_at, ended_at } = sent
+    refused_claims, approval, steps, model_calls, tokens_in, tokens_out, cost_usd, created_at, updated_at, ended_at,
+    tools = {} } = sent // An older service sends no tools
   return { id, client, orgId: org_id, userId: user_id, requestId: request_id, agent, agentVersion: agent_version, model, message, status, reason,
     outcome, answer, confirmed, refusedClaims: refused_claims, approval, steps, modelCalls: model_calls, tokensIn: tokens_in,
-    tokensOut: tokens_out, costUsd: cost_usd, createdAt: created_at, updatedAt: updated_at, endedAt: ended_at }
+    tokensOut: tokens_out, costUsd: cost_usd, createdAt: created_at, updatedAt: updated_at, endedAt: ended_at, tools }
 }
 
 interface Sending {
@@ -157,8 +164,8 @@ export class Client {
   }
 
   /** Starts a run. If no answer comes, it's tried once more with the same requestId, which can't start a second run. */
-  async start(org: string, { requestId, agent, userId, message, history, wait }: StartOptions): Promise<Run> {
-    const body = { request_id: requestId, agent, user_id: userId, message, history }
+  async start(org: string, { requestId, agent, userId, message, history, tools, wait }: StartOptions): Promise<Run> {
+    const body = { request_id: requestId, agent, user_id: userId, message, history, tools }
     const send = () => this.#send(org, 'POST', '/v1/runs', { body, wait })
     try {
       return toRun(await send())
@@ -183,6 +190,8 @@ export class Client {
 
   /** Approves or refuses what waits. */
   async decide(org: string, id: string, { approvalId, approve, by, wait }: DecideOptions): Promise<Run> {
+    // The service would take "yes" or 1 as true. Only a real true approves here
+    if (typeof approve !== 'boolean') throw new TypeError('approve has to be true or false')
     return toRun(await this.#send(org, 'POST', `${this.#run(id)}/decision`, { body: { approval_id: approvalId, approve, by }, wait }))
   }
 

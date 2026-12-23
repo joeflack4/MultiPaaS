@@ -27,7 +27,8 @@ const START = { requestId: 'r1', agent: 'support', userId: 'sam', message: 'Hi' 
 
 test('what is sent, and what comes back', async (t) => {
   const { seen, client } = await fake(t, (n) => [200, n === 3 ? [RUN] : RUN])
-  const run = await client.start('o', { ...START, wait: 5, history: [{ role: 'assistant', content: 'x' }] })
+  const run = await client.start('o', { ...START, wait: 5, history: [{ role: 'assistant', content: 'x' }], tools: { refund_order: 'off' } })
+  assert.deepEqual(run.tools, {}) // An older service sends none
   assert.deepEqual([run.orgId, run.requestId, run.costUsd, 'org_id' in run], ['o', 'r1', 0, false])
   await client.get('o', ID, { wait: 2 })
   assert.equal((await client.recent('o', { limit: 3 }))[0].orgId, 'o')
@@ -35,10 +36,25 @@ test('what is sent, and what comes back', async (t) => {
   await client.stop('o', ID, { by: 'sam' })
   assert.deepEqual(seen.map((s) => `${s.method} ${s.path}`), ['POST /v1/runs?wait=5', `GET /v1/runs/${ID}?wait=2`, 'GET /v1/runs?limit=3',
     `POST /v1/runs/${ID}/decision`, `POST /v1/runs/${ID}/stop`])
-  assert.deepEqual(seen[0].body, { request_id: 'r1', agent: 'support', user_id: 'sam', message: 'Hi', history: [{ role: 'assistant', content: 'x' }] })
+  assert.deepEqual(seen[0].body, { request_id: 'r1', agent: 'support', user_id: 'sam', message: 'Hi', history: [{ role: 'assistant', content: 'x' }],
+    tools: { refund_order: 'off' } })
   assert.deepEqual(seen[3].body, { approval_id: 'p', approve: false, by: 'sam' })
   assert.equal(seen[0].headers.authorization, `Bearer ${APP_KEY}`)
   assert.equal(seen[0].headers['x-org-id'], 'o')
+})
+
+test('the run says which tools are stricter', async (t) => {
+  const { seen, client } = await fake(t, () => [200, { ...RUN, tools: { refund_order: 'ask' } }])
+  assert.deepEqual((await client.start('o', START)).tools, { refund_order: 'ask' })
+  assert.ok(!('tools' in seen[0].body))
+})
+
+test('only a real boolean approves or refuses, and nothing else is sent', async (t) => {
+  const { seen, client } = await fake(t, () => [200, RUN])
+  for (const approve of ['yes', 'false', 1, 0, null, undefined, new Boolean(true)]) {
+    await assert.rejects(client.decide('o', ID, { approvalId: 'p', approve, by: 'sam' }), TypeError, String(approve))
+  }
+  assert.equal(seen.length, 0)
 })
 
 test('each status has its error, without the key', async (t) => {

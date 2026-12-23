@@ -18,7 +18,7 @@ test('two identical calls at the same time make one change', async () => {
   })
   const first = tools.handle(call('refund_order', {}))
   const second = await tools.handle(call('refund_order', {}))
-  assert.equal(second.status, 500) // Not a 4xx: the first one may still make the change
+  assert.equal(second.status, 503) // Not a 4xx: the first one may still make the change
   finish()
   assert.deepEqual(await first, { status: 200, answer: { made: 1 } })
   assert.deepEqual(await tools.handle(call('refund_order', {})), { status: 200, answer: { made: 1 } })
@@ -31,9 +31,9 @@ test('a change whose end is unknown is not tried again', async () => {
     tries++
     throw new Error('lost the connection to the bank, card 4242')
   })
-  for (let i = 0; i < 2; i++) {
+  for (const expected of [500, 503, 503]) {
     const { status, answer } = await tools.handle(call('refund_order', {}))
-    assert.equal(status, 500)
+    assert.equal(status, expected)
     assert.doesNotMatch(answer.error, /bank|4242/)
   }
   assert.equal(tries, 1)
@@ -71,7 +71,7 @@ test('requests and answers have limits', async () => {
     .change('change_big', () => (ran++, { text: 'x'.repeat(70_000) })).read('find', () => (ran++, {}))
   for (const name of ['big', 'list', 'nothing']) assert.equal((await tools.handle(call(name, {}))).status, 500, name)
   assert.equal((await tools.handle(call('change_big', {}))).status, 500)
-  assert.equal((await tools.handle(call('change_big', {}))).status, 500)
+  assert.equal((await tools.handle(call('change_big', {}))).status, 503)
   assert.equal(ran, 1)
   assert.equal((await tools.handle(call('find', { text: 'x'.repeat(70_000) }))).status, 413)
   for (const sent of ['{', '[]', '{"arguments": []}', '{}']) assert.equal((await tools.handle(call('find', null, { sent }))).status, 422, sent)

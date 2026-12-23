@@ -37,13 +37,15 @@ if (run.approval) {
 
 | Method | Does |
 |---|---|
-| `start(org, { requestId, agent, userId, message, history?, wait? })` | Starts a run |
+| `start(org, { requestId, agent, userId, message, history?, tools?, wait? })` | Starts a run |
 | `get(org, id, { wait? })` | Shows it |
 | `recent(org, { limit? })` | The company's latest runs |
 | `decide(org, id, { approvalId, approve, by, wait? })` | Approves or refuses what waits |
 | `stop(org, id, { by, wait? })` | Stops it |
 
 - **Request id:** make one for each thing the user asks, and keep it. The same one gives the same run. `start` uses that to try once more if no answer comes. Nothing else is tried again.
+- **Stricter tools for one run:** `tools: { refund_order: 'off' }` (or `'ask'`). It never loosens what the agents file says. `run.tools` shows what was asked.
+- **`approve`** has to be `true` or `false`. Anything else, such as `'yes'`, is refused before it's sent.
 - **Errors** are all a `ServiceError` with a `status`: `KeyError` (401), `NotFoundError` (404), `ConflictError` (409), `InvalidError` (422, with `fields`), `TooManyError` (429) and `NoAnswerError` (no connection, or too slow).
 - **The address** has to be https, except on this computer. Redirects aren't followed.
 
@@ -71,7 +73,7 @@ The tools' names and parameters are also listed in [the agents file](../../docs/
 
 - **The context** has `org`, `user`, `run` and `key`, from the signed pass. **Never take the company or the user from the arguments,** which the model wrote. Check the arguments as you would any input.
 - **`read` or `change`:** a tool that changes anything has to be a `change`.
-- **Say no with `Refused('why')`,** and only if nothing was changed. The model reads the reason. Any other error becomes a 500 without details, and the service takes it that nobody knows whether the change happened.
+- **Say no with `Refused('why')`,** and only if nothing was changed. The model reads the reason. Any other error becomes a 500 without details, the service takes it that nobody knows whether the change happened, and it isn't run again.
 - **Errors** are logged by their kind only. To see more, pass `onError(error, tool)`, and keep clients' data out of your logs.
 - **Answers** are objects of up to 64 KB.
 
@@ -82,29 +84,35 @@ Other frameworks:
 
 ## Never make a change twice
 
-`once` remembers each change by the key in its pass, so a repeat gets the first answer. **The change and its key belong in the same database transaction.** Otherwise a crash between them leaves a change without its key, or a key without its change.
+`once` remembers each change by the key in its pass, so a repeat gets the first answer and runs nothing. **The change and its saved answer belong in the same database transaction.**
 
-`postgresOnce(pool)` does that. It takes a [`pg`](https://node-postgres.com) pool and needs this table:
+`postgresOnce(pool)` does that. It takes a [`pg`](https://node-postgres.com) pool, on the database that your changes are in, and needs this table (the same as the Python package's):
 
 ```sql
-CREATE TABLE multipaas_once (key text PRIMARY KEY, answer text, made_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS multipaas_once (
+    key text PRIMARY KEY,  -- From the pass
+    answer text,           -- Empty: started, and not known to have ended
+    made_at timestamptz NOT NULL DEFAULT now()
+);
 ```
 
 For each change it runs, on one connection:
 
 ```
+INSERT the key            -- saved as started, and committed, before anything changes
 BEGIN
-INSERT the key            -- a second try with the same key waits here
 your tool, with that connection as its third argument
 UPDATE the key with the answer
-COMMIT                    -- the change and the key are saved together, or neither is
+COMMIT                    -- the change and its answer are saved together, or neither is
 ```
 
 - **Use that connection for the change.** A query on the pool is outside the transaction. Don't `COMMIT` or `ROLLBACK` in a tool.
-- **A change outside your database,** such as a payment or an email, can't be rolled back. Give `context.key` to the other system as its idempotency key. If it has none, save the key and commit before you call it, with your own `once`.
-- **Old keys** can be removed after some days, by `made_at`.
+- **`Refused` removes the key.** After any other error, or if the app stops halfway, the key stays with no answer. A repeat then gets a 503 and runs nothing, because a change outside your database, such as a payment or an email, may have happened. A person has to look, and remove the row if nothing did.
+- **For such a change,** also give `context.key` to the other system as its idempotency key, if it takes one.
+- **A repeat while the first try runs** gets a 503 at once.
+- **Old keys** with an answer can be removed after some days, by `made_at`.
 
-**Your own `once`** is an object with one method, `run(key, work)`. See the comments in [once.ts](src/once.ts).
+**Your own `once`** is an object with one method, `run(key, work)`, which throws `Busy` for a change that has no answer. See the comments in [once.ts](src/once.ts).
 
 `memoryOnce()` is **for development only:** the keys are lost at a restart, and two copies of the app don't share them.
 
