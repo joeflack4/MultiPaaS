@@ -45,4 +45,4 @@ jobs:
           python -m venv /tmp/engine
           /tmp/engine/bin/pip install -q "$(ls /tmp/dist/*.whl)[engine]"
           echo y | /tmp/engine/bin/python packages/python/example/engine.py | tee /tmp/engine.txt
-          grep -q "^done done" /tmp/engine.txt
+          grep -q "done done" /tmp/engine.txt  # On the line of the question, as input isn't echoed
