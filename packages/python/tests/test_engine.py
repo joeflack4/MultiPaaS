@@ -135,7 +135,7 @@ def test_a_waiting_run_outlives_the_engine(database: str | None) -> None:
 
 def same(run: Run) -> Run:
     """Without what differs from one run to the next."""
-    steps = [{name: value for name, value in step.items() if name != "at"} for step in run.steps]
+    steps = [{name: value for name, value in step.items() if name not in ("at", "ms", "waited_s")} for step in run.steps]
     return replace(run, id="", request_id="", created_at="", updated_at="", ended_at="", steps=steps,
                    approval=run.approval and replace(run.approval, id=""))
 

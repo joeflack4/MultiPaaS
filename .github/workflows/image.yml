@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           IMAGE="$REGION-docker.pkg.dev/$PROJECT/cloud-run-source-deploy/multipaas:$GITHUB_SHA"
-          gcloud builds submit . --project "$PROJECT" --region "$REGION" --config cloudbuild.yaml --substitutions "_IMAGE=$IMAGE" \
+          gcloud builds submit . --project "$PROJECT" --region "$REGION" --config cloudbuild.yaml --substitutions "_IMAGE=$IMAGE,_RELEASE=${GITHUB_SHA::12}" \
             --service-account "projects/$PROJECT/serviceAccounts/$BUILDER" \
             --gcs-source-staging-dir "gs://run-sources-$PROJECT-$REGION/multipaas"
           DIGEST="$(gcloud artifacts docker images describe "$IMAGE" --format 'value(image_summary.digest)')"

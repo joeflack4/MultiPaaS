@@ -15,6 +15,9 @@ RUN pip install --no-cache-dir -r requirements.txt && useradd --system --no-crea
 COPY --from=package /wheels /tmp/wheels
 RUN pip install --no-cache-dir --no-deps /tmp/wheels/*.whl && pip check && rm -r /tmp/wheels
 COPY agent_service ./agent_service
+# Which version this is. Kept with each run, so that numbers can be split at each change
+ARG RELEASE=""
+ENV AGENTS_RELEASE=$RELEASE
 USER agents
 EXPOSE 8080
 CMD ["python", "-W", "ignore", "-m", "agent_service"]

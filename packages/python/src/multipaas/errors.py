@@ -5,6 +5,8 @@ from typing import Optional, Sequence
 class Refused(Exception):
     """Raise this in a tool to say no. It means that nothing was changed. The words are for the model."""
 
+    status: Optional[int] = None  # The app's HTTP status, if it said no over HTTP
+
 
 class ServiceError(Exception):
     """The service didn't do what was asked. `status` is the HTTP status, if there was an answer."""
