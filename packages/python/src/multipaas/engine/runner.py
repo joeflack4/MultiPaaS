@@ -175,11 +175,11 @@ class Service:
         self.watch = Watch(self.records, agents, settings, len(self.rules))
         self._switches: Tuple[float, Dict[str, str]] = (0.0, {})
 
-    async def switches(self) -> Dict[str, str]:
+    async def switches(self, fresh: bool = False) -> Dict[str, str]:
         if not self.records:
             return {}
         read, known = self._switches
-        if not read or time.monotonic() - read > SWITCHES_SECONDS:
+        if fresh or not read or time.monotonic() - read > SWITCHES_SECONDS:
             known = await self.records.switches()
             self._switches = (time.monotonic(), known)
         return known
@@ -197,16 +197,18 @@ class Service:
         self._switches = (0.0, {})
 
     def check_switch(self, scope_: str, mode: Optional[str]) -> None:
-        """Pause everything ("all") or one agent ("agent:NAME"), or make a tool stricter ("tool:AGENT/TOOL"). Raises ValueError if it can't be."""
+        """None takes a switch away, also one whose agent or tool is gone. Otherwise: pause everything ("all") or one agent ("agent:NAME"), or make a tool stricter ("tool:AGENT/TOOL"). Raises ValueError if it can't be."""
+        if mode is None:
+            return
         kind, _, name = scope_.partition(":")
         if kind == "tool":
             agent, _, tool = name.partition("/")
             spec = self.agents[agent].tool(tool) if agent in self.agents else None
             if not spec:
                 raise ValueError("No such tool")
-            if mode is not None and (mode not in ("ask", "off") or STRICTNESS.index(mode) <= STRICTNESS.index(spec.mode)):
+            if mode not in ("ask", "off") or STRICTNESS.index(mode) <= STRICTNESS.index(spec.mode):
                 raise ValueError("A switch can only make a tool stricter than the agents file")
-        elif not (scope_ == "all" or (kind == "agent" and name in self.agents)) or mode not in ("pause", None):
+        elif not (scope_ == "all" or (kind == "agent" and name in self.agents)) or mode != "pause":
             raise ValueError("No such switch")
 
     def model(self, agent: str) -> Any:
@@ -505,8 +507,9 @@ async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, 
     if problem:
         return await note("Refused: wrong arguments", {"error": f"Wrong arguments: {problem}"}, True, None)
     mode = work.mode(tool)
+    off = {"error": "This tool is switched off. Finish without it, or hand the work over"}
     if mode == "off":
-        return await note("Refused: this tool is switched off", {"error": "This tool is switched off. Finish without it, or hand the work over"}, True)
+        return await note("Refused: this tool is switched off", off, True)
     key = action_key(work.run["id"], tool.name, arguments)
     if not ctx.tool_call_approved:
         steps = work.run["steps"]
@@ -532,11 +535,14 @@ async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, 
     ruling, why = await judge(work.service.rules, work.run, tool.name, arguments, key, work.service.settings.tool_seconds)
     if why:  # The app's own rules can only make things stricter, so they come after ours
         return await note("Refused: a rule of the app", {"error": why}, True)
+    if evidence or work.service.rules:  # These may have taken a while, and somebody may have paused it or switched it off meanwhile
+        await work.still_ours()
+        mode = work.mode(tool)
+        if mode == "off":
+            return await note("Refused: this tool is switched off", off, True)
     if not ctx.tool_call_approved and (mode == "ask" or ruling == ASK):
         by_rule = {} if mode == "ask" else {"by_rule": True}
         raise ApprovalRequired(metadata={"arguments": arguments, "evidence": evidence, **by_rule})
-    if work.service.rules:
-        await work.still_ours()  # A rule may have taken a while
     allowed = "Allowed: a person approved it" if ctx.tool_call_approved else "Allowed: this tool is on" if tool.changes else "Allowed: it only reads"
     if not tool.changes:
         return await note(allowed, await _read(work, tool.name, arguments))

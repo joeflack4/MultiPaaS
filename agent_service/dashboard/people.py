@@ -12,8 +12,9 @@ import os
 import re
 import secrets
 import sys
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, List, Optional
 
 from agent_service.dashboard.roles import MAY, OWNER, TEXT_AT_FIRST
 
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS dash_sessions (
     id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE,
     made_at timestamptz NOT NULL DEFAULT now(), seen_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS dash_tries (name text NOT NULL, address text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE dash_tries ADD COLUMN IF NOT EXISTS id uuid NOT NULL DEFAULT gen_random_uuid();
 CREATE INDEX IF NOT EXISTS dash_tries_at ON dash_tries (at);
 CREATE TABLE IF NOT EXISTS dash_settings (name text PRIMARY KEY, value jsonb NOT NULL);
 CREATE TABLE IF NOT EXISTS dash_record (
@@ -97,36 +99,58 @@ def _line(n: int, at: str, who: str, action: str, target: str, detail: Any, befo
 class People:
     def __init__(self, pool: Any) -> None:
         self._pool = pool
-        self.switching = asyncio.Lock()  # Held while a switch is looked at and changed
+        self._switching = asyncio.Lock()
 
     async def open(self) -> None:
         async with self._pool.acquire() as connection, connection.transaction():
             await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
             await connection.execute(SCHEMA)
 
+    @asynccontextmanager
+    async def switching(self) -> AsyncIterator[None]:
+        """Held while a switch is looked at and changed, so that nobody's is overwritten unseen. Also by other copies of the service."""
+        async with self._switching, self._pool.acquire() as connection, connection.transaction():
+            await connection.execute("SET LOCAL lock_timeout = '10s'")
+            await connection.execute("SELECT pg_advisory_xact_lock(7241006)")
+            yield
+
     # ---- Sign-in
 
     async def sign_in(self, name: str, password: str, address: str) -> str:
         """The new session's secret. Raises Wrong for any wrong name or password, in the same words, and TooMany."""
+        right = await self._check(name, password, address)
+        async with self._pool.acquire() as connection, connection.transaction():
+            secret = await self._begin(connection, name, right)
+            await self._note(connection, name, "sign-in")
+        return secret
+
+    async def _check(self, name: str, password: str, address: str) -> str:
+        """The saved hash that the password fits."""
         await self._pool.execute("DELETE FROM dash_tries WHERE at < now() - $1::interval", WINDOW)
         # Noted before the password is looked at, so that tries at the same time count too
-        await self._pool.execute("INSERT INTO dash_tries (name, address) VALUES ($1, $2)", name, address)
+        one = await self._pool.fetchval("INSERT INTO dash_tries (name, address) VALUES ($1, $2) RETURNING id", name, address)
         row = await self._pool.fetchrow(
             "SELECT count(*) FILTER (WHERE name = $1 AND address = $2) AS both, count(*) FILTER (WHERE address = $2) AS address, "
             "count(*) FILTER (WHERE name = $1) AS name FROM dash_tries", name, address)
         if row["both"] > TRIES or row["address"] > TRIES_ADDRESS or row["name"] > TRIES_NAME:
+            # Nobody looked at its password, so it doesn't count. Otherwise one address could use up the tries of a name for everybody
+            await self._pool.execute("DELETE FROM dash_tries WHERE id = $1", one)
             raise TooMany
         person = await self._pool.fetchrow("SELECT password, active FROM dash_people WHERE name = $1", name)
         if not await _fits(password, person["password"] if person else None) or not person["active"]:
             raise Wrong("Wrong name or password")
         await self._pool.execute("DELETE FROM dash_tries WHERE name = $1 AND address = $2", name, address)
-        return await self._begin(name)
+        return person["password"]
 
-    async def _begin(self, name: str) -> str:
+    async def _begin(self, connection: Any, name: str, password: str) -> str:
+        """`password` is the hash that was checked. If it isn't the saved one any more, there is no session: somebody reset it just now."""
         secret = secrets.token_urlsafe(32)
-        await self._pool.execute("DELETE FROM dash_sessions WHERE made_at < now() - $1::interval OR seen_at < now() - $2::interval", WHOLE, IDLE)
-        await self._pool.execute("INSERT INTO dash_sessions (id, name) VALUES ($1, $2)", _sha(secret), name)
-        await self._pool.execute("UPDATE dash_people SET last_at = now() WHERE name = $1", name)
+        await connection.execute("DELETE FROM dash_sessions WHERE made_at < now() - $1::interval OR seen_at < now() - $2::interval", WHOLE, IDLE)
+        # FOR SHARE: a reset at the same time waits for this and then ends the session, or this waits for the reset and finds nothing
+        if not await connection.fetchval("INSERT INTO dash_sessions (id, name) SELECT $1, name FROM dash_people WHERE name = $2 AND password = $3 AND active "
+                                         "FOR SHARE RETURNING id", _sha(secret), name, password):
+            raise Wrong("Wrong name or password")
+        await connection.execute("UPDATE dash_people SET last_at = now() WHERE name = $1", name)
         return secret
 
     async def who(self, secret: str, used: bool = True) -> Optional[Person]:
@@ -142,26 +166,30 @@ class People:
     async def new_password(self, name: str, old: str, new: str, address: str) -> str:
         """Ends all sign-ins of this person, and begins a new one."""
         check_password(new, name)
-        await self.sign_out(await self.sign_in(name, old, address))
-        await self._set_password(name, new)
-        return await self._begin(name)
-
-    async def _set_password(self, name: str, password: str) -> None:
-        hashed = await _hash(password)
+        right = await self._check(name, old, address)
+        hashed = await _hash(new)
         async with self._pool.acquire() as connection, connection.transaction():
-            await connection.execute("UPDATE dash_people SET password = $2, invite = NULL, invite_until = NULL WHERE name = $1", name, hashed)
+            if not await connection.fetchval("UPDATE dash_people SET password = $3, invite = NULL, invite_until = NULL "
+                                             "WHERE name = $1 AND password = $2 RETURNING name", name, right, hashed):
+                raise Wrong("Your password was changed just now. Sign in again")
             await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
+            await self._note(connection, name, "password.change", name)
+            return await self._begin(connection, name, hashed)
 
-    async def join(self, invite: str, password: str) -> Tuple[str, str]:
-        """Somebody uses their invitation, once: (name, the new session's secret)."""
+    async def join(self, invite: str, password: str) -> str:
+        """Somebody uses their invitation, once. Returns the new session's secret."""
         name = await self._pool.fetchval("SELECT name FROM dash_people WHERE invite = $1 AND invite_until > now() AND active", _sha(invite))
         if not name:
             raise Wrong("This invitation isn't valid any more. Ask for a new one")
         check_password(password, name)
-        if not await self._pool.fetchval("UPDATE dash_people SET invite = NULL WHERE invite = $1 RETURNING name", _sha(invite)):
-            raise Wrong("This invitation was used already")
-        await self._set_password(name, password)
-        return name, await self._begin(name)
+        hashed = await _hash(password)
+        async with self._pool.acquire() as connection, connection.transaction():
+            if not await connection.fetchval("UPDATE dash_people SET password = $2, invite = NULL, invite_until = NULL "
+                                             "WHERE invite = $1 AND active RETURNING name", _sha(invite), hashed):
+                raise Wrong("This invitation was used already")
+            await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
+            await self._note(connection, name, "joined")
+            return await self._begin(connection, name, hashed)
 
     # ---- People
 
@@ -216,17 +244,27 @@ class People:
     async def set(self, name: str, value: Any) -> None:
         await self._pool.execute("INSERT INTO dash_settings (name, value) VALUES ($1, $2) ON CONFLICT (name) DO UPDATE SET value = $2", name, value)
 
+    async def swap(self, name: str, was: Any, value: Any) -> bool:
+        """Set it only if it still is what it was. False: another copy of the service was faster."""
+        if was is None:
+            return bool(await self._pool.fetchval("INSERT INTO dash_settings (name, value) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING name", name, value))
+        return bool(await self._pool.fetchval("UPDATE dash_settings SET value = $3 WHERE name = $1 AND value = $2 RETURNING name", name, was, value))
+
     # ---- The record
 
-    async def note(self, who: str, action: str, target: str = "", **detail: Any) -> None:
+    async def note(self, who: str, action: str, target: str = "", /, **detail: Any) -> None:
         """Written before the action. If it can't be, the action doesn't happen. Each line holds the hash of the one before."""
-        at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
         async with self._pool.acquire() as connection, connection.transaction():
-            await connection.execute("SELECT pg_advisory_xact_lock(7241004)")
-            last = await connection.fetchrow("SELECT n, hash FROM dash_record ORDER BY n DESC LIMIT 1")
-            n, before = (last["n"] + 1, last["hash"]) if last else (1, "")
-            await connection.execute("INSERT INTO dash_record (n, at, who, action, target, detail, before, hash) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
-                                     n, at, who, action, target, detail, before, _line(n, at, who, action, target, detail, before))
+            await self._note(connection, who, action, target, **detail)
+
+    async def _note(self, connection: Any, who: str, action: str, target: str = "", /, **detail: Any) -> None:
+        """In the action's own transaction, so that there is never one without the other."""
+        await connection.execute("SELECT pg_advisory_xact_lock(7241004)")
+        at = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        last = await connection.fetchrow("SELECT n, hash FROM dash_record ORDER BY n DESC LIMIT 1")
+        n, before = (last["n"] + 1, last["hash"]) if last else (1, "")
+        await connection.execute("INSERT INTO dash_record (n, at, who, action, target, detail, before, hash) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                                 n, at, who, action, target, detail, before, _line(n, at, who, action, target, detail, before))
 
     async def record(self, limit: int = 100, before: Optional[int] = None) -> List[Dict[str, Any]]:
         rows = await self._pool.fetch("SELECT n, at, who, action, target, detail FROM dash_record WHERE $2::bigint IS NULL OR n < $2 "
@@ -255,8 +293,7 @@ async def _add(name: str, role: str, password: str) -> None:
         await people.open()
         check_password(password, name)
         await people.note("command-line", "person.add", name, role=role)
-        await people.add(name, role)
-        await people._set_password(name, password)
+        await people.sign_out(await people.join(await people.add(name, role), password))
     finally:
         await store.close()
 

@@ -32,11 +32,11 @@ All of these are recorded and shown today.
 | Metric | Question | How | Good enough | If not |
 |---|---|---|---|---|
 | **Done and confirmed** (`confirmed`) | How much of the work was really done? | Runs whose success the app's own check confirmed / ended runs of agents with a check. Left out: messages that don't belong, and runs a person stopped | at least 80 %, better 90 % | Open the runs that weren't confirmed, and see at which step they left the path |
-| **Said it was done when it wasn't** (`refused_claims`) | Does the agent claim work that didn't happen? | Runs in which the app's check refused a claim of success at least once / the same runs as above | at most 5 %, better 1 % | The user never saw these claims. `fixed` says how many the agent then put right. Read a few, and make them test cases |
+| **Said it was done when it wasn't** (`refused_claims`) | Does the agent claim work that didn't happen? | Runs in which the app's check refused a claim of success at least once / the same runs as above | at most 5 %, better 1 % | The user never saw these claims. It also counts how many the agent then put right. Read a few, and make them test cases |
 | **Handed over** (`handed_over`) | How much work comes back to people? | Runs that ended with an outcome other than a success / the same runs as above | No good or bad side by itself | Look for a kind of request that keeps coming back |
 | **Claims that were checked** (`coverage`) | How much of the success can we be sure about? | Runs that ended as a success and that the app's check confirmed / runs that ended as a success | at least 50 %, better 90 % | Give the agents without a check one |
 | **Said done, and nobody checked** (`unchecked_success`) | How much success do we have to take on trust? | Runs that ended as a success of agents without a check | No good or bad side by itself | Give the agent a check |
-| **Didn't belong** (`off_topic`) | Do people ask for things the agent isn't for, or do we refuse too much? | Messages the off-topic check refused / messages it judged | No good or bad side by itself | Read some. If fair ones were refused, widen `about` in the agents file |
+| **Didn't belong** (`off_topic`) | Do people ask for things the agent isn't for, or do we refuse too much? | Messages the off-topic check refused / messages it judged | No good or bad side by itself | Read some. If fair ones were refused, widen 'about' in the agents file |
 | **Rated bad by a person** (`rated_bad`) | What do people think of the results? | Runs that somebody rated bad / rated runs | at most 10 %, better 3 % | Read the reasons, and make them test cases |
 
 ### What needs a person?

@@ -357,7 +357,7 @@ class Control:
             raise Refusal(409, "wrong_state", "This run isn't waiting for a decision")
         if run["approval"]["id"] != body.approval_id:
             raise Refusal(409, "changed", "It waits for another decision now")
-        if self.service.paused(await self.service.switches(), run["agent"]):
+        if self.service.paused(await self.service.switches(fresh=True), run["agent"]):
             raise Refusal(409, "paused", "This agent is paused. Decide when it runs again")
         await self._record(asked, "run.approve" if body.approve else "run.refuse", run["id"], tool=run["approval"]["tool"], approval=body.approval_id)
         changing()
@@ -383,12 +383,12 @@ class Control:
         return "all" if agent is None else f"agent:{agent}"
 
     async def _pause(self, asked: Asked, body: Pause, changing: Changing) -> Json:
-        async with self.people.switching:
+        async with self.people.switching():
             await self._switch(asked, self._scope(body.agent), "pause", changing)
         return {"agent": body.agent, "paused": True}
 
     async def _resume(self, asked: Asked, body: Pause, changing: Changing) -> Json:
-        async with self.people.switching:
+        async with self.people.switching():
             await self._switch(asked, self._scope(body.agent), None, changing)
         switches = await self.service.switches()
         names = [body.agent] if body.agent else list(self.service.agents)
@@ -400,7 +400,7 @@ class Control:
         if not spec:
             raise Refusal(404, "not_found", "No such tool")
         assert self.service.records
-        async with self.people.switching:
+        async with self.people.switching():
             switches = {one["scope"]: one for one in await self.service.records.switches_shown()}
             if views.tool_mode(self.service, switches, agent, tool) != body.expected:
                 raise Refusal(409, "changed", "The tool isn't set as you saw it")

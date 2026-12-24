@@ -9,7 +9,7 @@ from typing import AbstractSet, Any, Dict, List, Optional, Sequence
 
 from multipaas.engine.calls import canonical
 
-VERSION = 1  # Raise it when a fact is worked out differently. Older facts are then made again
+VERSION = 2  # Raise it when a fact is worked out differently. Older facts are then made again
 SAFE = re.compile(r"[A-Za-z0-9_.:/@+-]{1,120}")
 ENDED = ("done", "failed", "stopped")
 
@@ -127,6 +127,7 @@ def derive(run: Dict[str, Any], success: Sequence[str] = ("done",), checked: boo
     calls, uses, approvals = [], [], []
     scope = None
     waited = 0.0
+    before = run.get("created_at")  # When the step before was noted
     for step in steps:
         kind = step.get("kind")
         if kind == "model":
@@ -140,13 +141,17 @@ def derive(run: Dict[str, Any], success: Sequence[str] = ("done",), checked: boo
             uses.append(use)
         elif kind == "approval":
             wait = step.get("waited_s")
-            wait = float(wait) if isinstance(wait, (int, float)) else None
+            # Older runs don't say it. The question came right after the step before
+            wait = float(wait) if isinstance(wait, (int, float)) else seconds(before, step.get("at"))
             waited += wait or 0.0
             approvals.append({"tool": _name(step.get("tool")), "yes": step.get("approved") is True, "s": wait})
         elif kind == "scope":
             belongs = step.get("belongs")
             scope = {"end": "unchecked" if belongs is None else "belongs" if belongs else "other", "ms": _ms(step),
                      "usd": step.get("cost_usd", 0.0)}
+        before = step.get("at") or before
+    if str(run.get("reason") or "").startswith("Stopped by "):  # While it waited for a person
+        waited += seconds(run.get("updated_at"), run.get("ended_at")) or 0.0
     errors = [{"model": _name(t.get("model")), "error": _name(t.get("error"))} for t in run.get("tries") or []]
     why = reason_code(run.get("reason")) if run.get("status") != "done" else None
     total = seconds(run.get("created_at"), run.get("ended_at"))

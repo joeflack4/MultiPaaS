@@ -31,7 +31,7 @@ _ALL = (
            "Open the runs that weren't confirmed, and see at which step they left the path", better="higher", acceptable=0.8, target=0.9),
     Metric("refused_claims", "outcome", "Said it was done when it wasn't", "Does the agent claim work that didn't happen?",
            "Runs in which the app's check refused a claim of success at least once / the same runs as above",
-           "The user never saw these claims. `fixed` says how many the agent then put right. Read a few, and make them test cases", better="lower", acceptable=0.05, target=0.01),
+           "The user never saw these claims. It also counts how many the agent then put right. Read a few, and make them test cases", better="lower", acceptable=0.05, target=0.01),
     Metric("handed_over", "outcome", "Handed over", "How much work comes back to people?",
            "Runs that ended with an outcome other than a success / the same runs as above", "Look for a kind of request that keeps coming back"),
     Metric("coverage", "outcome", "Claims that were checked", "How much of the success can we be sure about?",
@@ -40,7 +40,7 @@ _ALL = (
     Metric("unchecked_success", "outcome", "Said done, and nobody checked", "How much success do we have to take on trust?",
            "Runs that ended as a success of agents without a check", "Give the agent a check", unit="count"),
     Metric("off_topic", "outcome", "Didn't belong", "Do people ask for things the agent isn't for, or do we refuse too much?",
-           "Messages the off-topic check refused / messages it judged", "Read some. If fair ones were refused, widen `about` in the agents file"),
+           "Messages the off-topic check refused / messages it judged", "Read some. If fair ones were refused, widen 'about' in the agents file"),
     Metric("rated_bad", "outcome", "Rated bad by a person", "What do people think of the results?",
            "Runs that somebody rated bad / rated runs", "Read the reasons, and make them test cases", better="lower", acceptable=0.1, target=0.03),
     # What needs a person?
