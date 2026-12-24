@@ -1,8 +1,0 @@
-# Builds the demo's image on the one that was just published. Started by .github/workflows/image.yml
-steps:
-  - name: gcr.io/cloud-builders/docker
-    args: [build, --build-arg, "BASE=$_BASE", --tag, "$_IMAGE", --file, demo/Dockerfile, .]
-images: ["$_IMAGE"]
-timeout: 600s
-options:
-  logging: CLOUD_LOGGING_ONLY
