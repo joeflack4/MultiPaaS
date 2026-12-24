@@ -22,6 +22,7 @@ class Settings(EngineSettings, BaseSettings):
 
     # The dashboard for people. Off without an address: https://this-service.example.com. It needs a database
     dashboard_url: Optional[str] = None
+    dashboard_note: str = Field("", max_length=200)  # Shown on top of each page, also before signing in
     # A node manager service (node_manager.py). All three, or none. An owner also has to switch it on in the dashboard
     node_url: Optional[str] = None
     node_out_key: Optional[SecretStr] = None  # We sign with this

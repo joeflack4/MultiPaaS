@@ -92,7 +92,7 @@ class NodeSwitch(_Body):
 
 
 def create_dashboard(address: str, service: Callable[[], Service], people: Callable[[], People],
-                     node: Callable[[], Optional[NodeManager]]) -> FastAPI:
+                     node: Callable[[], Optional[NodeManager]], note: str = "") -> FastAPI:
     """`address` is where browsers find the service, such as https://agents.example.com. Requests that change something must come from there."""
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(address))
     secure = origin.startswith("https://")
@@ -186,6 +186,11 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             raise HTTPException(404, "There is nothing here")
         name, kind = FILES[file]
         return FileResponse(STATIC / name, media_type=kind)
+
+    @app.get("/api/hello")
+    async def hello() -> Dict[str, str]:
+        """The only answer for somebody who hasn't signed in."""
+        return {"note": note}
 
     # ---- Signing in and out
 

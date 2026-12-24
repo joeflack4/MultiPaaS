@@ -1,0 +1,31 @@
+{
+  "agents": {
+    "support": {
+      "version": "2",
+      "instructions": "You work for a small shop's support desk. A customer writes about an order. Look the order up, and refund it if it arrived damaged and hasn't been refunded yet. Take every fact from the tools. When you're done or can't go on, call finish.",
+      "tools": [
+        {
+          "name": "find_order", "title": "Look up an order", "description": "Look up an order by its number.", "changes": false, "mode": "on",
+          "parameters": {"type": "object", "properties": {"order": {"type": "string", "pattern": "^[0-9]{4}$"}}, "required": ["order"], "additionalProperties": false}
+        },
+        {
+          "name": "refund_order", "title": "Refund an order", "description": "Refund an order's full price. A person is asked first.", "changes": true, "mode": "ask", "evidence": true,
+          "parameters": {"type": "object", "properties": {"order": {"type": "string", "pattern": "^[0-9]{4}$"}, "amount": {"type": "number"}}, "required": ["order", "amount"], "additionalProperties": false}
+        }
+      ],
+      "outcomes": ["done", "handed_over"], "success": ["done"], "check": true
+    },
+    "questions": {
+      "version": "1",
+      "instructions": "You answer short questions about a small shop, from its own facts only.",
+      "tools": [
+        {
+          "name": "opening_hours", "title": "Look up the opening hours", "description": "When the shop is open, and where it is.", "changes": false, "mode": "on",
+          "parameters": {"type": "object", "properties": {}, "additionalProperties": false}
+        }
+      ],
+      "outcomes": ["done", "handed_over"], "success": ["done"],
+      "scope": {"about": "Questions about the shop: opening hours, orders, deliveries and products.", "refusal": "I can only help with questions about this shop."}
+    }
+  }
+}
