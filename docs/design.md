@@ -14,6 +14,7 @@ app can run inside itself ([packages](packages.md)). The rest is a plan.
 | **Cloud Run, with or without Neon, first.** AWS EKS later | Close to free while quiet, and already used by Joe's other apps |
 | **CarePath is the first app** | It has working agents and 21 test cases to compare with |
 | **Pydantic AI runs the loop, with our own rules on top** | It did as well as CarePath's loop: 105 of 105 cases right, at about the same cost and speed ([trial](../trials/pydantic_ai_loop/README.md)) |
+| **Real client data has its own setup:** project, database plan, model provider and time limits | Decided by Joe ([below](#real-client-data)) |
 | **Mission Control gets a short summary of each run** | [Full details are a later question](https://github.com/joeflack4/mission-control-center/issues/62) |
 
 ## Each client has one file
@@ -23,7 +24,7 @@ app can run inside itself ([packages](packages.md)). The rest is a plan.
 | `host` | `database` | For | Notes |
 |---|---|---|---|
 | `cloudrun` | `none` | Demos | Nothing is kept: history and waiting approvals are lost when it sleeps |
-| `cloudrun` | `neon` | **Normal choice** | A Neon project for each client. The [free plan](https://neon.com/docs/introduction/plans) allows 100 projects, with 1 GB and 100 compute hours a month each |
+| `cloudrun` | `neon` | **Normal choice** | A Neon project for each client. The [free plan](https://neon.com/docs/introduction/plans) is for demos: 100 projects, with 1 GB and 100 compute hours a month each. Real data needs a [paid plan](#real-client-data) |
 | `aws-eks` | Postgres, to be chosen | Clients who need AWS, or constant heavy use | Later. Costs money while it's on, even when unused |
 
 **What we keep from CarePath's setup**
@@ -75,6 +76,35 @@ of it, reads the settings, and calls the app over HTTP with a pass. An app with 
 - No message text or personal details in logs or summaries.
 - Card numbers never reach the service.
 
+## Real client data
+
+Decided by Joe ([#18](https://github.com/joeflack4/MultiPaaS/issues/18), [#14](https://github.com/joeflack4/MultiPaaS/issues/14)), from the companies' own pages as they were on 2026-12-23. **None of it is built yet.** Demos with made-up data don't need it.
+
+| | Choice | Why |
+|---|---|---|
+| **Google Cloud** | A project of its own for each client with sensitive data | Separate access, secrets, logs and bill. A [spend cap](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps) can pause its Cloud Run. Use is what costs money, not the project |
+| **Database** | Neon's Launch plan. Scale for health data, or if a contract needs an uptime promise | The free plan restores only the last 6 hours, and stops at its limits. Launch: up to 7 days, and scheduled backups for up to 35. About $3 to $20 a month for a small client |
+| **Model** | Fireworks directly. Google as the backup, once it's tested | One company instead of three, the model CarePath uses, and [normal calls aren't stored](https://docs.fireworks.ai/guides/security_compliance/data_handling) |
+| **Text of a run** | Deleted 30 days after the run ends | Long enough to look into a problem |
+| **Facts of a run,** [without text](metrics.md) | Kept for 12 months | To compare a year of cost and quality |
+
+- **A Neon plan belongs to an organization,** so paying clients get one of their own. The demos stay free.
+- **We keep our own nightly copy too,** outside Neon. Its terms make backups the customer's job.
+- **No card numbers.** Neon and Fireworks both forbid them. A payment company holds them.
+- **Health data** needs signed agreements first: with Google, Neon (Scale) and Fireworks. Google's version of the model was a preview, which Google says not to use for health data.
+- **At Fireworks,** don't use the Batch API, or the Responses API with storage on. Both keep data.
+
+**Deleting runs**
+- Text means messages, answers, steps, what tools returned, evidence, user ids and the reasons people give with a rating.
+- A run that waits for a person isn't deleted. Its time starts when it ends.
+- The request id stays as long as the facts. Otherwise a repeated request could start the same work again.
+- Daily cost totals stay for good.
+- A client can agree on another time, set in its file. An app can also have one user's or one company's runs deleted at once.
+- Backups hold deleted text until they expire. With 30-day backups, it's all gone after about 60 days. Clients are told this number.
+- The app keeps the business record, such as who approved a refund. The service isn't an archive.
+
+**For a lawyer, before the first client:** the contract with each client (who is responsible, which companies see the data, how long it's kept, who reports a leak), whether Neon's and Fireworks' standard terms cover this use, and which rules apply to the client.
+
 ## Managing clients
 
 A management page will list clients, set up new ones and do routine work. Setting up a client is a script first, and the page then uses that script.
@@ -97,6 +127,4 @@ A part is built only when CarePath or a client app will use it.
 ## Open
 
 - How each client gets their own Mission Control, and how it fits with our frontend. Joe decides from options: [#12](https://github.com/joeflack4/MultiPaaS/issues/12).
-- Whether clients with sensitive data get their own Google Cloud project. It separates them more, and adds setup.
-- Neon's free plan, or a paid one, for real client data: backups, limits and terms.
 - Which Postgres to use on AWS.
