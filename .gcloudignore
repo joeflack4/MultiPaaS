@@ -13,4 +13,6 @@ packages/python/*
 !packages/python/README.md
 !packages/python/src
 !packages/python/src/**
+!demo
+!demo/**
 **/__pycache__

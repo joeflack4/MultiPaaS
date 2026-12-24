@@ -4,4 +4,5 @@
 !packages/python/pyproject.toml
 !packages/python/README.md
 !packages/python/src/**
+!demo/**
 **/__pycache__
