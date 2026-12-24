@@ -1,6 +1,7 @@
 """People, their sign-ins, and the record of who did what. In the service's own Postgres.
 
-    python -m agent_service.dashboard.people add NAME --role owner     # Asks for the password, or reads it from standard input
+    python -m agent_service.dashboard.people add NAME --role owner     # Shows a link, with which only they choose the password
+    python -m agent_service.dashboard.people invite NAME               # A new link: the old one ran out, or the only owner forgot the password
 """
 import argparse
 import asyncio
@@ -23,6 +24,8 @@ NAME = re.compile(r"[a-z][a-z0-9_.-]{1,39}")
 LEAST, MOST = 12, 200  # Characters of a password
 IDLE, WHOLE = timedelta(hours=1), timedelta(hours=12)  # A sign-in ends after this long unused, and after this long anyway
 INVITE = timedelta(days=2)
+ENTER = timedelta(minutes=1)  # A link from the client's app
+FROM_APP = "app:"  # Before the names of people who come from the client's app. Nobody can be added by hand with a colon in the name
 TRIES, TRIES_ADDRESS, WINDOW = 5, 30, timedelta(minutes=15)  # Wrong passwords for one name from one address, and from one address
 TRIES_NAME = 50  # For one name from anywhere. High, so that a stranger can't easily lock somebody out
 N, R, P = 2 ** 15, 8, 1  # scrypt: 32 MB and about 0.1 s for each try
@@ -35,6 +38,8 @@ CREATE TABLE IF NOT EXISTS dash_people (
 CREATE TABLE IF NOT EXISTS dash_sessions (
     id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE,
     made_at timestamptz NOT NULL DEFAULT now(), seen_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS dash_enter (
+    id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE, until timestamptz NOT NULL);
 CREATE TABLE IF NOT EXISTS dash_tries (name text NOT NULL, address text NOT NULL, at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE dash_tries ADD COLUMN IF NOT EXISTS id uuid NOT NULL DEFAULT gen_random_uuid();
 CREATE INDEX IF NOT EXISTS dash_tries_at ON dash_tries (at);
@@ -50,6 +55,12 @@ DO $$ BEGIN
     END IF;
 END $$;
 """
+
+
+def app_name(user: str) -> str:
+    """Readable, never the same for two users, and never the name of somebody who was added by hand. Only what is before an @ is kept."""
+    plain = re.sub(r"[^a-z0-9_.-]+", "-", user.partition("@")[0].lower()).strip("-")[:24] or "user"
+    return f"{FROM_APP}{plain}-{hashlib.sha256(user.encode()).hexdigest()[:10]}"
 
 
 class Wrong(Exception):
@@ -191,6 +202,34 @@ class People:
             await self._note(connection, name, "joined")
             return await self._begin(connection, name, hashed)
 
+    # ---- From the client's own app
+
+    async def app_link(self, user: str, role: str) -> str:
+        """The app has checked who this is. Returns what their browser shows once, within a minute. The role counts at once, also for open sign-ins."""
+        name, secret = app_name(user), secrets.token_urlsafe(32)
+        async with self._pool.acquire() as connection, connection.transaction():
+            row = await connection.fetchrow("INSERT INTO dash_people (name, role, see_text) VALUES ($1, $2, $3) ON CONFLICT (name) "
+                                            "DO UPDATE SET role = $2 RETURNING active", name, role, TEXT_AT_FIRST[role])
+            if not row["active"]:
+                raise Wrong("An owner of the dashboard switched this person off")
+            await connection.execute("DELETE FROM dash_enter WHERE until < now()")
+            await connection.execute("INSERT INTO dash_enter (id, name, until) VALUES ($1, $2, now() + $3::interval)", _sha(secret), name, ENTER)
+            await self._note(connection, f"{FROM_APP}server", "person.link", name, role=role)
+        return secret
+
+    async def enter(self, link: str) -> str:
+        """Somebody uses such a link. Returns the new session's secret."""
+        secret = secrets.token_urlsafe(32)
+        async with self._pool.acquire() as connection, connection.transaction():
+            name = await connection.fetchval("DELETE FROM dash_enter e USING dash_people p WHERE e.id = $1 AND e.until > now() AND p.name = e.name AND p.active "
+                                             "RETURNING e.name", _sha(link))
+            if not name:
+                raise Wrong("This link isn't valid any more. Open the dashboard from your app again")
+            await connection.execute("INSERT INTO dash_sessions (id, name) VALUES ($1, $2)", _sha(secret), name)
+            await connection.execute("UPDATE dash_people SET last_at = now() WHERE name = $1", name)
+            await self._note(connection, name, "sign-in", via="app")
+        return secret
+
     # ---- People
 
     async def all(self) -> List[Person]:
@@ -215,6 +254,8 @@ class People:
             raise Wrong("No such role")
         async with self._pool.acquire() as connection, connection.transaction():
             await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
+            if name.startswith(FROM_APP) and role != await connection.fetchval("SELECT role FROM dash_people WHERE name = $1", name):
+                raise Wrong("The app says which role this person has")
             if not await connection.fetchval("UPDATE dash_people SET role = $2, see_text = $3, active = $4 WHERE name = $1 RETURNING name",
                                              name, role, see_text, active):
                 raise Wrong("There is nobody with this name")
@@ -223,15 +264,18 @@ class People:
             if not active:
                 await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
 
-    async def invite_again(self, name: str) -> str:
-        """For a forgotten password. The old one stops working at once."""
+    async def invite_again(self, name: str, needs_owner: bool = True) -> str:
+        """For a forgotten password. The old one stops working at once. Without `needs_owner` it may be the last owner's."""
+        if name.startswith(FROM_APP):
+            raise Wrong("This person comes from the app, and has no password")
         invite = secrets.token_urlsafe(32)
         async with self._pool.acquire() as connection, connection.transaction():
             await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
             if not await connection.fetchval("UPDATE dash_people SET password = NULL, invite = $2, invite_until = now() + $3::interval "
                                              "WHERE name = $1 RETURNING name", name, _sha(invite), INVITE):
                 raise Wrong("There is nobody with this name")
-            if not await connection.fetchval("SELECT count(*) FROM dash_people WHERE role = $1 AND active AND password IS NOT NULL", OWNER):
+            if needs_owner and not await connection.fetchval(
+                    "SELECT count(*) FROM dash_people WHERE role = $1 AND active AND password IS NOT NULL", OWNER):
                 raise Wrong("There has to be at least one owner")
             await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
         return invite
@@ -284,32 +328,54 @@ class People:
         return None
 
 
-async def _add(name: str, role: str, password: str) -> None:
+async def _command(what: str, name: str, role: str, see_text: Optional[bool], password: Optional[str]) -> Optional[str]:
+    """Returns the invitation, if there is one."""
     from multipaas.engine.store import PostgresStore
     store = PostgresStore(os.environ["AGENTS_DATABASE_URL"])
     await store.open()
     try:
         people = People(store._pool)
         await people.open()
-        check_password(password, name)
-        await people.note("command-line", "person.add", name, role=role)
-        await people.sign_out(await people.join(await people.add(name, role), password))
+        if password is not None:
+            check_password(password, name)
+        if what == "invite":
+            await people.note("command-line", "person.invite", name)
+            return await people.invite_again(name, needs_owner=False)
+        await people.note("command-line", "person.add", name, role=role, see_text=see_text)
+        invite = await people.add(name, role, see_text)
+        if password is None:
+            return invite
+        await people.sign_out(await people.join(invite, password))
+        return None
     finally:
         await store.close()
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Add somebody to the dashboard. AGENTS_DATABASE_URL says where")
-    parser.add_argument("what", choices=["add"])
+    parser = argparse.ArgumentParser(description="Let somebody into the dashboard. AGENTS_DATABASE_URL says where, and AGENTS_DASHBOARD_URL its address")
+    parser.add_argument("what", choices=["add", "invite"])
     parser.add_argument("name")
-    parser.add_argument("--role", choices=sorted(MAY), required=True)
+    parser.add_argument("--role", choices=sorted(MAY))
+    parser.add_argument("--no-text", action="store_true", help="they can't read messages, or approve. An owner can change it")
+    parser.add_argument("--with-password", action="store_true", help="asks for the password, or reads it from standard input. Only for demos: "
+                                                                     "whoever types it can sign in as this person")
     given = parser.parse_args()
-    password = getpass.getpass("Password (hidden): ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
+    if (given.what == "add") != bool(given.role) or (given.what == "invite" and (given.no_text or given.with_password)):
+        parser.error("add needs --role, and invite takes only a name")
+    address = os.environ.get("AGENTS_DASHBOARD_URL", "").rstrip("/")
+    password = None
+    if given.with_password:
+        password = getpass.getpass("Password (hidden): ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
+    elif not address:
+        parser.error("set AGENTS_DASHBOARD_URL, so that the link leads to the dashboard")
     try:
-        asyncio.run(_add(given.name, given.role, password))
+        invite = asyncio.run(_command(given.what, given.name, given.role, False if given.no_text else None, password))
     except Wrong as error:
         sys.exit(str(error))
-    print(f"Added {given.name} as {given.role}")
+    if given.what == "add":
+        print(f"Added {given.name} as {given.role}")
+    if invite:
+        print(f"Send {given.name} this link. It works once, for {INVITE.days} days. Don't open it yourself:\n{address}/dashboard/#join={invite}")
 
 
 if __name__ == "__main__":

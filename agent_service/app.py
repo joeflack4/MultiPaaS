@@ -4,16 +4,18 @@ import hmac
 import logging
 import time
 from contextlib import asynccontextmanager
-from typing import Annotated, Dict, List, Optional
+from typing import Annotated, Dict, List, Literal, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 from agent_service import BEGAN
 from agent_service.config import Settings
 from agent_service.control import Control, create_control_api
-from agent_service.dashboard.people import People
+from agent_service.dashboard.people import ENTER, People, Wrong
+from agent_service.dashboard.roles import OPERATOR, VIEWER
 from agent_service.dashboard.web import create_dashboard
 from agent_service.tools import AppTools
 from multipaas.engine import agents as agent_files
@@ -25,6 +27,18 @@ from multipaas.errors import ServiceError
 
 logger = logging.getLogger(__name__)
 MAX_BODY = 256 * 1024
+
+class DashboardPerson(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: Annotated[str, Field(pattern=ID, description="The same for the same person each time")]
+    role: Literal["viewer", "operator"]
+
+
+class DashboardLink(BaseModel):
+    url: str = Field(description="Send the person's browser here, at once. It works one time")
+    seconds: int = Field(description="How long it works")
+
 
 Wait = Annotated[float, Query(ge=0, le=MAX_WAIT, description="Seconds to wait for the run to end or need a person. Then it returns what there is")]
 
@@ -137,6 +151,20 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
     @app.post("/v1/runs/{id}/stop", response_model=RunView, summary="Stop a run")
     async def stop(id: RunId, body: StopRun, org: Org, own: Running, wait: Wait = 0):
         return await api.stop(own, org, id, body, wait)
+
+    @app.post("/v1/dashboard-links", response_model=DashboardLink, summary="Let one person into the dashboard, without a second sign-in")
+    async def dashboard_link(body: DashboardPerson):
+        """The app has checked who they are. They see every company's runs of this client, so it's for the client's own staff."""
+        most = settings.dashboard_from_app
+        if most == "off":
+            raise HTTPException(404, "The dashboard doesn't take people from the app")
+        if body.role == OPERATOR and most == VIEWER:
+            raise HTTPException(403, "The app may only let viewers in")
+        try:
+            secret = await app.state.people.app_link(body.user_id, body.role)
+        except Wrong as error:
+            raise HTTPException(403, str(error)) from None
+        return {"url": f"{settings.dashboard_url}/dashboard/#enter={secret}", "seconds": int(ENTER.total_seconds())}
 
     if settings.dashboard_url:
         app.mount("/dashboard", create_dashboard(settings.dashboard_url, lambda: app.state.service, lambda: app.state.people,

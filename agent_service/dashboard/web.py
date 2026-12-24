@@ -1,4 +1,5 @@
 """The dashboard's pages and requests. Each request is checked here: who asks, from where, and whether they may."""
+import copy
 import hashlib
 import logging
 from datetime import datetime, timedelta, timezone
@@ -16,6 +17,7 @@ from agent_service.dashboard import roles
 from agent_service.dashboard.people import IDLE, WHOLE, People, Person, TooMany, Wrong
 from agent_service.dashboard.redact import run_shown
 from agent_service.dashboard.switching import NotAllowed, change_switch
+from agent_service.dashboard.view import SETTING as VIEW_SETTING, View
 from multipaas.engine import api, facts, report
 from multipaas.engine.catalog import GROUPS, LEFT_OUT, shown
 from multipaas.engine.runner import STRICTNESS, Service
@@ -53,6 +55,10 @@ class SignIn(_Body):
 class Join(_Body):
     invite: str = Field(min_length=20, max_length=100)
     password: Password
+
+
+class Enter(_Body):
+    link: str = Field(min_length=20, max_length=100)
 
 
 class NewPassword(_Body):
@@ -148,6 +154,9 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     async def invalid(_: Request, error: RequestValidationError) -> JSONResponse:  # Not what was in it: it may be a password
         return JSONResponse({"error": "Wrong request", "fields": sorted({str(e["loc"][-1]) for e in error.errors()})}, 422)
 
+    def view() -> View:
+        return View(people(), service().settings.dashboard_shows)
+
     async def signed_in(request: Request) -> Person:
         secret = request.cookies.get(cookie)
         # A page that refreshes by itself isn't somebody using it, so it doesn't keep the sign-in alive
@@ -210,6 +219,12 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         give(response, await people().join(body.invite, body.password))
         return {"ok": True}
 
+    @app.post("/api/enter")
+    async def enter(body: Enter, response: Response) -> Dict[str, Any]:
+        """From the client's own app, with a link that is good once."""
+        give(response, await people().enter(body.link))
+        return {"ok": True}
+
     @app.post("/api/sign-out")
     async def sign_out(request: Request, response: Response) -> Dict[str, Any]:
         await people().sign_out(request.cookies.get(cookie, ""))
@@ -225,8 +240,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     @app.get("/api/me")
     async def who(me: Me) -> Dict[str, Any]:
         own = service()
-        return {"name": me["name"], "role": me["role"], "rights": sorted(me["rights"]), "client": own.settings.client, "model": own.settings.model,
-                "release": own.watch.release, "idle_minutes": int(IDLE.total_seconds() / 60)}
+        return await view().trim("me", {"name": me["name"], "role": me["role"], "rights": sorted(me["rights"]), "client": own.settings.client, "model": own.settings.model,
+                "release": own.watch.release, "idle_minutes": int(IDLE.total_seconds() / 60)})
 
     # ---- Numbers
 
@@ -237,11 +252,11 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     async def numbers(days: Days = 7, agent: Short = None, build: Short = None) -> Dict[str, Any]:
         own = service()
         assert own.records
-        return await report.make(own.records, own.settings, own.watch, days, agent, build)
+        return await view().trim("report", await report.make(own.records, own.settings, own.watch, days, agent, build))
 
     @app.get("/api/catalog", dependencies=[may(roles.VIEW)])
     async def catalog() -> Dict[str, Any]:
-        return {"metrics": shown(), "groups": GROUPS, "left_out": LEFT_OUT}
+        return {"metrics": await view().metrics(shown()), "groups": GROUPS, "left_out": LEFT_OUT}
 
     # ---- Runs
 
@@ -263,7 +278,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         rows = [_row(fact) for fact in await _ended(days) if agent in (None, fact["agent"]) and why in (None, fact["why"])]
         rows = [row for row in rows if ending in (None, row["ending"])]
         opened = [run for run in await own.records.open_runs() if agent in (None, run["agent"])]
-        return {"open": opened, "ended": rows[:limit], "more": max(0, len(rows) - limit)}
+        return await view().trim("runs", {"open": opened, "ended": rows[:limit], "more": max(0, len(rows) - limit)})
 
     async def _run(id: str) -> Dict[str, Any]:
         """Any company's run: the dashboard is for the client's own people."""
@@ -281,7 +296,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             await people().note(me["name"], "run.read", id)
         ratings = [one for one in await own.records.ratings(datetime(2020, 1, 1, tzinfo=timezone.utc)) if one["run"] == id]
         ended = report.ending(own.watch._derive(run)) if run["status"] in facts.ENDED else None
-        return {**run_shown(run, text), "ending": ended, "ratings": ratings, "rated_by_me": any(one["by"] == me["name"] for one in ratings)}
+        return await view().trim("run", {**run_shown(copy.deepcopy(run), text), "ending": ended, "ratings": ratings,
+                                         "rated_by_me": any(one["by"] == me["name"] for one in ratings)})
 
     @app.post("/api/runs/{id}/decision")
     async def decide(id: RunId, body: Decision, me: Annotated[Person, may(roles.DECIDE)]) -> Dict[str, Any]:
@@ -328,7 +344,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
                 why = "handover_sample" if handed_over and lot % HANDOVERS == 0 else "sample" if lot % SAMPLE == 0 else None
             if why:
                 rows.append({**_row(fact), "review": why})
-        return {"runs": rows[:200], "more": max(0, len(rows) - 200), "rated": len(rated), "bad": sum(not one["good"] for one in rated.values())}
+        return await view().trim("runs", {"runs": rows[:200], "more": max(0, len(rows) - 200), "rated": len(rated),
+                                          "bad": sum(not one["good"] for one in rated.values())})
 
     # ---- Agents and their switches
 
@@ -363,7 +380,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     async def evaluations() -> List[Dict[str, Any]]:
         own = service()
         assert own.records
-        return [{key: value for key, value in one.items() if key != "cases"} for one in await own.records.evaluations()]
+        rows = [{key: value for key, value in one.items() if key != "cases"} for one in await own.records.evaluations()]
+        return await view().trim_all("evaluation", copy.deepcopy(rows))
 
     @app.get("/api/evaluations/{id}", dependencies=[may(roles.VIEW)])
     async def evaluation(id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]{1,80}$")]) -> Dict[str, Any]:
@@ -372,7 +390,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         found = await own.records.evaluation(id)
         if not found:
             raise HTTPException(404, "No such evaluation")
-        return found
+        return await view().trim("evaluation", copy.deepcopy(found))
 
     # ---- People, and the record
 
@@ -401,7 +419,11 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.get("/api/record", dependencies=[may(roles.RECORD)])
     async def record(before: Line = None) -> Dict[str, Any]:
-        return {"lines": await people().record(100, before), "broken": await people().broken() if before is None else None}
+        lines = await people().record(100, before)
+        for line in lines:
+            if line["action"] == VIEW_SETTING:  # That it was changed, and by whom. Not what is hidden, nor why
+                line["detail"] = {}
+        return {"lines": lines, "broken": await people().broken() if before is None else None}
 
     # ---- MultiPaaS Control. The browser's address stays /api/node
 

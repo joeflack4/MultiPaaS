@@ -7,13 +7,19 @@ changed. One address and one database for each client. **Off unless it's switche
 
 1. The copy needs a database (`AGENTS_DATABASE_URL`).
 2. Set `AGENTS_DASHBOARD_URL` to the service's own address, such as `https://agents.example.com`. Browsers may only change something from there.
-3. Add the first owner, on a computer that can reach the database. It asks for the password without showing it:
+3. Make a link for the first owner, a person at the client, on a computer that can reach the database:
 
    ```bash
-   AGENTS_DATABASE_URL=... python -m agent_service.dashboard.people add NAME --role owner
+   AGENTS_DATABASE_URL=... AGENTS_DASHBOARD_URL=... python -m agent_service.dashboard.people add NAME --role owner
    ```
 
-4. Open `https://agents.example.com/dashboard/`. The owner adds the others there. Each gets a link, good for two days and for one use, to choose a password.
+4. Send them the link. It works once, for two days, and with it they choose their password. **Don't open it yourself:** then only they know it. If it
+   ran out, `invite NAME` makes a new one.
+5. The owner adds the others in the dashboard. Each gets such a link.
+
+**We have no account of our own in a client's dashboard.** An owner may read what people wrote, and we look at that only through
+[MultiPaaS Control](control.md), if the client allows it. If we need an account for a while, add it with `--no-text`: it can't read text or approve, and
+the client sees it on the record. `invite` also works for an owner who forgot the password. It ends the old one, and is on the record too.
 
 `AGENTS_DASHBOARD_NOTE` shows a line on top of every page, such as "Demo with made-up data".
 
@@ -42,6 +48,47 @@ changed. One address and one database for each client. **Off unless it's switche
 - **The server checks each request.** What the page hides is only for convenience. A changed role counts at once.
 - **Nobody can make a tool looser than the agents file.**
 - **An owner is both super user and admin.** With one client in each copy, two roles would mean the same. There is always at least one owner.
+
+## What the client sees
+
+**We choose which parts of cost, tokens and models the client sees,** in MultiPaaS Control or with a setting. Nobody at the client can, owners
+included. What is hidden never leaves the server, and the page has no empty place for it.
+
+| Part | What it is |
+|---|---|
+| `cost_total` | Cost in total and by day |
+| `cost_run` | Cost of each run, and for each confirmed result |
+| `cost_parts` | Cost by agent, build and model |
+| `tokens` | Tokens |
+| `limit` | The cost limit, and how much is used |
+| `cost_evals` | Cost of evaluations |
+| `models` | Names of models, and the table that compares them |
+
+- **At first the client sees only `models`.** `AGENTS_DASHBOARD_SHOWS` changes that: `all`, `none`, or some of the ids with commas between them.
+- **A choice in Control counts before the setting, at once,** and stays when the client switches the connection off.
+- **The record says that something was changed,** when and by whom. It doesn't say what is hidden.
+- **Two ways around it:** the app's own API still gives cost, tokens and the model of each run to the client's developers. And a client who runs the
+  service themselves can change anything.
+- **A new part** is one entry in [view.py](../agent_service/dashboard/view.py).
+
+## From the client's own app
+
+People can go from the client's app to the dashboard without a second sign-in. **Off unless `AGENTS_DASHBOARD_FROM_APP` is `viewer` or `operator`,** the
+most that the app may give. It never gives `owner`.
+
+1. Somebody clicks "Agents" in the app. The app's server checks that they may, and asks for a link:
+
+   ```bash
+   curl -X POST https://agents.example.com/v1/dashboard-links -H "Authorization: Bearer $APP_KEY" -H "Content-Type: application/json" \
+     -d '{"user_id": "u17", "role": "viewer"}'
+   ```
+
+2. It sends their browser to the `url` in the answer, at once. The link works one time, for a minute.
+
+- **Only for the client's own staff.** The dashboard shows the runs of all companies that the app serves, not only the person's own.
+- **The app says the role, each time.** A new role counts at once. An owner can switch the person off, and say whether they may read text.
+- **They show up as `app:...`** under People and on the record. Without a password, they can come in only from the app.
+- **Taking the right away in the app** doesn't end an open sign-in. That lasts 12 hours at most. An owner can end it at once.
 
 ## Pausing and stricter tools
 

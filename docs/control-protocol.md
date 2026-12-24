@@ -82,7 +82,7 @@ Set at the node by the client: `connection` is `full`, `read` or `off`, and two 
 
 ## What this node has
 
-`can`: `agents`, `limits`, `runs`, `metrics`, `changes`, `check`, `text`, `stop`, `decide`, `pause`, `tools`, `events`. Not built: `retry` and `PUT /limits/{name}`, which answer `unsupported`. In `GET /limits` the `ceiling` and `file_value` equal the `value`.
+`can`: `agents`, `limits`, `runs`, `metrics`, `changes`, `check`, `text`, `stop`, `decide`, `pause`, `tools`, `view`, `events`. Not built: `retry` and `PUT /limits/{name}`, which answer `unsupported`. In `GET /limits` the `ceiling` and `file_value` equal the `value`.
 
 ## Read (`use: read`)
 
@@ -95,6 +95,7 @@ Set at the node by the client: `connection` is `full`, `read` or `off`, and two 
 | `GET /runs/{id}` | One run with its steps, **without text** |
 | `GET /metrics?from&to&bucket=hour\|day` | Runs by status, cost, tokens, time taken, tool failures. No `unconfirmed` at this node: a run here can't end as a success that the check refused |
 | `GET /changes?cursor` | What changed at the node, newest first: started, version, limits, tools, pauses, connection. With who |
+| `GET /view` | What the client sees in the node's dashboard: `parts`, each with `id`, `name`, `shown` (what holds now) and `file_shown` (what the node's settings say). And `changed_at`, `by` and `via`, or `null` if nobody changed it. Show each part by its `name`, so that a new one needs no change at Control |
 | `GET /check` | The node tests itself: database, model provider (without a paid call), the app's tools address, clock |
 
 **Without text** means: `message`, `answer`, the model's words, tool arguments and results, evidence details, and a run's own `reason` are left out. The reason that a person writes for a pause or a change isn't text in this sense, and is shown. In their place is their length, such as `"message_chars": 212`. What stays: ids, tool names, statuses, rules, times, tokens, cost and `reason_code`.
@@ -126,6 +127,7 @@ Every body has `action_id` (made by Control). Sending the same one again with th
 | `POST /runs/{id}/retry` | Starts a new run from the same message, only if the old one `failed` or was `stopped` and no change was made or may have been made. Gives the new run's id |
 | `POST /pause`, `POST /resume` | `agent`, or `null` for all. Working runs stop before their next step. A new run is made and ends at once. Both are `stopped` with the `reason_code` `paused`. Waiting ones keep waiting, and a decision gets 409 `paused`. **Control can resume only what Control paused** |
 | `PUT /agents/{agent}/tools/{tool}` | `mode`: `ask`, `off`, or `null` for what the file says. `expected` |
+| `PUT /view` | `parts`: `{"cost_total": true, "tokens": null}`, where `null` means what the node's settings say. `expected`: the same ids, with the `shown` that the person saw. All or none are changed. Unknown ids, or ids that differ: 422 `invalid`. The result has `parts` with what holds now. In `GET /changes` it's a line of kind `other` |
 | `PUT /limits/{name}` | `value`, or `null` for what the file says. At most `ceiling`. `expected` |
 
 Each answers `{"ok": true, "action_id", "result": {...}}`.
@@ -166,6 +168,7 @@ Control may undo what any person of Control set, never what the client's people 
 
 ## Changed since proposal 1
 
+- 2026-12-24: `GET` and `PUT /view`. A node that has them says `view` in `can`.
 - `via` beside `by`: in pauses, steps and changes. `stopping` on runs. `next` on changes.
 - New codes: `wrong_state`, `paused`, `paused_by_client`, `node_fault`.
 - Control can't resume a pause that the client made.

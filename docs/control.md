@@ -22,7 +22,7 @@ Each node gets its own two key pairs. To change keys, list the old and the new p
 | Switch | Control can |
 |---|---|
 | `read` | See status, agents, limits, runs, numbers, changes and checks. No message text |
-| `full` | Also stop a run, pause and resume agents, and make a tool stricter |
+| `full` | Also stop a run, pause and resume agents, make a tool stricter, and choose [what the dashboard shows](dashboard.md#what-the-client-sees) of cost, tokens and models |
 | `text` on | Also read the text of one run at a time, with a reason |
 | `decisions` on (and `full`) | Also approve or refuse what waits for a person |
 

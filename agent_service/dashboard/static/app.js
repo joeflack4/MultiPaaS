@@ -78,6 +78,11 @@ function form(fields, submitWords, work, props) {
 
 // ---- Words and numbers
 
+// The server leaves out what the client doesn't see. A page then leaves out its place too
+const has = (value) => value !== undefined;
+const cells = (...all) => all.filter(has); // Of a row, and of the names above it
+const only = (value, make) => (has(value) ? make(value) : undefined);
+
 const short = (id) => id.slice(0, 8);
 
 function person(by) {
@@ -281,7 +286,7 @@ function frame() {
   const toggle = button('Menu', () => toggle.setAttribute('aria-expanded', String(side.classList.toggle('open'))), { class: 'menu-button', 'aria-expanded': 'false', 'aria-controls': 'nav' });
   const own = h('details', { class: 'own' },
     h('summary', {}, h('span', {}, me.name), h('small', {}, words(me.role))),
-    h('div', {}, link('#/password', 'Change password'), button('Sign out', (event) => attempt(event.target, async () => {
+    h('div', {}, me.name.startsWith('app:') ? null : link('#/password', 'Change password'), button('Sign out', (event) => attempt(event.target, async () => {
       await api('sign-out', {});
       history.replaceState(null, '', location.pathname);
       flash = null;
@@ -408,17 +413,19 @@ function figure(title, href, value, lines, verdict) {
 }
 
 function costFigure(report) {
-  const { cost_confirmed: cost, cost: all } = report.values;
-  const used = report.usd_limit ? report.usd_today / report.usd_limit : null;
-  return h('li', { class: 'figure card wide' },
-    h('div', { class: 'split' },
-      h('div', {}, h('h2', {}, 'Cost today'), h('p', { class: 'value' }, money(report.usd_today)),
-        h('p', {}, `of a limit of ${money(report.usd_limit)}: ${pct(used)}`),
+  const { cost_confirmed: cost, cost: all, today } = report.values;
+  const spent = has(report.usd_today);
+  const used = today ? today.value : null;
+  const parts = [
+    spent || today ? h('div', {}, h('h2', {}, spent ? 'Cost today' : 'Used of today\u2019s limit'), h('p', { class: 'value' }, spent ? money(report.usd_today) : pct(used)),
+      today ? [spent ? h('p', {}, `of a limit of ${money(report.usd_limit)}: ${pct(used)}`) : null,
         h('progress', { max: 1, value: Math.min(1, used || 0), 'aria-label': 'Used of today\u2019s limit' }),
-        used === null ? null : verdictBadge(used <= 0.5 ? 'good' : used <= 0.8 ? 'ok' : 'bad')),
-      h('div', {}, h('h2', {}, 'Cost for each confirmed result'),
-        cost.value === null ? h('p', { class: 'value words' }, noneConfirmed(all.value)) : [h('p', { class: 'value' }, money(cost.value)),
-          h('p', {}, `${count(cost.n, 'confirmed result')} in the chosen days`), verdictBadge(cost.verdict)])));
+        used === null ? null : verdictBadge(used <= 0.5 ? 'good' : used <= 0.8 ? 'ok' : 'bad')] : null) : null,
+    cost ? h('div', {}, h('h2', {}, 'Cost for each confirmed result'),
+      cost.value === null ? h('p', { class: 'value words' }, noneConfirmed(all?.value)) : [h('p', { class: 'value' }, money(cost.value)),
+        h('p', {}, `${count(cost.n, 'confirmed result')} in the chosen days`), verdictBadge(cost.verdict)]) : null,
+  ].filter(Boolean);
+  return parts.length ? h('li', { class: `figure card${parts.length > 1 ? ' wide' : ''}` }, parts.length > 1 ? h('div', { class: 'split' }, parts) : parts) : null;
 }
 
 function figures(report) {
@@ -471,7 +478,7 @@ function charts(report) {
       id: 'runs', label: 'How runs ended each day', rows: rows((day) => Object.fromEntries(ENDED.map((end) => [end, day[end]]))),
       series: ENDED.map((end) => ({ key: end, label: ENDINGS[end][0], color: COLORS[end] })), format: (n) => String(n), tick: (n) => String(n), whole: true,
     }),
-    columnChart({ id: 'cost', label: 'Cost each day', rows: rows((day) => ({ usd: day.usd })), series: [{ key: 'usd', label: 'Cost', color: 's1' }], format: money, tick: money }),
+    report.daily.some((day) => has(day.usd)) ? columnChart({ id: 'cost', label: 'Cost each day', rows: rows((day) => ({ usd: day.usd })), series: [{ key: 'usd', label: 'Cost', color: 's1' }], format: money, tick: money }) : null,
     h('p', { class: 'hint' }, 'Days are counted in universal time (UTC).'),
   ];
 }
@@ -512,7 +519,7 @@ function metricRow(metric, value, spent) {
 const rateCell = (one) => (one.n ? [pct(one.value), h('small', {}, range(one))] : DASH);
 const slowNote = (n) => (n < 20 ? 'the slowest' : '95 of 100 were faster');
 const slowCell = (seconds, n) => (seconds === null ? DASH : [duration(seconds), h('small', {}, slowNote(n))]);
-const noneConfirmed = (spent) => `None confirmed, ${money(spent)} spent`;
+const noneConfirmed = (spent) => (has(spent) ? `None confirmed, ${money(spent)} spent` : 'None confirmed');
 const fromMs = (ms) => (ms === null ? null : ms / 1000);
 const eachConfirmed = (row) => (row.usd_confirmed === null && row.confirmed.n ? noneConfirmed(row.usd) : money(row.usd_confirmed));
 
@@ -520,8 +527,9 @@ function reportTables(report, titles) {
   const { tables } = report;
   const changes = changedParts(report.changes);
   const part = (title, columns, rows) => [h('h2', {}, title), rows.length ? table(title, columns, rows) : empty('Nothing in these days')];
-  const summary = ['Runs', 'Done and confirmed', 'No fault of ours', 'Cost', 'For each confirmed', 'Typical time', 'Slow runs'];
-  const summed = (row) => [String(row.runs), rateCell(row.confirmed), rateCell(row.fault_free), money(row.usd), eachConfirmed(row), duration(row.s_p50), slowCell(row.s_p95, row.runs)];
+  const like = tables.agents[0] || {}; // Each row has the same parts
+  const summary = cells('Runs', 'Done and confirmed', 'No fault of ours', only(like.usd, () => 'Cost'), only(like.usd_confirmed, () => 'Cost for each confirmed'), 'Typical time', 'Slow runs');
+  const summed = (row) => cells(String(row.runs), rateCell(row.confirmed), rateCell(row.fault_free), only(row.usd, money), only(row.usd_confirmed, () => eachConfirmed(row)), duration(row.s_p50), slowCell(row.s_p95, row.runs));
   return [
     part('Agents', ['Agent', ...summary], tables.agents.map((row) => [row.agent, ...summed(row)])),
     part('Builds', ['Build', 'Changed since the build before', ...summary], tables.builds.map((row) => {
@@ -529,9 +537,9 @@ function reportTables(report, titles) {
       const changed = !build ? DASH : build.changed === null ? 'The first one' : build.changed.join(', ') || 'Nothing that we compare';
       return [[`${row.agent}${build ? `, version ${build.version}` : ''}`, h('small', {}, short(row.build), build ? [', first seen ', when(build.first_at)] : null)], changed, ...summed(row)];
     })),
-    part('Models', ['Model', 'Calls', 'Failed requests', 'As a backup', 'Typical time', 'Slow calls', 'Tokens in and out', 'Cost'], tables.models.map((row) => [
+    tables.models ? part('Models', cells('Model', 'Calls', 'Failed requests', 'As a backup', 'Typical time', 'Slow calls', only(tables.models[0]?.in, () => 'Tokens in and out'), only(tables.models[0]?.usd, () => 'Cost')), tables.models.map((row) => cells(
       row.model, String(row.calls), Object.entries(row.errors).map(([name, n]) => `${n} × ${words(name).replace(/^Http/, 'Error')}`).join(', ') || 'None', String(row.as_backup),
-      duration(fromMs(row.ms_p50)), slowCell(fromMs(row.ms_p95), row.calls), `${row.in.toLocaleString('en')} in, ${row.out.toLocaleString('en')} out`, money(row.usd)])),
+      duration(fromMs(row.ms_p50)), slowCell(fromMs(row.ms_p95), row.calls), only(row.in, () => `${row.in.toLocaleString('en')} in, ${row.out.toLocaleString('en')} out`), only(row.usd, money)))) : null,
     part('Tools', ['Tool', 'Agent', 'Uses', 'How uses ended', 'Typical time', 'Slow uses'], tables.tools.map((row) => [
       titles.get(`${row.agent}/${row.tool}`) || row.tool, row.agent, String(row.uses),
       Object.entries(row.ends).sort((a, b) => b[1] - a[1]).map(([end, n]) => h('span', { class: 'line' }, `${n} ${USE_ENDS[end] || words(end)}`)),
@@ -545,7 +553,7 @@ async function metrics(query) {
   catalog = found;
   const groups = Object.entries(catalog.groups).map(([group, title]) => {
     const own = Object.values(catalog.metrics).filter((metric) => metric.group === group && report.values[metric.id]);
-    return own.length ? [h('h2', {}, title), h('div', { class: 'card list' }, own.map((metric) => metricRow(metric, report.values[metric.id], report.values.cost.value)))] : null;
+    return own.length ? [h('h2', {}, title), h('div', { class: 'card list' }, own.map((metric) => metricRow(metric, report.values[metric.id], report.values.cost?.value)))] : null;
   });
   return ['Metrics', filterRow(query, report, agents), h('p', { class: 'hint' }, `${count(report.runs, 'run')} ended in the chosen days. Open a metric to see what it means.`),
     groups, reportTables(report, toolTitles(agents)),
@@ -674,10 +682,10 @@ async function runs(query) {
     open.length ? [h('h2', {}, 'Open now'), table('Open runs', ['Run', 'State', 'Agent', 'Company', 'Started'], open.map((run) => [
       link(`#/runs/${run.id}`, short(run.id), { class: 'chip' }), endingBadge(run.status), run.agent, run.org, when(run.created_at)]))] : null,
     h('h2', {}, days === '1' ? 'Ended today' : `Ended in the last ${days} days`),
-    found.ended.length ? table('Ended runs', ['Run', 'How it ended', 'Ended', 'Agent', 'Company', 'Time', 'Cost'], found.ended.map((run) => [
+    found.ended.length ? table('Ended runs', cells('Run', 'How it ended', 'Ended', 'Agent', 'Company', 'Time', only(found.ended[0].usd, () => 'Cost')), found.ended.map((run) => cells(
       link(`#/runs/${run.id}`, short(run.id), { class: 'chip' }),
       [endingBadge(run.ending), run.why ? h('small', {}, WHY[run.why] || words(run.why)) : null, run.unknown ? badge('bad', 'critical', 'Change unknown') : null],
-      when(run.ended_at), run.agent, run.org, duration(run.work_s), money(run.usd)])) : empty('No runs match'),
+      when(run.ended_at), run.agent, run.org, duration(run.work_s), only(run.usd, money)))) : empty('No runs match'),
     found.more ? h('p', {}, most < 200 ? button(`Show more (${found.more} left)`, () => go({ limit: most + 50 }), { key: 'more' }) : `${found.more} more. Choose fewer days or add a filter.`) : null];
 }
 
@@ -754,7 +762,7 @@ async function oneRun(id) {
       run.why ? h('p', {}, h('strong', {}, WHY[run.why] || words(run.why)), run.reason ? `. ${run.reason}` : '') : null,
       pairs([
         ['Agent', `${run.agent}, version ${run.agent_version}`], ['Company', run.org], ['User', run.user_id], ['Started', when(run.created_at)],
-        ['Ended', run.ended_at ? when(run.ended_at) : 'Not yet'], ['Time, with waiting', seconds === null ? null : duration(seconds)], ['Cost', money(run.cost_usd)],
+        ['Ended', run.ended_at ? when(run.ended_at) : 'Not yet'], ['Time, with waiting', seconds === null ? null : duration(seconds)], ...(has(run.cost_usd) ? [['Cost', money(run.cost_usd)]] : []),
         ['Model calls', String(run.model_calls)], ['Build', short(run.build || 'unknown')],
       ]),
       open ? h('div', { class: 'actions' },
@@ -766,7 +774,7 @@ async function oneRun(id) {
     ] : h('p', {}, 'You can\u2019t read the text of runs.')),
     ratingCard(run),
     h('h2', {}, 'Steps'),
-    run.tries.length ? h('p', {}, badge('warn', 'warning', 'Model errors'), ' ', `${count(run.tries.length, 'request')} to a model failed: ${run.tries.map((one) => `${one.model} (${words(one.error)})`).join(', ')}`) : null,
+    run.tries.length ? h('p', {}, badge('warn', 'warning', 'Model errors'), ' ', `${count(run.tries.length, 'request')} to a model failed: ${run.tries.map((one) => (one.model ? `${one.model} (${words(one.error)})` : words(one.error))).join(', ')}`) : null,
     run.steps.length ? h('ol', { class: 'steps' }, run.steps.map((step) => stepRow(step, titles, run.agent, step.n === wrong))) : empty('No steps yet')];
 }
 
@@ -846,17 +854,17 @@ const CHECKS = {
 
 const resultBadge = (one) => (!one.complete ? badge('warn', 'warning', 'Incomplete') : one.passed ? badge('good', 'good', 'Passed') : badge('bad', 'refused', 'Failed'));
 const startedAt = (one) => String(one.started || one.at);
-const evalName = (one) => `${new Date(startedAt(one)).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}, ${one.model}`;
+const evalName = (one) => `${new Date(startedAt(one)).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}${one.model ? `, ${one.model}` : ''}`;
 
 async function evaluationList() {
   const all = await api('evaluations');
   if (!all.length) return ['Evaluations', empty('No evaluations are kept yet')];
   all.sort((a, b) => startedAt(b).localeCompare(startedAt(a)));
   return ['Evaluations', h('p', {}, 'An evaluation runs made-up cases and says whether an agent is good enough.'),
-    table('Evaluations', ['Result', 'Case set', 'Agent', 'Build', 'Model', 'Cost', 'Date', 'Compare'], all.map((one, i) => {
+    table('Evaluations', cells('Result', 'Case set', 'Agent', 'Build', only(all[0].model, () => 'Model'), only(all[0].usd, () => 'Cost'), 'Date', 'Compare'), all.map((one, i) => {
       const before = all.slice(i + 1).find((other) => other.name === one.name);
-      return [resultBadge(one), link(`#/evaluations/${one.id}`, `${one.name}, version ${one.version}`, { class: 'chip' }), one.agent, short(one.build), one.model, money(one.usd), when(startedAt(one)),
-        before ? link(`#/evaluations/${one.id}?with=${before.id}`, 'With the one before', { class: 'chip' }) : DASH];
+      return cells(resultBadge(one), link(`#/evaluations/${one.id}`, `${one.name}, version ${one.version}`, { class: 'chip' }), one.agent, short(one.build), one.model, only(one.usd, money), when(startedAt(one)),
+        before ? link(`#/evaluations/${one.id}?with=${before.id}`, 'With the one before', { class: 'chip' }) : DASH);
     }))];
 }
 
@@ -907,8 +915,8 @@ async function evaluation(query, id) {
   return [`Evaluation: ${one.name}`,
     h('p', {}, link('#/evaluations', 'All evaluations', { class: 'chip' })),
     card(h('p', {}, resultBadge(one)), pairs([
-      ['Case set', `${one.name}, version ${one.version}`], ['Agent', one.agent], ['Build', short(one.build)], ['Model', one.model], ['Backup models', one.backup_models],
-      ['Date', when(startedAt(one))], ['Cost', money(one.usd)], ['Took', duration(one.seconds)], ['Times each case ran', String(one.repeats)]])),
+      ['Case set', `${one.name}, version ${one.version}`], ['Agent', one.agent], ['Build', short(one.build)], ...(has(one.model) ? [['Model', one.model], ['Backup models', one.backup_models]] : []),
+      ['Date', when(startedAt(one))], ...(has(one.usd) ? [['Cost', money(one.usd)]] : []), ['Took', duration(one.seconds)], ['Times each case ran', String(one.repeats)]])),
     others.length ? h('div', { class: 'filters' }, select('Compare with', 'with', [['', 'Nothing'], ...others.map((each) => [each.id, evalName(each)])], wanted || '', (event) => go({ with: event.target.value }))) : null,
     other ? comparison(one, other) : null,
     h('h2', {}, 'Metrics'),
@@ -919,12 +927,12 @@ async function evaluation(query, id) {
         [verdictBadge(value.verdict) || DASH, value.gate && !value.gates ? h('small', {}, 'Doesn\u2019t decide pass or fail') : null, value.could_be_chance ? h('small', {}, 'Could be chance') : null]];
     })),
     h('h2', {}, 'Cases'),
-    table('Cases', ['Case', 'Passed', 'Failed checks', 'Time', 'Cost'], [...one.cases].sort((a, b) => caseShare(a) - caseShare(b)).map((each) => [
+    table('Cases', cells('Case', 'Passed', 'Failed checks', 'Time', only(one.usd, () => 'Cost')), [...one.cases].sort((a, b) => caseShare(a) - caseShare(b)).map((each) => cells(
       [each.id, each.tags?.length ? h('small', {}, each.tags.join(', ')) : null],
       each.passes === each.runs && each.runs ? badge('good', 'good', `${each.passes} of ${each.runs}`) : badge('bad', 'refused', `${each.passes} of ${each.runs}`),
-      each.failed.length ? each.failed.map((name) => h('span', { class: 'line' }, CHECKS[name] || words(name))) : DASH, duration(each.seconds), money(each.usd)])),
-    judge ? card(h('h2', {}, 'Judge'), pairs([['Model', judge.model], ['Agreement with people', judge.agreement === null ? 'Not measured' : `${pct(judge.agreement)} on ${count(judge.labels, 'label')}`],
-      ['Decides pass or fail', judge.gates ? 'Yes' : 'No'], ['Couldn\u2019t tell', String(judge.unknown)], ['Cost', money(judge.usd)]])) : null,
+      each.failed.length ? each.failed.map((name) => h('span', { class: 'line' }, CHECKS[name] || words(name))) : DASH, duration(each.seconds), only(each.usd, money)))),
+    judge ? card(h('h2', {}, 'Judge'), pairs([...(has(judge.model) ? [['Model', judge.model]] : []), ['Agreement with people', judge.agreement === null ? 'Not measured' : `${pct(judge.agreement)} on ${count(judge.labels, 'label')}`],
+      ['Decides pass or fail', judge.gates ? 'Yes' : 'No'], ['Couldn\u2019t tell', String(judge.unknown)], ...(has(judge.usd) ? [['Cost', money(judge.usd)]] : [])])) : null,
     one.notes?.length ? card(h('h2', {}, 'Notes'), h('ul', {}, one.notes.map((note) => h('li', {}, note)))) : null];
 }
 
@@ -974,15 +982,17 @@ function personCard(one) {
     notify(`Saved ${one.name}.`);
     await render({ quiet: true });
   }), { key: `save-${one.name}` });
+  const fromApp = one.name.startsWith('app:');
+  role.disabled = fromApp;
   return h('li', { class: 'card person' },
     h('h3', {}, one.name, one.name === me.name ? ' (you)' : ''),
-    h('p', { class: 'hint' }, !one.active ? 'Switched off' : !one.joined ? 'Invited, not joined yet' : one.last_at ? ['Last signed in ', when(one.last_at)] : 'Never signed in'),
+    h('p', { class: 'hint' }, !one.active ? 'Switched off' : fromApp ? ['Comes from your app, which says the role. ', one.last_at ? ['Last here ', when(one.last_at)] : 'Not here yet'] : !one.joined ? 'Invited, not joined yet' : one.last_at ? ['Last signed in ', when(one.last_at)] : 'Never signed in'),
     h('div', { class: 'actions' },
       h('label', { class: 'field' }, h('span', {}, 'Role'), role),
       h('label', { class: 'check' }, text, 'May read text'),
       h('label', { class: 'check' }, active, 'Can sign in'),
       save,
-      confirmButton('New invitation', `End ${one.name}\u2019s password?`, async () => invited(one.name, await api(`people/${encodeURIComponent(one.name)}/invite`, {})), '', `invite-${one.name}`)));
+      fromApp ? null : confirmButton('New invitation', `End ${one.name}\u2019s password?`, async () => invited(one.name, await api(`people/${encodeURIComponent(one.name)}/invite`, {})), '', `invite-${one.name}`)));
 }
 
 async function peoplePage() {
@@ -1012,6 +1022,7 @@ async function peoplePage() {
 const ACTIONS = {
   'sign-in': 'Signed in', joined: 'Used an invitation', 'password.change': 'Changed their password', 'run.read': 'Read a run', 'run.approve': 'Approved', 'run.refuse': 'Refused',
   'run.stop': 'Stopped a run', 'run.rate': 'Rated a run', switch: 'Switched', 'person.add': 'Added a person', 'person.change': 'Changed a person', 'person.invite': 'Made a new invitation',
+  'person.link': 'Let somebody in from the app', view: 'Changed what this dashboard shows',
   'node.switch': 'Changed what Control may do', 'node.test': 'Tested the link to Control',
 };
 const DETAILS = { see_text: 'May read text', may_write: 'May write', good: 'Right', why: 'Reason', on: 'On', before: 'Before', mode: 'Now', text: 'May read text' };
@@ -1154,7 +1165,22 @@ function takeInvitation() {
   return true;
 }
 
+// From the client's own app, with a link that is good once
+async function takeLink() {
+  if (!location.hash.startsWith('#enter=')) return false;
+  const token = location.hash.slice('#enter='.length);
+  history.replaceState(null, '', `${location.pathname}${location.search}`);
+  try {
+    await api('enter', { link: token });
+    await start();
+  } catch (error) {
+    if (!(error instanceof SignedOut)) entrance('This link didn\u2019t work', h('p', { class: 'error', role: 'alert' }, icon('bad'), error.message), button('Sign in with a password', () => { app.replaceChildren(); showSignIn(); }, { class: 'quiet' }));
+  }
+  return true;
+}
+
 window.addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#enter=')) { takeLink(); return; }
   if (takeInvitation()) return;
   // Kept when only the query changes, such as when a decided run closes
   if (address().page !== shownPath?.split('/')[0]) flash = null;
@@ -1167,7 +1193,7 @@ async function boot() {
     bar.textContent = note;
     bar.hidden = !note;
   }).catch(() => {});
-  if (takeInvitation()) return;
+  if (await takeLink() || takeInvitation()) return;
   try {
     await start();
   } catch (error) {

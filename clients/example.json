@@ -5,6 +5,7 @@
   "database": "neon",
   "version": "main",
   "model": { "name": "set-per-client", "backup_providers": [] },
+  "dashboard": { "shows": ["models"], "from_app": "off" },
   "limits": { "usd_per_day": 1, "runs_per_minute": 10 },
   "secrets": {
     "DATABASE_URL": "example-agents-database-url:latest",
