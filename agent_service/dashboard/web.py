@@ -11,11 +11,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
+from agent_service.control import Control
 from agent_service.dashboard import roles
 from agent_service.dashboard.people import IDLE, WHOLE, People, Person, TooMany, Wrong
 from agent_service.dashboard.redact import run_shown
 from agent_service.dashboard.switching import NotAllowed, change_switch
-from agent_service.node_manager import SETTING, NodeManager
 from multipaas.engine import api, facts, report
 from multipaas.engine.catalog import GROUPS, LEFT_OUT, shown
 from multipaas.engine.runner import STRICTNESS, Service
@@ -86,13 +86,14 @@ class ChangedPerson(_Body):
     active: StrictBool
 
 
-class NodeSwitch(_Body):
-    on: StrictBool
-    may_write: StrictBool
+class ControlSwitch(_Body):
+    connection: Literal["off", "read", "full"]
+    text: StrictBool
+    decisions: StrictBool = False
 
 
 def create_dashboard(address: str, service: Callable[[], Service], people: Callable[[], People],
-                     node: Callable[[], Optional[NodeManager]], note: str = "") -> FastAPI:
+                     control: Callable[[], Optional[Control]], note: str = "") -> FastAPI:
     """`address` is where browsers find the service, such as https://agents.example.com. Requests that change something must come from there."""
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(address))
     secure = origin.startswith("https://")
@@ -346,7 +347,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     @app.post("/api/switch")
     async def switch(body: Switch, me: Annotated[Person, may(roles.SWITCH)]) -> Dict[str, Any]:
         try:
-            await change_switch(service(), people(), me["name"], roles.UNDO in me["rights"], body.scope, body.mode)
+            async with people().switching:
+                await change_switch(service(), people(), me["name"], roles.UNDO in me["rights"], body.scope, body.mode)
         except NotAllowed as error:
             raise HTTPException(403, str(error)) from None
         except ValueError as error:
@@ -399,28 +401,31 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     async def record(before: Optional[int] = None) -> Dict[str, Any]:
         return {"lines": await people().record(100, before), "broken": await people().broken() if before is None else None}
 
-    # ---- The node manager
+    # ---- MultiPaaS Control. The browser's address stays /api/node
+
+    def _set_up() -> Control:
+        found = control()
+        if not found:
+            raise HTTPException(409, "It isn't set up. Its keys are settings of the service")
+        return found
 
     @app.get("/api/node", dependencies=[may(roles.RECORD)])
     async def node_shown() -> Dict[str, Any]:
-        found = node()
-        return await found.shown() if found else {"ready": False, "on": False, "may_write": False, "messages": [], "kinds": []}
+        found = control()
+        return await found.shown() if found else {"ready": False, "node": None, "connection": "off", "text": False, "decisions": False,
+                                                  "since": None, "by": None,
+                                                  "last_in": None, "last_out": None, "messages": []}
 
     @app.post("/api/node")
-    async def node_switch(body: NodeSwitch, me: Annotated[Person, may(roles.SETTINGS)]) -> Dict[str, Any]:
-        if body.on and not node():
-            raise HTTPException(409, "It isn't set up. Its address and keys are settings of the service")
-        await people().note(me["name"], "node.switch", "", **body.model_dump())
-        await people().set(SETTING, body.model_dump())
+    async def node_switch(body: ControlSwitch, me: Annotated[Person, may(roles.SETTINGS)]) -> Dict[str, Any]:
+        await _set_up().set(me["name"], body.connection, body.text, body.decisions)
         return {"ok": True}
 
     @app.post("/api/node/test")
     async def node_test(me: Annotated[Person, may(roles.SETTINGS)]) -> Dict[str, Any]:
-        found = node()
-        if not found:
-            raise HTTPException(409, "It isn't set up. Its address and keys are settings of the service")
-        await people().note(me["name"], "node.test")
-        return {"state": await found.send("ping", {})}
+        found = _set_up()
+        await people().note(me["name"], "control.test")
+        return {"state": await found.events.test()}
 
     return app
 

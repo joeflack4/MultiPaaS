@@ -53,11 +53,14 @@ class Watch:
         self._outbox: asyncio.Queue[List[Dict[str, Any]]] = asyncio.Queue(WAITING_TO_EXPORT)
         self._sender: Optional[asyncio.Task[None]] = None
         self.failures = 0
+        self.listeners: List[Callable[[], None]] = []  # Told when a run ends or waits. They mustn't wait or fail
 
     # ---- Called by runs and requests. These never wait and never fail
 
     def ended(self) -> None:
         self._ended.set()
+        for told in self.listeners:
+            told()
 
     def count(self, name: str, label: str = "", n: int = 1) -> None:
         if (name, label) in self._counts or len(self._counts) < NAMES:

@@ -1,6 +1,6 @@
 """What is kept beside the runs: facts, counts, builds, switches, ratings and evaluations. In memory, or in Postgres.
 
-Only new tables and one new index, so a copy can go back to an older version on the same database. An app's own `Store` may leave all of this
+Only new tables, one new index and one new column with a default, so a copy can go back to an older version on the same database. An app's own `Store` may leave all of this
 out: then there are no metrics and no switches, and runs work as before.
 """
 import json
@@ -39,7 +39,7 @@ class Records(Protocol):
     async def keep_build(self, build: Json) -> None: ...
     async def builds(self) -> List[Json]: ...
     async def switches(self) -> Dict[str, str]: ...
-    async def switch(self, scope: str, mode: Optional[str], by: str) -> None: ...
+    async def switch(self, scope: str, mode: Optional[str], by: str, why: str = "") -> None: ...
     async def switches_shown(self) -> List[Json]: ...
     async def rate(self, run: str, by: str, good: bool, why: str) -> None: ...
     async def ratings(self, since: datetime) -> List[Json]: ...
@@ -59,7 +59,9 @@ CREATE TABLE IF NOT EXISTS agent_builds (
     agent text NOT NULL, build text NOT NULL, release text NOT NULL, doc jsonb NOT NULL, first_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (agent, build, release));
 CREATE TABLE IF NOT EXISTS agent_switches (
-    scope text PRIMARY KEY, mode text NOT NULL, by_whom text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+    scope text PRIMARY KEY, mode text NOT NULL, by_whom text NOT NULL, at timestamptz NOT NULL DEFAULT now(),
+    why text NOT NULL DEFAULT '');
+ALTER TABLE agent_switches ADD COLUMN IF NOT EXISTS why text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS agent_ratings (
     run_id text NOT NULL, by_whom text NOT NULL, good boolean NOT NULL, why text NOT NULL, at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (run_id, by_whom));
@@ -128,11 +130,11 @@ class MemoryRecords:
     async def switches(self) -> Dict[str, str]:
         return {scope: one["mode"] for scope, one in self._switches.items()}
 
-    async def switch(self, scope: str, mode: Optional[str], by: str) -> None:
+    async def switch(self, scope: str, mode: Optional[str], by: str, why: str = "") -> None:
         if mode is None:
             self._switches.pop(scope, None)
         else:
-            self._switches[scope] = {"scope": scope, "mode": mode, "by": by, "at": _now().isoformat()}
+            self._switches[scope] = {"scope": scope, "mode": mode, "by": by, "at": _now().isoformat(), "why": why}
 
     async def switches_shown(self) -> List[Json]:
         return list(self._switches.values())
@@ -206,16 +208,18 @@ class PostgresRecords:
     async def switches(self) -> Dict[str, str]:
         return {row["scope"]: row["mode"] for row in await self._pool.fetch("SELECT scope, mode FROM agent_switches")}
 
-    async def switch(self, scope: str, mode: Optional[str], by: str) -> None:
+    async def switch(self, scope: str, mode: Optional[str], by: str, why: str = "") -> None:
         if mode is None:
             await self._pool.execute("DELETE FROM agent_switches WHERE scope = $1", scope)
         else:
-            await self._pool.execute("INSERT INTO agent_switches (scope, mode, by_whom) VALUES ($1, $2, $3) "
-                                     "ON CONFLICT (scope) DO UPDATE SET mode = $2, by_whom = $3, at = now()", scope, mode, by)
+            await self._pool.execute("INSERT INTO agent_switches (scope, mode, by_whom, why) VALUES ($1, $2, $3, $4) "
+                                     "ON CONFLICT (scope) DO UPDATE SET mode = $2, by_whom = $3, at = now(), why = $4",
+                                     scope, mode, by, why)
 
     async def switches_shown(self) -> List[Json]:
-        rows = await self._pool.fetch("SELECT scope, mode, by_whom, at FROM agent_switches ORDER BY scope")
-        return [{"scope": row["scope"], "mode": row["mode"], "by": row["by_whom"], "at": row["at"].isoformat()} for row in rows]
+        rows = await self._pool.fetch("SELECT scope, mode, by_whom, at, why FROM agent_switches ORDER BY scope")
+        return [{"scope": row["scope"], "mode": row["mode"], "by": row["by_whom"], "at": row["at"].isoformat(), "why": row["why"]}
+                for row in rows]
 
     async def rate(self, run: str, by: str, good: bool, why: str) -> None:
         await self._pool.execute("INSERT INTO agent_ratings (run_id, by_whom, good, why) VALUES ($1, $2, $3, $4) "

@@ -12,9 +12,9 @@ from fastapi.responses import JSONResponse
 
 from agent_service import BEGAN
 from agent_service.config import Settings
+from agent_service.control import Control, create_control_api
 from agent_service.dashboard.people import People
 from agent_service.dashboard.web import create_dashboard
-from agent_service.node_manager import NodeManager, create_node_api
 from agent_service.tools import AppTools
 from multipaas.engine import agents as agent_files
 from multipaas.engine import api
@@ -43,22 +43,21 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
         if settings.dashboard_url:
             app.state.people = People(own.store._pool)
             await app.state.people.open()
-        if settings.node_url:
-            app.state.node = NodeManager(settings.node_url, settings.node_out_key.get_secret_value(), settings.node_in_key.get_secret_value(),
-                                         own, app.state.people)
-            await app.state.node.open()
+        if settings.control_node:
+            app.state.control = Control(settings, own, app.state.people)
+            await app.state.control.open()
         own.watch.count("start")
         own.watch.count("start_ms", n=round((time.monotonic() - BEGAN) * 1000))
         try:
             yield
         finally:
-            if settings.node_url:
-                await app.state.node.close()
+            if settings.control_node:
+                await app.state.control.close()
             await own.shutdown()
 
     app = FastAPI(title="Agent service", version="1", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
-    own_doors = [*(["/dashboard"] if settings.dashboard_url else []), *(["/node"] if settings.node_url else [])]
+    own_doors = [*(["/dashboard"] if settings.dashboard_url else []), *(["/control"] if settings.control_node else [])]
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -96,7 +95,9 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
         return JSONResponse({"error": str(error).removeprefix(f"{error.status}: ")}, error.status)
 
     @app.exception_handler(RequestValidationError)
-    async def wrong(_: Request, error: RequestValidationError):
+    async def wrong(request: Request, error: RequestValidationError):
+        if request.url.path.startswith("/v1/"):
+            request.app.state.service.watch.count("invalid_request")
         # Which field, but not what was in it
         return JSONResponse({"error": "Wrong request", "fields": [".".join(map(str, e["loc"])) + ": " + e["msg"] for e in error.errors()]}, 422)
 
@@ -137,7 +138,7 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
 
     if settings.dashboard_url:
         app.mount("/dashboard", create_dashboard(settings.dashboard_url, lambda: app.state.service, lambda: app.state.people,
-                                                 lambda: getattr(app.state, "node", None), settings.dashboard_note))
-    if settings.node_url:
-        app.mount("/node", create_node_api(lambda: app.state.node))
+                                                 lambda: getattr(app.state, "control", None), settings.dashboard_note))
+    if settings.control_node:
+        app.mount("/control", create_control_api(lambda: app.state.control))
     return app

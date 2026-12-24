@@ -188,12 +188,12 @@ class Service:
     def paused(switches: Dict[str, str], agent: str) -> bool:
         return "pause" in (switches.get("all"), switches.get(f"agent:{agent}"))
 
-    async def switch(self, scope_: str, mode: Optional[str], by: str) -> None:
+    async def switch(self, scope_: str, mode: Optional[str], by: str, why: str = "") -> None:
         """See check_switch. None: as the agents file says again."""
         if not self.records:
             raise ValueError("This store keeps no switches")
         self.check_switch(scope_, mode)
-        await self.records.switch(scope_, mode, by)
+        await self.records.switch(scope_, mode, by, why)
         self._switches = (0.0, {})
 
     def check_switch(self, scope_: str, mode: Optional[str]) -> None:

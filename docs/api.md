@@ -203,6 +203,10 @@ Without this, only the instructions keep a shop's assistant from writing poems o
   spending. After that, 102 of 102 fair and 93 of 93 unfair messages came out right, in 0.5 seconds and for $0.00002 each
   ([evals/scope_check.py](../evals/scope_check.py)). We wrote those messages ourselves, so try your own agent with real ones.
 
+## MultiPaaS Control
+
+A separate service can look after this one, if the client allows it. It's off unless it's set up: [what it may do, and how to switch it off](control.md).
+
 ## Settings
 
 Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py), and the [limits and model](../packages/python/src/multipaas/engine/settings.py)). Needed: `CLIENT`, `AGENTS_FILE`, `TOOLS_URL`, `APP_KEY`, `PASS_KEY`. For a real model: `MODEL`, `MODEL_API_KEY`. To keep runs: `DATABASE_URL`. To send traces and metrics to [your own tools](metrics.md#send-it-to-your-own-tools): `OTEL_ENDPOINT`, `OTEL_HEADERS`, `OTEL_WITH_ORG`.

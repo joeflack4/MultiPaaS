@@ -106,7 +106,7 @@ async def running(database, model=None, agents=None, app=None, clean=True, model
         await store.open()
         await store._pool.execute("DROP TABLE agent_actions, agent_runs, agent_spend, agent_facts, agent_counts, agent_builds, agent_switches, "
                                   "agent_ratings, agent_evaluations")
-        await store._pool.execute("DROP TABLE IF EXISTS dash_sessions, dash_people, dash_tries, dash_settings, dash_record, node_messages")
+        await store._pool.execute("DROP TABLE IF EXISTS dash_sessions, dash_people, dash_tries, dash_settings, dash_record, control_messages, control_sent")
         await store.close()
     tools = AppTools("shop", chosen.tools_url, PASS_KEY, chosen.tool_seconds, httpx.MockTransport(app))
     service = Service(chosen, agents or shop(), store, tools, model)

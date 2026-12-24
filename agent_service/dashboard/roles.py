@@ -12,7 +12,7 @@ SWITCH = "switch"  # Pause an agent or make a tool stricter, and undo one's own
 UNDO = "undo"  # Undo what somebody else switched
 RECORD = "record"  # See who did what
 PEOPLE = "people"  # Add people, change roles
-SETTINGS = "settings"  # The node manager
+SETTINGS = "settings"  # What MultiPaaS Control may do
 
 _OPERATOR = {VIEW, DECIDE, STOP, RATE, SWITCH, RECORD}
 MAY: Dict[str, FrozenSet[str]] = {
