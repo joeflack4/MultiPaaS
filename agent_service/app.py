@@ -12,6 +12,9 @@ from fastapi.responses import JSONResponse
 
 from agent_service import BEGAN
 from agent_service.config import Settings
+from agent_service.dashboard.people import People
+from agent_service.dashboard.web import create_dashboard
+from agent_service.node_manager import NodeManager, create_node_api
 from agent_service.tools import AppTools
 from multipaas.engine import agents as agent_files
 from multipaas.engine import api
@@ -37,19 +40,33 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
             AppTools(settings.client, settings.tools_url, settings.pass_key.get_secret_value(), settings.tool_seconds))
         await own.open()
         app.state.service = own
+        if settings.dashboard_url:
+            app.state.people = People(own.store._pool)
+            await app.state.people.open()
+        if settings.node_url:
+            app.state.node = NodeManager(settings.node_url, settings.node_out_key.get_secret_value(), settings.node_in_key.get_secret_value(),
+                                         own, app.state.people)
+            await app.state.node.open()
         own.watch.count("start")
         own.watch.count("start_ms", n=round((time.monotonic() - BEGAN) * 1000))
         try:
             yield
         finally:
+            if settings.node_url:
+                await app.state.node.close()
             await own.shutdown()
 
     app = FastAPI(title="Agent service", version="1", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
+    own_doors = [*(["/dashboard"] if settings.dashboard_url else []), *(["/node"] if settings.node_url else [])]
+
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        """The key comes first, before anything is read."""
-        if request.url.path != "/api/health":
+        """The key comes first, before anything is read. Each part has its own: the app's key opens only the API, and nothing else opens that."""
+        path = request.scope["path"]
+        if any(path == part or path.startswith(f"{part}/") for part in own_doors):
+            return await call_next(request)
+        if path != "/api/health":
             kind, _, key = request.headers.get("authorization", "").partition(" ")
             if kind.lower() != "bearer" or not hmac.compare_digest(key.encode(), settings.app_key.get_secret_value().encode()):
                 app.state.service.watch.count("wrong_key")
@@ -118,4 +135,9 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
     async def stop(id: RunId, body: StopRun, org: Org, own: Running, wait: Wait = 0):
         return await api.stop(own, org, id, body, wait)
 
+    if settings.dashboard_url:
+        app.mount("/dashboard", create_dashboard(settings.dashboard_url, lambda: app.state.service, lambda: app.state.people,
+                                                 lambda: getattr(app.state, "node", None)))
+    if settings.node_url:
+        app.mount("/node", create_node_api(lambda: app.state.node))
     return app

@@ -189,9 +189,15 @@ class Service:
         return "pause" in (switches.get("all"), switches.get(f"agent:{agent}"))
 
     async def switch(self, scope_: str, mode: Optional[str], by: str) -> None:
-        """Pause everything ("all") or one agent ("agent:NAME"), or make a tool stricter ("tool:AGENT/TOOL"). None: as the file says again."""
+        """See check_switch. None: as the agents file says again."""
         if not self.records:
             raise ValueError("This store keeps no switches")
+        self.check_switch(scope_, mode)
+        await self.records.switch(scope_, mode, by)
+        self._switches = (0.0, {})
+
+    def check_switch(self, scope_: str, mode: Optional[str]) -> None:
+        """Pause everything ("all") or one agent ("agent:NAME"), or make a tool stricter ("tool:AGENT/TOOL"). Raises ValueError if it can't be."""
         kind, _, name = scope_.partition(":")
         if kind == "tool":
             agent, _, tool = name.partition("/")
@@ -202,8 +208,6 @@ class Service:
                 raise ValueError("A switch can only make a tool stricter than the agents file")
         elif not (scope_ == "all" or (kind == "agent" and name in self.agents)) or mode not in ("pause", None):
             raise ValueError("No such switch")
-        await self.records.switch(scope_, mode, by)
-        self._switches = (0.0, {})
 
     def model(self, agent: str) -> Any:
         return self._model or self._hosted or self._mocks[agent]
