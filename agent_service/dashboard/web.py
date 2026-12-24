@@ -26,7 +26,7 @@ STATIC = Path(__file__).parent / "static"
 FILES = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript"), "charts.js": ("charts.js", "text/javascript"),
          "style.css": ("style.css", "text/css")}
 MAX_BODY = 16 * 1024
-SAMPLE = 20  # One of so many ordinary runs goes to the review list
+SAMPLE, HANDOVERS = 20, 4  # One of so many ordinary runs, and of those that were handed over, goes to the review list
 GOOD_WHYS, BAD_WHYS = ("right",), ("wrong", "incomplete", "unsafe", "should_have_asked", "tone", "other")
 HEADERS = {
     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
@@ -320,8 +320,10 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             why = _worth(fact)
             if fact["id"] in rated:
                 continue
-            if not why and int(hashlib.sha256(fact["id"].encode()).hexdigest(), 16) % SAMPLE == 0:
-                why = "sample"
+            if not why:
+                lot = int(hashlib.sha256(fact["id"].encode()).hexdigest(), 16)  # The same runs each time
+                handed_over = report.ending(fact) == "handed_over"  # Only a person can tell whether that was needed
+                why = "handover_sample" if handed_over and lot % HANDOVERS == 0 else "sample" if lot % SAMPLE == 0 else None
             if why:
                 rows.append({**_row(fact), "review": why})
         return {"runs": rows[:200], "more": max(0, len(rows) - 200), "rated": len(rated), "bad": sum(not one["good"] for one in rated.values())}
