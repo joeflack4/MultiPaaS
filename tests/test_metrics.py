@@ -322,3 +322,18 @@ asyncio.run(go())
                                        "new" if place == root else "old"], cwd=place,
                                       env={**os.environ, "PYTHONPATH": f"{source}:{place}"}, capture_output=True, text=True, timeout=60)
                 assert done.returncode == 0, (request, what, done.stderr[-2000:])
+
+
+def test_it_always_stops():
+    """In Python 3.11, asyncio.wait_for can lose a cancel. The service then never ended."""
+    async def go():
+        async with running(None) as client:
+            for n in range(60):
+                watch = client.service.watch
+                watch.start()
+                for _ in range(n % 5):
+                    await asyncio.sleep(0)
+                watch.ended()
+                async with asyncio.timeout(3):
+                    await watch.stop()
+    asyncio.run(go())

@@ -68,7 +68,8 @@ class Watch:
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
             try:
-                await asyncio.wait_for(self.catch_up(), 2)
+                async with asyncio.timeout(2):
+                    await self.catch_up()
             except Exception as error:
                 logger.warning("The last metrics weren't saved: %s", type(error).__name__)
 
@@ -86,7 +87,8 @@ class Watch:
                 logger.warning("Metrics weren't saved: %s", type(error).__name__)
                 await asyncio.sleep(5)  # They're tried again. Nothing is lost, as they come from the saved runs
             try:
-                await asyncio.wait_for(self._ended.wait(), EVERY)
+                async with asyncio.timeout(EVERY):  # Not wait_for: in Python 3.11 it can lose the cancel that ends this loop
+                    await self._ended.wait()
             except TimeoutError:
                 pass
             self._ended.clear()
