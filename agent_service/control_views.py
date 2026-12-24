@@ -205,6 +205,18 @@ async def run(pool: Any, id: str) -> Json:
     }
 
 
+NOT_PLAIN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff]")  # Line breaks and tabs stay
+
+
+def plain(value: Any) -> Any:
+    """Without control characters and half characters. Control refuses a whole answer that has one, and people and tools can write them."""
+    if isinstance(value, str):
+        return NOT_PLAIN.sub("", value.replace("\r\n", "\n").replace("\r", "\n"))
+    if isinstance(value, dict):
+        return {plain(key): plain(item) for key, item in value.items()}
+    return [plain(item) for item in value] if isinstance(value, (list, tuple)) else value
+
+
 def run_text(doc: Json) -> Json:
     asked = doc.get("approval") if doc["status"] == "waiting_for_approval" else None
     return {

@@ -50,6 +50,8 @@ A body of more than 32 KB gets 422 `invalid` before the pass is looked at.
 
 Then, in this order: `switched_off`, `too_many`, `unsupported`, then `changes_off`, then `text_off` or `decisions_off`. An unknown address gets `unsupported` with any right pass, whatever its `use`.
 
+**Words in answers and events** have no control characters, except line breaks and tabs. The node takes them out, because Control refuses a whole answer that has one.
+
 ## What the client allows
 
 Set at the node by the client: `connection` is `full`, `read` or `off`, and two more switches, `text` and `decisions`, each `true` or `false`. This node has no `text_until`. A node starts as its deployment says (`AGENTS_CONTROL_CONNECTION`), and that is `off` if nothing is said. `text` and `decisions` start as `false`. After that, only an owner at the client changes it, in the node's own dashboard.
