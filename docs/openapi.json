@@ -366,6 +366,45 @@
      }
     }
    }
+  },
+  "/v1/dashboard-links": {
+   "post": {
+    "summary": "Let one person into the dashboard, without a second sign-in",
+    "description": "The app has checked who they are. They see every company's runs of this client, so it's for the client's own staff.",
+    "operationId": "dashboard_link_v1_dashboard_links_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DashboardPerson"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DashboardLink"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -407,6 +446,51 @@
      "arguments"
     ],
     "title": "Approval"
+   },
+   "DashboardLink": {
+    "properties": {
+     "url": {
+      "type": "string",
+      "title": "Url",
+      "description": "Send the person's browser here, at once. It works one time"
+     },
+     "seconds": {
+      "type": "integer",
+      "title": "Seconds",
+      "description": "How long it works"
+     }
+    },
+    "type": "object",
+    "required": [
+     "url",
+     "seconds"
+    ],
+    "title": "DashboardLink"
+   },
+   "DashboardPerson": {
+    "properties": {
+     "user_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+      "title": "User Id",
+      "description": "The same for the same person each time"
+     },
+     "role": {
+      "type": "string",
+      "enum": [
+       "viewer",
+       "operator"
+      ],
+      "title": "Role"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "user_id",
+     "role"
+    ],
+    "title": "DashboardPerson"
    },
    "Decide": {
     "properties": {

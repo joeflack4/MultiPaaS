@@ -46,7 +46,7 @@ for person in vera:viewer otto:operator olga:owner; do
   if [ -n "$DRY" ]; then echo "would add ${person%:*} as $role"; continue; fi
   password="$(openssl rand -base64 24 | tr -d '/+=\n')"
   AGENTS_DATABASE_URL="$(gcloud secrets versions access latest --secret "$NAME-database-url" --project "$P")" \
-    "${PYTHON:-python3}" -m agent_service.dashboard.people add "${person%:*}" --role "$role" <<< "$password"
+    "${PYTHON:-python3}" -m agent_service.dashboard.people add "${person%:*}" --role "$role" --with-password <<< "$password"
   printf %s "$password" | save "$secret"
   # `security` takes commands from standard input, so the password isn't an argument that other programs can see
   printf 'add-generic-password -U -a %s -s %s -w %s\n' "${person%:*}" "$secret" "$password" | security -i > /dev/null

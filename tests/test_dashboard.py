@@ -34,7 +34,7 @@ class Browser:
 
 @asynccontextmanager
 async def dashboard(postgres, model=None, **more):
-    async with running(postgres, model or says([REFUND], [DONE]), dashboard_url=HOME, **more) as client:
+    async with running(postgres, model or says([REFUND], [DONE]), **{"dashboard_url": HOME, "dashboard_shows": "all", **more}) as client:
         web = client.http._transport.app
         client.web, client.people = web, web.state.people
         client.who = {}
@@ -97,7 +97,7 @@ def test_each_role_and_request(postgres):
             inner = next(route.app for route in web.routes if getattr(route, "path", "") == "/dashboard")
             paths = {route.path for route in inner.routes if route.path.startswith("/api/")}
             covered = {"/api" + path.replace(run, "{id}").replace(other, "{id}").replace("/nobody", "/{name}").replace("/none", "/{id}") for _, path, _, _ in asked}
-            assert paths - covered == {"/api/hello", "/api/sign-in", "/api/sign-out", "/api/join", "/api/password"}
+            assert paths - covered == {"/api/hello", "/api/sign-in", "/api/sign-out", "/api/join", "/api/enter", "/api/password"}
     asyncio.run(go())
 
 

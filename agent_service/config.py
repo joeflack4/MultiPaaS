@@ -8,6 +8,7 @@ from typing import Any, Dict, Literal, Optional, Tuple
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from agent_service.dashboard.view import AT_FIRST, parts_named
 from multipaas.engine.settings import CLIENT, EngineSettings, check_key, secure_address
 
 
@@ -57,6 +58,8 @@ class Settings(EngineSettings, BaseSettings):
     # The dashboard for people. Off without an address: https://this-service.example.com. It needs a database
     dashboard_url: Optional[str] = None
     dashboard_note: str = Field("", max_length=200)  # Shown on top of each page, also before signing in
+    dashboard_shows: str = AT_FIRST  # What the client sees of cost, tokens and models: all, none, or ids of parts (dashboard/view.py)
+    dashboard_from_app: Literal["off", "viewer", "operator"] = "off"  # The most that the app's own link into the dashboard may give
     # MultiPaaS Control (docs/control.md). Keys and node: both or neither. They need the dashboard
     control_public_keys: Optional[str] = None  # {"kid": "base64url of 32 bytes"}: who may sign what Control asks
     control_node: Optional[str] = None  # This node's id
@@ -68,6 +71,12 @@ class Settings(EngineSettings, BaseSettings):
     @classmethod
     def _optional(cls, value: Any) -> Any:
         return secure_address(value) if value else None
+
+    @field_validator("dashboard_shows")
+    @classmethod
+    def _parts(cls, value: str) -> str:
+        parts_named(value)
+        return value
 
     @field_validator("control_public_keys", "control_node", "control_event_key", mode="before")
     @classmethod
@@ -113,6 +122,8 @@ class Settings(EngineSettings, BaseSettings):
             raise ValueError("app_key and pass_key must differ")
         if self.dashboard_url and not self.database_url:
             raise ValueError("the dashboard needs database_url")
+        if self.dashboard_from_app != "off" and not self.dashboard_url:
+            raise ValueError("dashboard_from_app needs dashboard_url")
         if bool(self.control_public_keys) != bool(self.control_node) or (self.control_node and not self.dashboard_url):
             raise ValueError("MultiPaaS Control needs control_public_keys, control_node and the dashboard")
         if bool(self.control_url) != bool(self.control_event_key) or (self.control_url and not self.control_node):

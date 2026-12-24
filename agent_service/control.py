@@ -25,13 +25,14 @@ from agent_service.control_link import ANNOUNCED, CONTROL, SCHEMA, SETTING, Even
 from agent_service.control_views import CONTROL as PREFIX, Refusal
 from agent_service.dashboard.people import People
 from agent_service.dashboard.switching import NotAllowed, change_switch
+from agent_service.dashboard.view import PARTS, SETTING as VIEW, View
 from multipaas.engine import api
 from multipaas.engine.runner import STRICTNESS, Service
 from multipaas.errors import ServiceError
 
 logger = logging.getLogger(__name__)
 Json = Dict[str, Any]
-CAN = ["agents", "limits", "runs", "metrics", "changes", "check", "text", "stop", "decide", "pause", "tools", "events"]  # Not retry, set_limits
+CAN = ["agents", "limits", "runs", "metrics", "changes", "check", "text", "stop", "decide", "pause", "tools", "view", "events"]  # Not retry, set_limits
 MAX_BODY, PER_MINUTE = 32 * 1024, 120
 WAIT = 5.0  # Seconds that a change waits for its run, before it answers with how things are
 ELSEWHERE = "20 seconds"  # How long another copy of the service may take for a change before we say that we don't know
@@ -62,6 +63,11 @@ class Pause(Change):
 class ToolChange(Change):
     mode: Optional[Literal["ask", "off"]]
     expected: Literal["on", "ask", "off"]
+
+
+class ViewChange(Change):
+    parts: Dict[str, Optional[StrictBool]] = Field(min_length=1, max_length=len(PARTS))
+    expected: Dict[str, StrictBool]
 
 
 @dataclass
@@ -104,6 +110,7 @@ class Control:
         assert settings.control_public_keys and settings.control_node
         self.settings, self.service, self.people, self.node = settings, service, people, settings.control_node
         self.keys = {kid: Ed25519PublicKey.from_public_bytes(raw) for kid, raw in public_keys(settings.control_public_keys).items()}
+        self.view = View(people, settings.dashboard_shows)
         self.events = Events(settings, service, people)
         self.http = httpx.AsyncClient(timeout=5, follow_redirects=False, trust_env=False)  # For the node's own checks
         self.clock = time.time
@@ -117,6 +124,7 @@ class Control:
             ("GET", "limits", "read", "limits", self._limits), ("GET", "runs", "read", "runs", self._runs),
             ("GET", f"runs/{RUN}", "read", "run", self._run), ("GET", "metrics", "read", "metrics", self._metrics),
             ("GET", "changes", "read", "changes", self._changes), ("GET", "check", "read", "check", self._check),
+            ("GET", "view", "read", "view", self._view), ("PUT", "view", "change", "view", self._changed(ViewChange, self._set_view)),
             ("POST", f"runs/{RUN}/text", "text", "text", self._text),
             ("POST", f"runs/{RUN}/stop", "change", "stop", self._changed(Change, self._stop)),
             ("POST", f"runs/{RUN}/decision", "change", "decision", self._changed(Decision, self._decide)),
@@ -238,6 +246,11 @@ class Control:
     async def _changes(self, asked: Asked) -> Json:
         assert self.service.records
         return await views.changes(self.pool, self.service.records, views.query(views.ChangesQuery, asked.query).cursor)
+
+    async def _view(self, _: Asked) -> Json:
+        found = await self.view.described()
+        by, via = views.person(found["by"]) if found["by"] else (None, None)
+        return {**found, "by": by, "via": via}
 
     async def _text(self, asked: Asked) -> Json:
         _parse(Empty, asked.body)
@@ -412,6 +425,19 @@ class Control:
             await self._switch(asked, f"tool:{agent}/{tool}", mode, changing)
             switches = {one["scope"]: one for one in await self.service.records.switches_shown()}
         return {"mode": views.tool_mode(self.service, switches, agent, tool)}
+
+    async def _set_view(self, asked: Asked, body: ViewChange, changing: Changing) -> Json:
+        if set(body.parts) != set(body.expected) or not set(body.parts) <= set(PARTS):
+            raise Refusal(422, "invalid", "This node doesn't have these parts, or `expected` names others")
+        async with self.people.switching():
+            before = await self.view.shown()
+            if any(before[id] != seen for id, seen in body.expected.items()):
+                raise Refusal(409, "changed", "The client doesn't see what you saw")
+            after = {id: id in self.view.file if value is None else value for id, value in body.parts.items()}
+            await self._record(asked, VIEW, "", show=[id for id in after if after[id]], hide=[id for id in after if not after[id]])
+            changing()
+            now = await self.view.set(asked.who, dict(body.parts))
+        return {"parts": {id: now[id] for id in body.parts}}
 
     # ---- For the dashboard
 

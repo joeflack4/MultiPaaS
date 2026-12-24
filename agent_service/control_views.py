@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Literal, Mapping, Optional, Tuple, TypeVar
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
 from agent_service.config import Settings
+from agent_service.dashboard.view import PARTS
+from agent_service.dashboard.view import SETTING as VIEW
 from multipaas.engine import facts, report
 from multipaas.engine.records import Records
 from multipaas.engine.runner import STRICTNESS, Service
@@ -361,13 +363,18 @@ def _recorded(line: Json) -> Json:
         after = _connection_words(detail.get("connection"), detail.get("text"), detail.get("decisions"))
     elif action == "control.test":
         kind, what = "connection", "Tested the connection to MultiPaaS Control"
+    elif action == VIEW:
+        said = [f"{word}: {', '.join(PARTS[id].name.lower() if id in PARTS else id for id in detail.get(key, []))}"
+                for key, word in (("show", "shown"), ("hide", "hidden")) if detail.get(key)]
+        what = f"Changed what the client sees. {'. '.join(said).capitalize()}"
     elif action.startswith("run."):
         words = {"run.approve": f"Approved {detail.get('tool') or 'a tool'} in", "run.refuse": f"Refused {detail.get('tool') or 'a tool'} in",
                  "run.stop": "Stopped", "run.rate": "Rated", "run.text": "Looked at the text of"}
         kind, what = "text" if action == "run.text" else "run", f"{words.get(action, 'Changed')} run {target}"
     elif action.startswith("person."):
         what = {"person.add": "Added a person to the dashboard", "person.change": "Changed a person of the dashboard",
-                "person.invite": "Invited a person to the dashboard again"}.get(action, "Changed the dashboard's people")
+                "person.invite": "Invited a person to the dashboard again",
+                "person.link": "Let a person in from the client's app"}.get(action, "Changed the dashboard's people")
     return _change(f"r{line['n']:012d}", line["at"], kind, by, via, what, before, after, detail.get("reason"))
 
 
