@@ -19,6 +19,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict
 from agent_service import control as control_module
 from agent_service.control import who
 from agent_service.control_link import CONTROL, Events, _batches, check_pass
+from agent_service.control_views import plain
 from tests.helpers import APP_KEY, DONE, FIND, PASS_KEY, REFUND, running, says, settings
 from tests.test_dashboard import HOME, dashboard
 
@@ -601,6 +602,21 @@ def test_why_runs_failed(postgres):
             await n.done("pause", agent="support")
             await n.client.start("r2")
             assert [one["reason_code"] for one in (await n.get("runs?reason_code=paused"))["runs"]] == ["paused"]
+    asyncio.run(go())
+
+
+def test_answers_have_no_control_characters(postgres):
+    async def go():
+        async with node(postgres) as n:
+            n.client.app.answers["evidence"] = httpx.Response(200, json={"evidence": [{"check": "a\x1b[31m", "ok": True, "detail": "b\u0085"}]})
+            run = await n.client.start(message="One\r\nTwo\t\x07three")
+            await n.switch("full", text=True)
+            text = (await n.ask("POST", f"runs/{run['id']}/text", {})).json()
+            assert text["message"] == "One\nTwo\tthree"
+            assert (await n.change("pause", agent=None)).status_code == 200
+            for answer in (text, await n.get("agents"), await n.get("changes"), await n.get(f"runs/{run['id']}")):
+                assert plain(answer) == answer
+            assert plain({"a\0": ["x\ry", "\ud800", 1, None]}) == {"a": ["x\ny", "", 1, None]}
     asyncio.run(go())
 
 

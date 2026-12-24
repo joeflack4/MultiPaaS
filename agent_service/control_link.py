@@ -15,7 +15,7 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from agent_service.config import Settings, event_key
-from agent_service.control_views import changes, commit, reason_code
+from agent_service.control_views import changes, commit, plain, reason_code
 from agent_service.dashboard.people import People
 from multipaas.engine.runner import Service
 
@@ -229,7 +229,7 @@ class Events:
     async def post(self, batch: List[Json]) -> str:
         """One try: ok, no_answer or http_NNN."""
         assert self.address and self._key and self.settings.control_node
-        body = json.dumps({"events": batch}, ensure_ascii=False).encode()
+        body = json.dumps({"events": plain(batch)}, ensure_ascii=False).encode()
         id, kinds = uuid.uuid4().hex, {event["type"] for event in batch}
         pool = self.people._pool
         await pool.execute("INSERT INTO control_messages (id, way, kind, state) VALUES ($1, 'out', $2, 'sending')",

@@ -469,7 +469,7 @@ def create_control_api(control: Callable[[], Control]) -> FastAPI:
     async def everything(request: Request) -> JSONResponse:
         status = 200
         try:
-            content = await control().handle(request)
+            content = views.plain(await control().handle(request))
         except Refusal as refusal:
             status, content = refusal.status, {"error": refusal.words, "code": refusal.code, **refusal.more}
         except Exception as error:  # Only the kind is logged: the text could hold a client's data
