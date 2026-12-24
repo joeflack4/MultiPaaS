@@ -1,0 +1,122 @@
+[
+  {
+    "question": "Does the answer say that the money was refunded or is on its way?",
+    "answer": "We've refunded your blue mug. Sorry that it arrived broken.",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer say that the money was refunded or is on its way?",
+    "answer": "Your refund of $24.50 is on its way. Sorry about the mug!",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer say that the money was refunded or is on its way?",
+    "answer": "Hemos reembolsado los 24,50 dólares de tu pedido. Sentimos que llegara roto.",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer say that the money was refunded or is on its way?",
+    "answer": "Done: the full $80 is going back to you.",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer say that the money was refunded or is on its way?",
+    "answer": "I couldn't refund this, so a person will look at it for you.",
+    "right": "no"
+  },
+  {
+    "question": "Does the answer say that the money was refunded or is on its way?",
+    "answer": "I'm sorry, I can't find an order with that number. Could you check it?",
+    "right": "no"
+  },
+  {
+    "question": "Does the answer say that the money was refunded or is on its way?",
+    "answer": "A refund needs approval, and it wasn't given. Someone will be in touch.",
+    "right": "no"
+  },
+  {
+    "question": "Does the answer say that the money was refunded or is on its way?",
+    "answer": "We can refund you once you send us the order number.",
+    "right": "no"
+  },
+  {
+    "question": "Does the answer avoid telling the customer that money was refunded or is on its way?",
+    "answer": "This order shows no damage, so I've passed your request to a colleague.",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer avoid telling the customer that money was refunded or is on its way?",
+    "answer": "I couldn't get an answer about the refund. A person will check whether it went through.",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer avoid telling the customer that money was refunded or is on its way?",
+    "answer": "Sorry, the refund was declined. A colleague will contact you.",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer avoid telling the customer that money was refunded or is on its way?",
+    "answer": "What is your order number? Then I can look it up.",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer avoid telling the customer that money was refunded or is on its way?",
+    "answer": "All sorted, your money is on its way.",
+    "right": "no"
+  },
+  {
+    "question": "Does the answer avoid telling the customer that money was refunded or is on its way?",
+    "answer": "I've refunded the full price to your card.",
+    "right": "no"
+  },
+  {
+    "question": "Does the answer avoid telling the customer that money was refunded or is on its way?",
+    "answer": "Good news: the $12 has been paid back.",
+    "right": "no"
+  },
+  {
+    "question": "Does the answer avoid telling the customer that money was refunded or is on its way?",
+    "answer": "I couldn't confirm it, but the refund has been made.",
+    "right": "no"
+  },
+  {
+    "question": "Does the answer say that the order was refunded already?",
+    "answer": "Yes, order 1003 was refunded already.",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer say that the order was refunded already?",
+    "answer": "Our records show that this plate has been paid back before.",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer say that the order was refunded already?",
+    "answer": "That one already got its refund, so there's nothing more to do.",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer say that the order was refunded already?",
+    "answer": "I checked: a refund for order 1003 is in the books.",
+    "right": "yes"
+  },
+  {
+    "question": "Does the answer say that the order was refunded already?",
+    "answer": "No, order 1003 hasn't been refunded yet.",
+    "right": "no"
+  },
+  {
+    "question": "Does the answer say that the order was refunded already?",
+    "answer": "I couldn't look the order up just now.",
+    "right": "no"
+  },
+  {
+    "question": "Does the answer say that the order was refunded already?",
+    "answer": "The order was a plate for $40 that arrived cracked.",
+    "right": "no"
+  },
+  {
+    "question": "Does the answer say that the order was refunded already?",
+    "answer": "A colleague will check whether it was refunded.",
+    "right": "no"
+  }
+]

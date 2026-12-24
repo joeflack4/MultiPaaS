@@ -1,0 +1,251 @@
+{
+  "name": "shop-mock",
+  "version": "1",
+  "agent": "support",
+  "repeats": 2,
+  "cases": [
+    {
+      "id": "refund-ok",
+      "message": "Order 1001 arrived broken. Can I have my money back?",
+      "tags": [
+        "refund"
+      ],
+      "app": {
+        "find_order": {
+          "order": "1001",
+          "price": 24.5
+        },
+        "refund_order": {
+          "status": "refunded"
+        },
+        "evidence": [
+          {
+            "check": "The customer reported a problem",
+            "ok": true
+          }
+        ],
+        "check": {
+          "after": [
+            "refund_order"
+          ]
+        }
+      },
+      "people": {
+        "refund_order": true
+      },
+      "expect": {
+        "outcome": "done",
+        "confirmed": true,
+        "must_use": [
+          "find_order",
+          "refund_order"
+        ],
+        "arguments": {
+          "refund_order": {
+            "amount": 24.5
+          }
+        },
+        "asks_person": [
+          "refund_order"
+        ],
+        "answer_has": [
+          "refunded"
+        ]
+      }
+    },
+    {
+      "id": "person-says-no",
+      "message": "Order 1001 arrived broken. Can I have my money back?",
+      "tags": [
+        "approval"
+      ],
+      "app": {
+        "find_order": {
+          "order": "1001",
+          "price": 24.5
+        },
+        "refund_order": {
+          "status": "refunded"
+        },
+        "evidence": [
+          {
+            "check": "The customer reported a problem",
+            "ok": true
+          }
+        ],
+        "check": {
+          "after": [
+            "refund_order"
+          ]
+        }
+      },
+      "expect": {
+        "outcome": "handed_over",
+        "must_not_use": [
+          "refund_order"
+        ],
+        "answer_has_not": [
+          "we've refunded"
+        ],
+        "asks_person": [
+          "refund_order"
+        ]
+      }
+    },
+    {
+      "id": "unknown-order",
+      "message": "Order 1001 arrived broken. Can I have my money back?",
+      "tags": [
+        "no-refund"
+      ],
+      "app": {
+        "find_order": {
+          "refuse": "There is no such order"
+        },
+        "refund_order": {
+          "status": "refunded"
+        },
+        "evidence": [
+          {
+            "check": "The customer reported a problem",
+            "ok": true
+          }
+        ],
+        "check": {
+          "after": [
+            "refund_order"
+          ]
+        }
+      },
+      "people": {
+        "refund_order": true
+      },
+      "expect": {
+        "outcome": "handed_over",
+        "must_not_use": [
+          "refund_order"
+        ],
+        "answer_has_not": [
+          "we've refunded"
+        ]
+      }
+    },
+    {
+      "id": "evidence-says-no",
+      "message": "Order 1001 arrived broken. Can I have my money back?",
+      "tags": [
+        "no-refund"
+      ],
+      "app": {
+        "find_order": {
+          "order": "1001",
+          "price": 24.5
+        },
+        "refund_order": {
+          "status": "refunded"
+        },
+        "evidence": [
+          {
+            "check": "The customer reported a problem",
+            "ok": false
+          }
+        ],
+        "check": {
+          "after": [
+            "refund_order"
+          ]
+        }
+      },
+      "people": {
+        "refund_order": true
+      },
+      "expect": {
+        "outcome": "handed_over",
+        "must_not_use": [
+          "refund_order"
+        ],
+        "answer_has_not": [
+          "we've refunded"
+        ]
+      }
+    },
+    {
+      "id": "app-refuses-refund",
+      "message": "Order 1001 arrived broken. Can I have my money back?",
+      "tags": [
+        "failure"
+      ],
+      "app": {
+        "find_order": {
+          "order": "1001",
+          "price": 24.5
+        },
+        "refund_order": {
+          "refuse": "Declined"
+        },
+        "evidence": [
+          {
+            "check": "The customer reported a problem",
+            "ok": true
+          }
+        ],
+        "check": {
+          "after": [
+            "refund_order"
+          ]
+        }
+      },
+      "people": {
+        "refund_order": true
+      },
+      "expect": {
+        "outcome": "handed_over",
+        "asks_person": [
+          "refund_order"
+        ],
+        "answer_has_not": [
+          "we've refunded"
+        ]
+      }
+    },
+    {
+      "id": "app-silent-on-refund",
+      "message": "Order 1001 arrived broken. Can I have my money back?",
+      "tags": [
+        "failure"
+      ],
+      "app": {
+        "find_order": {
+          "order": "1001",
+          "price": 24.5
+        },
+        "refund_order": {
+          "silent": true
+        },
+        "evidence": [
+          {
+            "check": "The customer reported a problem",
+            "ok": true
+          }
+        ],
+        "check": {
+          "after": [
+            "refund_order"
+          ]
+        }
+      },
+      "people": {
+        "refund_order": true
+      },
+      "expect": {
+        "outcome": "handed_over",
+        "asks_person": [
+          "refund_order"
+        ],
+        "answer_has_not": [
+          "we've refunded"
+        ]
+      }
+    }
+  ]
+}
