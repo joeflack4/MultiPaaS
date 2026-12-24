@@ -45,6 +45,7 @@ class Watch:
         self.builds = {name: build(name, spec, settings, rules) for name, spec in agents.items()}
         self.release = settings.release or "unknown"
         self.export: Optional[Exporter] = None
+        self.unsent: Optional[Callable[[], Awaitable[int]]] = None  # How many alerts couldn't be sent, if they're sent at all
         self._counts: Counter[Tuple[str, str]] = Counter()
         self._saving: Optional[Tuple[str, Dict[Tuple[str, str], int]]] = None  # Counts on their way, with an id. Saving them twice changes nothing
         self._ended = asyncio.Event()

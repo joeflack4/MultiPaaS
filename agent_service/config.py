@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, Literal, Optional, Tuple
 
+import httpx
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -67,11 +68,37 @@ class Settings(EngineSettings, BaseSettings):
     control_connection: Literal["off", "read", "full"] = "off"  # What holds until an owner changes it in the dashboard
     control_url: Optional[str] = None  # Where events go. With control_event_key, or neither
     control_event_key: Optional[SecretStr] = None  # {"kid": "...", "key": "base64url of 32 private bytes"}
+    # Where to send alerts (docs/metrics.md). Off without an address. A webhook's address is often its password, so it's a secret
+    alert_url: Optional[SecretStr] = None
+    alert_kind: Literal["chat", "ntfy", "json"] = "chat"
+    alert_token: Optional[SecretStr] = None  # Sent as a bearer token
 
     @field_validator("dashboard_url", "control_url", mode="before")
     @classmethod
     def _optional(cls, value: Any) -> Any:
         return secure_address(value) if value else None
+
+    @field_validator("alert_url", mode="before")
+    @classmethod
+    def _alerts(cls, value: Any) -> Any:
+        if not value:
+            return None
+        address = secure_address(value.strip(), query=True)  # Chat webhooks may carry their key in the query
+        try:
+            if not httpx.URL(address).host:
+                raise ValueError
+        except (httpx.InvalidURL, ValueError):
+            raise ValueError("needs a plain address") from None
+        return address
+
+    @field_validator("alert_token", mode="before")
+    @classmethod
+    def _token(cls, value: Any) -> Any:
+        if not value:
+            return None
+        if not re.fullmatch(r"[\x21-\x7e]+", value.strip()):
+            raise ValueError("has to be letters, digits and signs, without spaces")
+        return value.strip()
 
     @field_validator("dashboard_shows")
     @classmethod
@@ -129,5 +156,7 @@ class Settings(EngineSettings, BaseSettings):
             raise ValueError("MultiPaaS Control needs control_public_keys, control_node and the dashboard")
         if bool(self.control_url) != bool(self.control_event_key) or (self.control_url and not self.control_node):
             raise ValueError("events need control_url and control_event_key, and the connection to Control")
+        if self.alert_token and not self.alert_url:
+            raise ValueError("alert_token needs alert_url")
         check_key(self.model, self.model_api_key)
         return self

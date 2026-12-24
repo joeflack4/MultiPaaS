@@ -405,10 +405,59 @@
      }
     }
    }
+  },
+  "/v1/alerts/check": {
+   "post": {
+    "summary": "Look for alerts now, and send the new ones",
+    "description": "For a copy that sleeps: call it on a schedule. It takes no company and no body.",
+    "operationId": "check_alerts_v1_alerts_check_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Checked"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
   "schemas": {
+   "Alert": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id",
+      "description": "What kind of alert"
+     },
+     "level": {
+      "type": "string",
+      "title": "Level",
+      "description": "critical or warning"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "says": {
+      "type": "string",
+      "title": "Says"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "level",
+     "title",
+     "says"
+    ],
+    "title": "Alert"
+   },
    "Approval": {
     "properties": {
      "id": {
@@ -446,6 +495,41 @@
      "arguments"
     ],
     "title": "Approval"
+   },
+   "Checked": {
+    "properties": {
+     "found": {
+      "items": {
+       "$ref": "#/components/schemas/Alert"
+      },
+      "type": "array",
+      "title": "Found",
+      "description": "What holds now"
+     },
+     "sent": {
+      "items": {
+       "$ref": "#/components/schemas/Alert"
+      },
+      "type": "array",
+      "title": "Sent",
+      "description": "What this check sent"
+     },
+     "not_sent": {
+      "items": {
+       "$ref": "#/components/schemas/NotSent"
+      },
+      "type": "array",
+      "title": "Not Sent",
+      "description": "What holds now and couldn't be sent so far"
+     }
+    },
+    "type": "object",
+    "required": [
+     "found",
+     "sent",
+     "not_sent"
+    ],
+    "title": "Checked"
    },
    "DashboardLink": {
     "properties": {
@@ -554,6 +638,48 @@
     },
     "type": "object",
     "title": "HTTPValidationError"
+   },
+   "NotSent": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id",
+      "description": "What kind of alert"
+     },
+     "level": {
+      "type": "string",
+      "title": "Level",
+      "description": "critical or warning"
+     },
+     "title": {
+      "type": "string",
+      "title": "Title"
+     },
+     "says": {
+      "type": "string",
+      "title": "Says"
+     },
+     "why": {
+      "type": "string",
+      "title": "Why",
+      "description": "no_answer, or http_ and the status"
+     },
+     "tries": {
+      "type": "integer",
+      "title": "Tries",
+      "description": "Of 5 at most"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "level",
+     "title",
+     "says",
+     "why",
+     "tries"
+    ],
+    "title": "NotSent"
    },
    "RunView": {
     "properties": {

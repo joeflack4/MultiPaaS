@@ -11,13 +11,14 @@ HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 HEADER_VALUE = re.compile(r"[\t\x20-\x7e]*")
 
 
-def secure_address(value: str) -> str:
+def secure_address(value: str, query: bool = False) -> str:
+    """`query`: a query string may be part of it, and it's kept as it is."""
     parts = urlsplit(value)
     if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in LOCAL):
         raise ValueError("needs https, except on this computer")
-    if parts.query or parts.fragment or parts.username:
+    if (parts.query and not query) or parts.fragment or parts.username is not None:
         raise ValueError("needs a plain address")
-    return value.rstrip("/")
+    return value if query else value.rstrip("/")
 
 
 def header_pairs(value: str) -> Dict[str, str]:

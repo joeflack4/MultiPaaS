@@ -128,6 +128,50 @@ All of these are recorded and shown today.
 - **[Google's advice on alerts](https://sre.google/workbook/alerting-on-slos/):** a budget of errors over 30 days. Its fast alerts need many
   requests: with 10 an hour and a goal of 99.9 %, one failure uses 13.9 % of the month's budget. So we count runs, and an alert needs at least three.
 
+## Alerts sent to you
+
+The report's alerts show on the dashboard. Set an address, and each new one is also sent there. It's off unless you set it.
+
+```
+AGENTS_ALERT_URL=https://hooks.example.com/services/...
+AGENTS_ALERT_KIND=chat
+AGENTS_ALERT_TOKEN=...
+```
+
+| `AGENTS_ALERT_KIND` | For | Sends |
+|---|---|---|
+| `chat` (if nothing is said) | A chat's incoming webhook, such as Slack's | `{"text": "..."}` |
+| `ntfy` | Your phone, through [ntfy](https://ntfy.sh): the address is the topic's | The text, with a title and a priority (high if urgent) |
+| `json` | Anything else | `{"client", "alerts": [{"id", "level", "title", "says"}], "dashboard", "text"}` |
+
+- **The address is a secret,** as anyone who knows it can often write to it. It has to be https, except on this computer, and may have a query.
+  `AGENTS_ALERT_TOKEN`, if set, is sent as a bearer token. Neither is logged. No redirect is followed, no proxy from the environment is used, and a
+  send is given up after 10 seconds.
+- **What a message holds:** fixed words, numbers, the client's name and the dashboard's address (if there is one). Never text from users, tools or
+  models, nor a company, a user, a run, an agent or a tool. So "an agent got worse" doesn't say which one: the dashboard does. All new alerts of one
+  check go in one message.
+- **Also what the dashboard hides:** the alert about the cost limit says how much of it is used, also if `AGENTS_DASHBOARD_SHOWS` hides the limit.
+- **Once.** An alert is sent when it begins. It's over only when a check misses it and none has seen it for an hour: one that goes and comes back
+  sooner isn't sent again. If it gets more urgent meanwhile, that isn't sent either. Nothing is sent when it's over. An agent that gets worse counts
+  for itself. With several copies of the service and a database, one of them sends it. In memory, a restart forgets what was sent.
+- **If it can't be sent,** that's any answer but 2xx, or none. It's tried 5 times at most, after 1, 5, 15 and 60 minutes, while the alert holds.
+  Meanwhile the dashboard and the report show **Alerts couldn't be sent**, and the log says why in a word (`http_404`, `no_answer`).
+- **It can arrive twice:** an alert is noted as sent only after the receiver took it. If the service stops in between, or the receiver is too slow
+  to answer, it's sent again.
+
+### When the service sleeps
+
+The service looks about once a minute, beside the runs. A copy that sleeps between requests looks at nothing, so call it on a schedule:
+
+```
+curl -X POST -H "Authorization: Bearer $AGENTS_APP_KEY" -d '' https://agents.example.com/v1/alerts/check
+```
+
+It looks once and answers with `found` (what holds), `sent` (what this call sent) and `not_sent` (with `why` and `tries`). Calls at the same time
+don't send twice. It answers 404 if no address is set. With [Cloud Scheduler](https://cloud.google.com/scheduler/docs), make an HTTP job: method
+POST, that address, the header `Authorization: Bearer <app key>`, and the body `{}`. Whoever may read the job can read the key, which opens the
+whole API, so keep that to the people who may have it. Tries after a failure then come no sooner than the schedule.
+
 ## Send it to your own tools
 
 Set an address, and each ended run is also sent to it with [OpenTelemetry's protocol](https://opentelemetry.io/docs/specs/otlp/) (OTLP over HTTP,
