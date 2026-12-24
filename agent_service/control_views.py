@@ -349,8 +349,9 @@ async def metrics(service: Service, wanted: MetricsQuery) -> Json:
             "at": (start + step * n).isoformat(), **{end: sum(fact["status"] == end for fact in own) for end in ("done", "failed", "stopped")},
             "refused": sum(fact["status"] == "done" and fact["outcome"] == "refused" for fact in own),
             "handed_over": sum(report.ending(fact) == "handed_over" for fact in own),
-            # Always 0 here: a run can't end as a success that the app's check refused. Without a check nobody knows, so it isn't said
-            **({"unconfirmed": sum(fact["status"] == "done" and fact["confirmed"] is False for fact in own)} if checks else {}),
+            # Without a check nobody knows, so neither is said. The first is always 0 here: a run can't end as a success that the check refused
+            **({"unconfirmed": sum(fact["status"] == "done" and fact["confirmed"] is False for fact in own),
+                "refused_claims": sum(fact["status"] == "done" and fact["refused_claims"] > 0 for fact in own)} if checks else {}),
             "cost_usd": sum(fact["usd"] for fact in own), "tokens_in": sum(call["in"] for fact in own for call in fact["calls"]),
             "tokens_out": sum(call["out"] for fact in own for call in fact["calls"]), "seconds_p50": report.percentile(times, 0.5),
             "seconds_p95": report.percentile(times, 0.95), "tool_calls": len(uses),
