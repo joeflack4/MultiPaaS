@@ -95,7 +95,7 @@ Set at the node by the client: `connection` is `full`, `read` or `off`, and two 
 | `GET /limits` | Each limit: `value`, `file_value`, `ceiling`, and use now |
 | `GET /runs` | Short lines, newest first. Filters: `status`, `agent`, `org`, `reason_code`, `user`, `request_id`, `since` (inclusive), `until` (not inclusive), `limit` (50, at most 100), `cursor`. An unknown filter: 422 |
 | `GET /runs/{id}` | One run with its steps, **without text** |
-| `GET /metrics?from&to&bucket=hour\|day` | Runs by status, cost, tokens, time taken, tool failures. No `unconfirmed` at this node: a run here can't end as a success that the check refused |
+| `GET /metrics?from&to&bucket=hour\|day` | Runs by status, cost, tokens, time taken, tool failures. Two of them are optional: `handed_over`, the `done` runs whose outcome is neither a success for that agent nor `refused`, and `unconfirmed`, which is always 0 here, as a run can't end as a success that the app's check refused. It's missing if no agent has a check. If there were more than 20,000 runs, the oldest are left out, and `complete_from` says from which point on the numbers are whole |
 | `GET /changes?cursor` | What changed at the node, newest first: started, version, limits, tools, pauses, connection. With who |
 | `GET /view` | What the client sees in the node's dashboard: `parts`, each with `id`, `name`, `shown` (what holds now) and `file_shown` (what the node's settings say). And `changed_at`, `by` and `via`, or `null` if nobody changed it. Show each part by its `name`, so that a new one needs no change at Control |
 | `GET /check` | The node tests itself: database, model provider (without a paid call), the app's tools address, clock |
