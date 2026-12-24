@@ -97,6 +97,7 @@ def _line(n: int, at: str, who: str, action: str, target: str, detail: Any, befo
 class People:
     def __init__(self, pool: Any) -> None:
         self._pool = pool
+        self.switching = asyncio.Lock()  # Held while a switch is looked at and changed
 
     async def open(self) -> None:
         async with self._pool.acquire() as connection, connection.transaction():

@@ -11,14 +11,11 @@ from agent_service.config import Settings
 from agent_service.dashboard import roles
 from agent_service.dashboard.people import People, Wrong, check_password
 from agent_service.dashboard.redact import run_shown
-from agent_service.node_manager import THEM, sign
 from tests.helpers import APP_KEY, DONE, FIND, GIVE_UP, REFUND, running, says, settings
 
 HOME = "http://localhost:8080"
 PASSWORD = "correct horse battery"
 SECRET = "Zebra-9931"
-OUT, IN = "o" * 40, "i" * 40
-NODE = {"node_url": "http://localhost:9999/x", "node_out_key": OUT, "node_in_key": IN}
 
 
 class Browser:
@@ -52,7 +49,7 @@ async def dashboard(postgres, model=None, **more):
 def test_off_by_default_and_the_app_key_never_opens_it(postgres):
     async def go():
         async with running(postgres) as client:
-            for path in ("/dashboard", "/dashboard/", "/dashboard/api/me", "/node/v1/messages"):
+            for path in ("/dashboard", "/dashboard/", "/dashboard/api/me", "/control/v1/status"):
                 assert (await client.http.get(path, headers={"Authorization": ""})).status_code == 401
                 assert (await client.http.get(path)).status_code == 404
         async with dashboard(postgres) as client:
@@ -79,7 +76,7 @@ def _requests(run, other):
         ("GET", "/record", None, roles.RECORD), ("GET", "/node", None, roles.RECORD),
         ("GET", "/people", None, roles.PEOPLE), ("POST", "/people", {"name": "new.one", "role": "viewer"}, roles.PEOPLE),
         ("POST", "/people/nobody", {"role": "viewer", "see_text": False, "active": True}, roles.PEOPLE), ("POST", "/people/nobody/invite", {}, roles.PEOPLE),
-        ("POST", "/node", {"on": False, "may_write": False}, roles.SETTINGS), ("POST", "/node/test", {}, roles.SETTINGS),
+        ("POST", "/node", {"connection": "off", "text": False, "decisions": False}, roles.SETTINGS), ("POST", "/node/test", {}, roles.SETTINGS),
     ]
 
 
@@ -321,58 +318,8 @@ def test_the_review_list(postgres):
     asyncio.run(go())
 
 
-# The node manager
-
-def _message(kind, data=None, key=IN, sender=THEM, receiver="shop", id=None):
-    body = json.dumps({"kind": kind, "data": data or {}}).encode()
-    return {"content": body, "headers": {"Authorization": f"Bearer {sign(key, sender, receiver, body, id)}"}}
-
-
-def test_the_node_manager(postgres):
-    async def go():
-        async with dashboard(postgres, **NODE) as client:
-            sent = []
-            client.web.state.node._http = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: sent.append(request) or httpx.Response(200)))
-            http, olga, path = client.http, client.who["olga"], "/node/v1/messages"
-
-            async def tell(*args, **more):
-                return await http.post(path, **_message(*args, **more))
-            # Off: nothing in, nothing out
-            assert (await tell("ping")).status_code == 403
-            assert (await olga.post("/node/test")).json() == {"state": "off"} and not sent
-            assert (await client.who["otto"].post("/node", {"on": True, "may_write": True})).status_code == 403
-            assert (await olga.post("/node", {"on": True, "may_write": False})).status_code == 200
-            # On, and it may only read
-            assert (await tell("ping")).json()["kinds"] == ["ping", "status"]
-            assert "confirmed" in (await tell("status")).json()["values"]
-            assert (await tell("switch", {"scope": "all", "mode": "pause"})).status_code == 403
-            assert (await olga.post("/node/test")).json() == {"state": "ok"} and str(sent[0].url) == "http://localhost:9999/x/messages"
-            # Wrong keys and repeats
-            for wrong in ({"key": OUT}, {"key": APP_KEY}, {"sender": "multipaas"}, {"receiver": "other"}):
-                assert (await tell("ping", **wrong)).status_code == 401
-            assert (await http.post(path, json={"kind": "ping"})).status_code == 401
-            changed = _message("ping")
-            assert (await http.post(path, content=b'{"kind": "status"}', headers=changed["headers"])).status_code == 401
-            assert (await tell("ping", id="same-message")).status_code == 200 and (await tell("ping", id="same-message")).status_code == 409
-            assert (await tell("nothing")).status_code == 422
-            # It may write: only stricter, and never undo what a person set
-            await olga.post("/node", {"on": True, "may_write": True})
-            assert (await tell("switch", {"scope": "all", "mode": "pause"})).status_code == 200
-            assert (await tell("switch", {"scope": "all", "mode": None})).status_code == 200
-            await olga.post("/switch", {"scope": "agent:support", "mode": "pause"})
-            assert (await tell("switch", {"scope": "agent:support", "mode": None})).status_code == 422
-            assert (await tell("switch", {"scope": "tool:support/refund_order", "mode": "on"})).status_code == 422
-            assert {line["who"] for line in await client.people.record() if line["action"] == "switch"} == {THEM, "olga"}
-            shown = (await olga.get("/node")).json()
-            assert shown["on"] and shown["last_in"] and shown["last_out"]
-            # Its keys open nothing else
-            assert (await http.get("/v1/runs", headers={"Authorization": f"Bearer {IN}", "X-Org-Id": "o"})).status_code == 401
-    asyncio.run(go())
-
-
 def test_settings_that_dont_fit():
-    for more in ({"dashboard_url": HOME}, {"dashboard_url": "http://agents.example.com", "database_url": "x"}, {**NODE},
-                 {"dashboard_url": HOME, "database_url": "x", "node_url": HOME}, {"dashboard_url": HOME, "database_url": "x", **NODE, "node_in_key": OUT}):
+    for more in ({"dashboard_url": HOME}, {"dashboard_url": "http://agents.example.com", "database_url": "x"}):
         with pytest.raises(ValueError):
             settings(**more)
     assert settings(dashboard_url="").dashboard_url is None and isinstance(settings(), Settings)

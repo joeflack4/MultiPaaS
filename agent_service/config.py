@@ -1,11 +1,45 @@
 """Settings for one client's copy of the service, from the environment."""
+import base64
+import json
+import re
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Dict, Literal, Optional, Tuple
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from multipaas.engine.settings import CLIENT, EngineSettings, check_key, secure_address
+
+
+NAME = re.compile(r"[A-Za-z0-9_.-]{1,120}")  # A node's id, or a key's
+
+
+def _key(value: Any) -> bytes:
+    """32 bytes as base64url."""
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}=?", value):
+        raise ValueError
+    return base64.urlsafe_b64decode(value.rstrip("=") + "=")
+
+
+def public_keys(text: str) -> Dict[str, bytes]:
+    try:
+        given = json.loads(text)
+        if not isinstance(given, dict) or not given or not all(NAME.fullmatch(kid) for kid in given):
+            raise ValueError
+        return {kid: _key(value) for kid, value in given.items()}
+    except (ValueError, RecursionError):
+        raise ValueError('control_public_keys needs {"kid": "base64url of 32 bytes"}') from None
+
+
+def event_key(text: str) -> Tuple[str, bytes]:
+    """(kid, the private 32 bytes)"""
+    try:
+        given = json.loads(text)
+        if not isinstance(given, dict) or set(given) != {"kid", "key"} or not NAME.fullmatch(given["kid"]):
+            raise ValueError
+        return given["kid"], _key(given["key"])
+    except (ValueError, TypeError, RecursionError):
+        raise ValueError('control_event_key needs {"kid": "...", "key": "base64url of 32 bytes"}') from None
 
 
 class Settings(EngineSettings, BaseSettings):
@@ -23,21 +57,49 @@ class Settings(EngineSettings, BaseSettings):
     # The dashboard for people. Off without an address: https://this-service.example.com. It needs a database
     dashboard_url: Optional[str] = None
     dashboard_note: str = Field("", max_length=200)  # Shown on top of each page, also before signing in
-    # A node manager service (node_manager.py). All three, or none. An owner also has to switch it on in the dashboard
-    node_url: Optional[str] = None
-    node_out_key: Optional[SecretStr] = None  # We sign with this
-    node_in_key: Optional[SecretStr] = None  # They sign with this
+    # MultiPaaS Control (docs/control.md). Keys and node: both or neither. They need the dashboard
+    control_public_keys: Optional[str] = None  # {"kid": "base64url of 32 bytes"}: who may sign what Control asks
+    control_node: Optional[str] = None  # This node's id
+    control_connection: Literal["off", "read", "full"] = "off"  # What holds until an owner changes it in the dashboard
+    control_url: Optional[str] = None  # Where events go. With control_event_key, or neither
+    control_event_key: Optional[SecretStr] = None  # {"kid": "...", "key": "base64url of 32 private bytes"}
 
-    @field_validator("dashboard_url", "node_url", mode="before")
+    @field_validator("dashboard_url", "control_url", mode="before")
     @classmethod
     def _optional(cls, value: Any) -> Any:
         return secure_address(value) if value else None
 
-    @field_validator("app_key", "pass_key", "node_out_key", "node_in_key")
+    @field_validator("control_public_keys", "control_node", "control_event_key", mode="before")
     @classmethod
-    def _long(cls, value: Optional[SecretStr]) -> Optional[SecretStr]:
-        if value is not None and len(value.get_secret_value()) < 32:
+    def _empty(cls, value: Any) -> Any:
+        return value or None
+
+    @field_validator("app_key", "pass_key")
+    @classmethod
+    def _long(cls, value: SecretStr) -> SecretStr:
+        if len(value.get_secret_value()) < 32:
             raise ValueError("needs at least 32 characters")
+        return value
+
+    @field_validator("control_public_keys")
+    @classmethod
+    def _public(cls, value: Optional[str]) -> Optional[str]:
+        if value:
+            public_keys(value)
+        return value
+
+    @field_validator("control_node")
+    @classmethod
+    def _node(cls, value: Optional[str]) -> Optional[str]:
+        if value and not NAME.fullmatch(value):
+            raise ValueError("has to be 1 to 120 letters, digits, dots, dashes or underscores")
+        return value
+
+    @field_validator("control_event_key")
+    @classmethod
+    def _private(cls, value: Optional[SecretStr]) -> Optional[SecretStr]:
+        if value:
+            event_key(value.get_secret_value())
         return value
 
     @field_validator("tools_url")
@@ -51,11 +113,9 @@ class Settings(EngineSettings, BaseSettings):
             raise ValueError("app_key and pass_key must differ")
         if self.dashboard_url and not self.database_url:
             raise ValueError("the dashboard needs database_url")
-        node = (self.node_url, self.node_out_key, self.node_in_key)
-        if any(node) and not (all(node) and self.dashboard_url):
-            raise ValueError("a node manager needs node_url, node_out_key, node_in_key and the dashboard")
-        keys = [key.get_secret_value() for key in (self.app_key, self.pass_key, self.node_out_key, self.node_in_key) if key]
-        if len(set(keys)) != len(keys):
-            raise ValueError("all keys must differ")
+        if bool(self.control_public_keys) != bool(self.control_node) or (self.control_node and not self.dashboard_url):
+            raise ValueError("MultiPaaS Control needs control_public_keys, control_node and the dashboard")
+        if bool(self.control_url) != bool(self.control_event_key) or (self.control_url and not self.control_node):
+            raise ValueError("events need control_url and control_event_key, and the connection to Control")
         check_key(self.model, self.model_api_key)
         return self
