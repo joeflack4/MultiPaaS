@@ -1,4 +1,5 @@
 """Works the metrics out from facts. The only place that does, for the service, the dashboard and an app with the engine inside."""
+import asyncio
 import math
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
@@ -88,7 +89,7 @@ def values(facts: Sequence[Fact], opened: Sequence[Fact], counts: Dict[str, int]
     scopes = [fact["scope"]["end"] for fact in facts if fact["scope"]]
     judged = [end for end in scopes if end != "unchecked"]
     waits = [(now - datetime.fromisoformat(run["since"])).total_seconds() for run in opened if run["status"] == "waiting_for_approval"]
-    working = [(now - datetime.fromisoformat(run["created_at"])).total_seconds() for run in opened if run["status"] == "running"]
+    working = [(now - datetime.fromisoformat(run["since"])).total_seconds() for run in opened if run["status"] == "running"]
     first = [fact["uses"][0]["ms"] for fact in facts if fact["uses"] and fact["uses"][0]["ms"] is not None]
     checked_cost = sum(fact["usd"] for fact in facts if fact["checked"])
     starts = counts.get("start", 0)
@@ -229,7 +230,7 @@ def alerts(month: Sequence[Fact], opened: Sequence[Fact], day_counts: Dict[str, 
             "oldest_wait", waiting)
     if v["stuck"]["value"]:
         add("stuck", "warning", "A run hangs", f"{v['stuck']['value']} for more than 15 minutes", "stuck",
-            [run for run in opened if run["status"] == "running" and (now - datetime.fromisoformat(run["created_at"])).total_seconds() > STUCK])
+            [run for run in opened if run["status"] == "running" and (now - datetime.fromisoformat(run["since"])).total_seconds() > STUCK])
     for id, title in (("model_errors", "The model's provider fails often"), ("backup", "A backup model answers often"),
                       ("refused_claims", "The agent often says that it's done when it isn't"), ("tool_errors", "The app's tools fail often"),
                       ("quick", "Approvals are given too fast to be read"), ("scope_unchecked", "Messages get past the off-topic check"),
@@ -268,12 +269,8 @@ async def make(records: Records, settings: EngineSettings, watch: Watch, span_da
     since = (now - timedelta(days=span_days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
     until = now + timedelta(minutes=1)
     everything = await records.facts(min(since, now - timedelta(days=OBJECTIVE_DAYS)), until)
-    inside = [fact for fact in everything if datetime.fromisoformat(fact["ended_at"]) >= since]
-    chosen = [fact for fact in inside if agent in (None, fact["agent"]) and build in (None, fact["build"])]
     opened, counted = await records.open_runs(), await records.counted(min(since, now - timedelta(days=1)), until)
-    spent = await records.spent(1)
-    today, known = sum(one["usd"] for one in spent), {fact["id"] for fact in chosen}
-    ratings = [one for one in await records.ratings(since) if one["run"] in known]
+    spent, rated, builds = await records.spent(1), await records.ratings(since), await records.builds()
 
     def total(start: datetime) -> Dict[str, int]:
         sums: Counter[str] = Counter()
@@ -282,12 +279,18 @@ async def make(records: Records, settings: EngineSettings, watch: Watch, span_da
                 sums[one["name"]] += one["n"]
         return dict(sums)
 
-    shown = [run for run in opened if agent in (None, run["agent"])]
-    month = [fact for fact in everything if datetime.fromisoformat(fact["ended_at"]) > now - timedelta(days=OBJECTIVE_DAYS)]
-    return {
-        "at": now.isoformat(timespec="seconds"), "since": since.isoformat(), "days": span_days, "agent": agent, "build": build,
-        "cut_off": len(everything) >= MAX_ROWS, "runs": len(chosen), "usd_today": today, "usd_limit": settings.usd_per_day,
-        "values": values(chosen, shown, total(since), ratings, today, settings.usd_per_day, now, watch.failures),
-        "daily": days(chosen, since, until), "tables": tables(chosen), "changes": await records.builds(), "budget": budget(month),
-        "alerts": alerts(month, opened, total(now - timedelta(days=1)), today, settings.usd_per_day, now, watch.failures),
-    }
+    def work_out() -> Dict[str, Any]:
+        inside = [fact for fact in everything if datetime.fromisoformat(fact["ended_at"]) >= since]
+        chosen = [fact for fact in inside if agent in (None, fact["agent"]) and build in (None, fact["build"])]
+        today, known = sum(one["usd"] for one in spent), {fact["id"] for fact in chosen}
+        ratings = [one for one in rated if one["run"] in known]
+        shown = [run for run in opened if agent in (None, run["agent"])]
+        month = [fact for fact in everything if datetime.fromisoformat(fact["ended_at"]) > now - timedelta(days=OBJECTIVE_DAYS)]
+        return {
+            "at": now.isoformat(timespec="seconds"), "since": since.isoformat(), "days": span_days, "agent": agent, "build": build,
+            "cut_off": len(everything) >= MAX_ROWS, "runs": len(chosen), "usd_today": today, "usd_limit": settings.usd_per_day,
+            "values": values(chosen, shown, total(since), ratings, today, settings.usd_per_day, now, watch.failures),
+            "daily": days(chosen, since, until), "tables": tables(chosen), "changes": builds, "budget": budget(month),
+            "alerts": alerts(month, opened, total(now - timedelta(days=1)), today, settings.usd_per_day, now, watch.failures),
+        }
+    return await asyncio.to_thread(work_out)  # Beside the runs: with many facts it takes about a second

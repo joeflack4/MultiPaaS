@@ -39,8 +39,7 @@ async def dashboard(postgres, model=None, **more):
         client.web, client.people = web, web.state.people
         client.who = {}
         for name, role in (("vera", "viewer"), ("otto", "operator"), ("olga", "owner")):
-            await client.people.add(name, role)
-            await client.people._set_password(name, PASSWORD)
+            await client.people.sign_out(await client.people.join(await client.people.add(name, role), PASSWORD))
             browser = client.who[name] = Browser(web)
             assert (await browser.post("/sign-in", {"name": name, "password": PASSWORD})).status_code == 200
         yield client

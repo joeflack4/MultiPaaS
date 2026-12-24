@@ -1,11 +1,11 @@
 """What is kept beside the runs: facts, counts, builds, switches, ratings and evaluations. In memory, or in Postgres.
 
-Only new tables, one new index and one new column with a default, so a copy can go back to an older version on the same database. An app's own `Store` may leave all of this
+Only new tables, two new indexes and one new column with a default, so a copy can go back to an older version on the same database. An app's own `Store` may leave all of this
 out: then there are no metrics and no switches, and runs work as before.
 """
 import json
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Protocol, Tuple, runtime_checkable
+from typing import Any, Dict, List, Optional, Protocol, Set, Tuple, runtime_checkable
 
 Json = Dict[str, Any]
 MAX_ROWS = 20_000  # Runs in one report. Above it, the report says that it's cut off
@@ -33,7 +33,9 @@ class Records(Protocol):
     async def open_runs(self) -> List[Json]:
         """Runs that work or wait: id, org, agent, status, since, and what they wait for. No text."""
 
-    async def count(self, counts: Dict[Tuple[str, str], int]) -> None: ...
+    async def count(self, id: str, counts: Dict[Tuple[str, str], int]) -> None:
+        """Add these. Doing it twice with the same id changes nothing."""
+
     async def counted(self, since: datetime, until: datetime) -> List[Json]: ...
     async def spent(self, days: int) -> List[Json]: ...
     async def keep_build(self, build: Json) -> None: ...
@@ -53,8 +55,10 @@ CREATE TABLE IF NOT EXISTS agent_facts (
     run_id text PRIMARY KEY, org_id text NOT NULL, version int NOT NULL, ended_at timestamptz NOT NULL, doc jsonb NOT NULL);
 CREATE INDEX IF NOT EXISTS agent_facts_ended ON agent_facts (ended_at DESC);
 CREATE INDEX IF NOT EXISTS agent_runs_seen ON agent_runs (seen_at);
+CREATE INDEX IF NOT EXISTS agent_runs_open ON agent_runs (created_at) WHERE status IN ('running', 'waiting_for_approval');
 CREATE TABLE IF NOT EXISTS agent_counts (
     hour timestamptz NOT NULL, name text NOT NULL, label text NOT NULL, n bigint NOT NULL, PRIMARY KEY (hour, name, label));
+CREATE TABLE IF NOT EXISTS agent_counted (id text PRIMARY KEY, at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS agent_builds (
     agent text NOT NULL, build text NOT NULL, release text NOT NULL, doc jsonb NOT NULL, first_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (agent, build, release));
@@ -70,11 +74,12 @@ CREATE TABLE IF NOT EXISTS agent_evaluations (
 """
 
 
-def _open(doc: Json) -> Json:
+def _open(doc: Json, decided: Optional[str] = None) -> Json:
+    """`decided`: when a person last decided. A run that works has done so since then, or since its start."""
     asked = doc.get("approval") or {}
     waits = doc["status"] == "waiting_for_approval"
     return {"id": doc["id"], "org": doc["org_id"], "agent": doc["agent"], "status": doc["status"],
-            "since": doc["updated_at"] if waits else doc["created_at"], "created_at": doc["created_at"],
+            "since": doc["updated_at"] if waits else decided or doc["created_at"], "created_at": doc["created_at"],
             "tool": asked.get("tool") if waits else None}
 
 
@@ -87,6 +92,7 @@ class MemoryRecords:
     def __init__(self) -> None:
         self._facts: Dict[str, Tuple[str, Json]] = {}
         self._counts: Dict[Tuple[datetime, str, str], int] = {}
+        self._counted: Set[str] = set()
         self._builds: Dict[Tuple[str, str, str], Json] = {}
         self._switches: Dict[str, Json] = {}
         self._ratings: Dict[Tuple[str, str], Json] = {}
@@ -106,9 +112,12 @@ class MemoryRecords:
 
     async def open_runs(self) -> List[Json]:
         docs = (json.loads(row["doc"]) for row in self._runs.values())
-        return [_open(doc) for doc in docs if not doc["ended_at"]]
+        return [_open(doc, max((step["at"] for step in doc["steps"] if step["kind"] == "approval"), default=None)) for doc in docs if not doc["ended_at"]]
 
-    async def count(self, counts: Dict[Tuple[str, str], int]) -> None:
+    async def count(self, id: str, counts: Dict[Tuple[str, str], int]) -> None:
+        if id in self._counted:
+            return
+        self._counted = {*list(self._counted)[-10:], id}
         for (name, label), n in counts.items():
             key = (hour(_now()), name, label)
             self._counts[key] = self._counts.get(key, 0) + n
@@ -179,14 +188,19 @@ class PostgresRecords:
         return [{**row["doc"], "id": row["run_id"], "org": row["org_id"]} for row in rows]
 
     async def open_runs(self) -> List[Json]:
-        rows = await self._pool.fetch("SELECT doc - 'steps' - 'conversation' - 'message' AS doc FROM agent_runs "
+        rows = await self._pool.fetch("SELECT doc - 'steps' - 'conversation' - 'message' AS doc, (SELECT max(step->>'at') "
+                                      "FROM jsonb_array_elements(doc->'steps') step WHERE step->>'kind' = 'approval') AS decided FROM agent_runs "
                                       "WHERE status IN ('running', 'waiting_for_approval') ORDER BY created_at LIMIT 1000")
-        return [_open(row["doc"]) for row in rows]
+        return [_open(row["doc"], row["decided"]) for row in rows]
 
-    async def count(self, counts: Dict[Tuple[str, str], int]) -> None:
-        await self._pool.executemany(
-            "INSERT INTO agent_counts (hour, name, label, n) VALUES (date_trunc('hour', now()), $1, $2, $3) "
-            "ON CONFLICT (hour, name, label) DO UPDATE SET n = agent_counts.n + $3", [(name, label, n) for (name, label), n in counts.items()])
+    async def count(self, id: str, counts: Dict[Tuple[str, str], int]) -> None:
+        async with self._pool.acquire() as connection, connection.transaction():
+            if not await connection.fetchval("INSERT INTO agent_counted (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id", id):
+                return
+            await connection.execute("DELETE FROM agent_counted WHERE at < now() - interval '1 day'")
+            await connection.executemany(  # In one order, so that two copies of the service don't wait for each other
+                "INSERT INTO agent_counts (hour, name, label, n) VALUES (date_trunc('hour', now()), $1, $2, $3) "
+                "ON CONFLICT (hour, name, label) DO UPDATE SET n = agent_counts.n + $3", [(name, label, n) for (name, label), n in sorted(counts.items())])
 
     async def counted(self, since: datetime, until: datetime) -> List[Json]:
         rows = await self._pool.fetch("SELECT hour, name, label, n FROM agent_counts WHERE hour >= $1 AND hour < $2 ORDER BY hour", hour(since), until)

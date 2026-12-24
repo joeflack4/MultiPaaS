@@ -71,6 +71,8 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
                 app.state.service.watch.count("wrong_key")
                 return JSONResponse({"error": "Wrong or missing key"}, 401)
             if request.method == "POST":
+                if "transfer-encoding" in request.headers:  # Such a request can be longer than its Content-Length says
+                    return JSONResponse({"error": "Content-Length is needed, and no Transfer-Encoding"}, 411)
                 length = request.headers.get("content-length", "")
                 if not length.isdigit():
                     return JSONResponse({"error": "Content-Length is missing"}, 411)

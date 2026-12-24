@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import uuid
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Tuple
@@ -45,6 +46,7 @@ class Watch:
         self.release = settings.release or "unknown"
         self.export: Optional[Exporter] = None
         self._counts: Counter[Tuple[str, str]] = Counter()
+        self._saving: Optional[Tuple[str, Dict[Tuple[str, str], int]]] = None  # Counts on their way, with an id. Saving them twice changes nothing
         self._ended = asyncio.Event()
         self._task: Optional[asyncio.Task[None]] = None
         self._one = asyncio.Lock()
@@ -117,13 +119,11 @@ class Watch:
         if not self.records:
             return
         async with self._one:
-            counts, self._counts = self._counts, Counter()
-            if counts:
-                try:
-                    await self.records.count(dict(counts))
-                except Exception:
-                    self._counts.update(counts)
-                    raise
+            while self._saving or self._counts:
+                if not self._saving:
+                    self._saving, self._counts = (uuid.uuid4().hex, dict(self._counts)), Counter()
+                await self.records.count(*self._saving)  # If this fails or is cut off, the same ones are sent again
+                self._saving = None
             while True:
                 runs = await self.records.without_facts(facts.VERSION, self._everything, BATCH)
                 made = [(run["id"], run["org_id"], self._derive(run)) for run in runs]

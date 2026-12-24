@@ -15,7 +15,7 @@ async def change_switch(service: Service, people: People, who: str, may_undo: bo
     """Anybody who may switch can make things stricter. Raises ValueError if it can't be, and NotAllowed.
 
     Loosening: a person of the client needs to have set it, or `may_undo`. A person of Control (`who` begins with "control:") may undo what
-    any of Control set, and never what the client set. Call it with `people.switching` held.
+    any of Control set, and never what the client set. Call it inside `people.switching()`.
     `changing` is called once it's on record, right before the switch is changed.
     """
     assert service.records

@@ -35,9 +35,10 @@ HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
                                "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 }
-Name = Annotated[str, Field(min_length=1, max_length=40)]
+Name = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[^\x00]+$")]  # Postgres can't keep the character 0
 Password = Annotated[str, Field(min_length=1, max_length=200)]
 RunId = Annotated[str, Field(pattern=api.RUN_ID)]
+Line = Annotated[Optional[int], Query(ge=1, le=2 ** 62)]
 
 
 class _Body(BaseModel):
@@ -124,6 +125,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             return 403, "This request didn't come from the dashboard"
         if request.headers.get("content-type", "").partition(";")[0].strip() != "application/json":
             return 415, "JSON is needed"
+        if "transfer-encoding" in request.headers:  # Such a request can be longer than its Content-Length says
+            return 411, "Content-Length is needed, and no Transfer-Encoding"
         length = request.headers.get("content-length", "")
         if not length.isdigit():
             return 411, "Content-Length is missing"
@@ -169,7 +172,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         """Cloud Run adds the caller's address at the end. What comes before it, the caller could have made up."""
         return (request.headers.get("x-forwarded-for", "").rsplit(",", 1)[-1].strip() or (request.client.host if request.client else "?"))[:60]
 
-    async def _tried(attempt: Awaitable[Any], who: str) -> Any:
+    async def _tried(attempt: Awaitable[Any]) -> Any:
         try:
             return await attempt
         except TooMany:
@@ -198,16 +201,13 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.post("/api/sign-in")
     async def sign_in(body: SignIn, request: Request, response: Response) -> Dict[str, Any]:
-        secret = await _tried(people().sign_in(body.name, body.password, _address(request)), body.name)
-        await people().note(body.name, "sign-in")
+        secret = await _tried(people().sign_in(body.name, body.password, _address(request)))
         give(response, secret)
         return {"ok": True}
 
     @app.post("/api/join")
     async def join(body: Join, response: Response) -> Dict[str, Any]:
-        name, secret = await people().join(body.invite, body.password)
-        await people().note(name, "joined")
-        give(response, secret)
+        give(response, await people().join(body.invite, body.password))
         return {"ok": True}
 
     @app.post("/api/sign-out")
@@ -218,8 +218,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.post("/api/password")
     async def password(body: NewPassword, request: Request, response: Response, me: Me) -> Dict[str, Any]:
-        secret = await _tried(people().new_password(me["name"], body.old, body.new, _address(request)), me["name"])
-        await people().note(me["name"], "password.change", me["name"])
+        secret = await _tried(people().new_password(me["name"], body.old, body.new, _address(request)))
         give(response, secret)
         return {"ok": True}
 
@@ -338,7 +337,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         own = service()
         assert own.records
         switches = {one["scope"]: one for one in await own.records.switches_shown()}
-        return {"all": switches.get("all"), "agents": [{
+        known = {"all", *(f"agent:{name}" for name in own.agents), *(f"tool:{name}/{tool.name}" for name, spec in own.agents.items() for tool in spec.tools)}
+        return {"all": switches.get("all"), "left_over": [one for scope, one in switches.items() if scope not in known], "agents": [{
             "agent": name, "version": spec.version, "build": own.watch.builds[name]["build"], "check": spec.check, "scope": spec.scope is not None,
             "pause": switches.get(f"agent:{name}"),
             "tools": [{"tool": tool.name, "title": tool.title, "changes": tool.changes, "evidence": tool.evidence, "file": tool.mode,
@@ -349,7 +349,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     @app.post("/api/switch")
     async def switch(body: Switch, me: Annotated[Person, may(roles.SWITCH)]) -> Dict[str, Any]:
         try:
-            async with people().switching:
+            async with people().switching():
                 await change_switch(service(), people(), me["name"], roles.UNDO in me["rights"], body.scope, body.mode)
         except NotAllowed as error:
             raise HTTPException(403, str(error)) from None
@@ -389,18 +389,18 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         return _invitation(await people().add(body.name, body.role, body.see_text))
 
     @app.post("/api/people/{name}")
-    async def change(name: str, body: ChangedPerson, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
+    async def change(name: Name, body: ChangedPerson, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
         await people().note(me["name"], "person.change", name[:40], **body.model_dump())
         await people().change(name, body.role, body.see_text, body.active)
         return {"ok": True}
 
     @app.post("/api/people/{name}/invite")
-    async def invite(name: str, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
+    async def invite(name: Name, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
         await people().note(me["name"], "person.invite", name[:40])
         return _invitation(await people().invite_again(name))
 
     @app.get("/api/record", dependencies=[may(roles.RECORD)])
-    async def record(before: Optional[int] = None) -> Dict[str, Any]:
+    async def record(before: Line = None) -> Dict[str, Any]:
         return {"lines": await people().record(100, before), "broken": await people().broken() if before is None else None}
 
     # ---- MultiPaaS Control. The browser's address stays /api/node

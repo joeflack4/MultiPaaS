@@ -821,6 +821,9 @@ async function agentsPage() {
   return ['Agents',
     h('p', {}, 'While paused, new runs end at once as stopped, working runs stop before their next step, and waiting runs keep waiting.'),
     card(h('h2', {}, 'Everything'), pauseControl('all', found.all, 'everything')),
+    found.left_over.length ? card(h('h2', {}, 'Switches without a tool'), h('p', { class: 'hint' }, 'Their agent or tool isn\u2019t in the agents file any more. If it comes back, they hold again.'),
+      found.left_over.map((held) => h('div', {}, h('p', {}, h('strong', {}, held.scope), ' ', setBy(held)),
+        mayLoosen(held) ? h('div', { class: 'actions' }, confirmButton('Remove the switch', `Remove ${held.scope}?`, () => flip(held.scope, null, 'Switch removed.'), '', held.scope)) : null))) : null,
     found.agents.map((agent) => card(
       h('h2', {}, `${words(agent.agent)} agent`),
       h('p', { class: 'hint' }, `Version ${agent.version}. ${agent.check ? 'The app checks its results.' : 'Nobody checks its results.'}${found.all ? ' Everything is paused.' : ''}`),
@@ -1055,7 +1058,7 @@ function connectionChoices(node, now, save) {
   return h('ul', { class: 'choices' }, CONNECTIONS.map(([value, name, says]) => {
     const current = value === now;
     const up = rank(value) > rank(now);
-    const work = () => save({ connection: value }, `The connection is now ${name.toLowerCase()}.`);
+    const work = () => save({ connection: value }, `The connection is now set to \u201c${name}\u201d.`);
     const key = `connection-${value}`;
     const control = !can('settings') || !node.ready || current ? null
       : up ? confirmButton(`Choose ${name}`, `Turn it up to ${name}?`, work, '', key)

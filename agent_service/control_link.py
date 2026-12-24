@@ -163,12 +163,11 @@ class Events:
             now = allowed(state)
             if state["connection"] == "off":
                 if told and told["connection"] != "off":  # The one last message
-                    await self.people.set(ANNOUNCED, now)
-                    await self._deliver([_event("connection_changed", mode="off")], last=True)
+                    if await self.people.swap(ANNOUNCED, told, now):  # Only one copy of the service says it
+                        await self._deliver([_event("connection_changed", mode="off")], last=True)
                 return
             events = []
-            if told != now:
-                await self.people.set(ANNOUNCED, now)
+            if told != now and await self.people.swap(ANNOUNCED, told, now):
                 events.append(_event("connection_changed", mode=state["connection"]))
             events += await self._due(state)
             for batch in _batches(events):
