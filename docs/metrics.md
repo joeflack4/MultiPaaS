@@ -121,3 +121,25 @@ All of these are recorded and shown today.
   duration, tokens, calls and tools for each run. They have nothing for cost, approvals or confirmed results. We add those.
 - **[Google's advice on alerts](https://sre.google/workbook/alerting-on-slos/):** a budget of errors over 30 days. Its fast alerts need many
   requests: with 10 an hour and a goal of 99.9 %, one failure uses 13.9 % of the month's budget. So we count runs, and an alert needs at least three.
+
+## Send it to your own tools
+
+Set an address, and each ended run is also sent to it with [OpenTelemetry's protocol](https://opentelemetry.io/docs/specs/otlp/) (OTLP over HTTP,
+as JSON), to `/v1/traces` and `/v1/metrics` under that address. It's off unless you set it.
+
+```
+AGENTS_OTEL_ENDPOINT=https://collector.example.com
+AGENTS_OTEL_HEADERS=authorization=Bearer%20...
+```
+
+Inside an app: `Engine(..., otel_endpoint=..., otel_headers=...)`.
+
+- **Traces:** one for each run: `invoke_agent`, with a `chat` for each model call and an `execute_tool` for each use of a tool.
+- **Metrics:** how long runs, model calls and tools took, tokens, `multipaas.runs` (by how they ended) and `multipaas.cost`. Each send holds what
+  is new since the one before (delta).
+- **Names** follow [the conventions for generative AI](https://github.com/open-telemetry/semantic-conventions-genai), v0.1.0. What they don't have,
+  such as cost, approvals and confirmed results, starts with `multipaas.`.
+- **No text.** Only numbers and fixed words. The company's id is left out, unless `AGENTS_OTEL_WITH_ORG` is on.
+- **Never in the way.** Runs don't wait for it. A send is given up after 10 seconds, or after one more try if the receiver is busy, and what is
+  given up isn't sent again. The service counts it (`export_failed`, and `export_dropped` if too much waits).
+

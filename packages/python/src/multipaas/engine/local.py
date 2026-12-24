@@ -91,13 +91,14 @@ class Engine:
 
     `agents` is your agents file, and `tools` your functions. `model` is "mock", a model's name at `model_url`, or your own
     Pydantic AI model. Runs are kept in `database_url` (Postgres), in your own `store`, or else in memory, which forgets
-    them at a restart. `rules` can make the use of a tool stricter, never looser. See the README.
+    them at a restart. With `otel_endpoint`, each ended run is also sent to your OpenTelemetry tools. `rules` can make the use of a tool stricter, never looser. See the README.
     """
 
     def __init__(self, agents: Union[str, Path], tools: Tools, *, model: Union[str, Model] = "mock",
                  model_api_key: Optional[str] = None, model_url: Optional[str] = None, backup_models: str = "",
                  model_seconds: float = 40, database_url: Optional[str] = None, store: Optional[Store] = None,
-                 limits: Optional[Limits] = None, rules: Sequence[Rule] = (), client: Optional[str] = None) -> None:
+                 limits: Optional[Limits] = None, rules: Sequence[Rule] = (), client: Optional[str] = None,
+                 otel_endpoint: Optional[str] = None, otel_headers: Optional[str] = None) -> None:
         if database_url and store:
             raise ValueError("Give database_url or store, not both")
         own = None if isinstance(model, str) else model
@@ -106,7 +107,8 @@ class Engine:
             name = "own-mock"  # "mock" would mean that calls cost nothing
         chosen: dict[str, Any] = {**(limits or Limits()).model_dump(), "model": name, "backup_models": backup_models,
                                   "model_api_key": model_api_key, "model_seconds": model_seconds,
-                                  "database_url": database_url, "client": client or tools.client_name or "app"}
+                                  "database_url": database_url, "client": client or tools.client_name or "app",
+                                  "otel_endpoint": otel_endpoint, "otel_headers": otel_headers}
         if model_url:
             chosen["model_url"] = model_url
         try:

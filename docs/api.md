@@ -205,4 +205,4 @@ Without this, only the instructions keep a shop's assistant from writing poems o
 
 ## Settings
 
-Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py), and the [limits and model](../packages/python/src/multipaas/engine/settings.py)). Needed: `CLIENT`, `AGENTS_FILE`, `TOOLS_URL`, `APP_KEY`, `PASS_KEY`. For a real model: `MODEL`, `MODEL_API_KEY`. To keep runs: `DATABASE_URL`.
+Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py), and the [limits and model](../packages/python/src/multipaas/engine/settings.py)). Needed: `CLIENT`, `AGENTS_FILE`, `TOOLS_URL`, `APP_KEY`, `PASS_KEY`. For a real model: `MODEL`, `MODEL_API_KEY`. To keep runs: `DATABASE_URL`. To send traces and metrics to [your own tools](metrics.md#send-it-to-your-own-tools): `OTEL_ENDPOINT`, `OTEL_HEADERS`, `OTEL_WITH_ORG`.

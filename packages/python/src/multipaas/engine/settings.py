@@ -1,11 +1,14 @@
 """What the engine itself needs to know: its limits and its model. The service adds its keys and addresses."""
-from typing import Optional
-from urllib.parse import urlsplit
+import re
+from typing import Dict, Optional
+from urllib.parse import unquote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 LOCAL = ("localhost", "127.0.0.1", "::1")
 CLIENT = r"^[a-z][a-z0-9-]{1,40}$"
+HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+HEADER_VALUE = re.compile(r"[\t\x20-\x7e]*")
 
 
 def secure_address(value: str) -> str:
@@ -15,6 +18,18 @@ def secure_address(value: str) -> str:
     if parts.query or parts.fragment or parts.username:
         raise ValueError("needs a plain address")
     return value.rstrip("/")
+
+
+def header_pairs(value: str) -> Dict[str, str]:
+    """"name=value,name=value", with %xx for what can't stand there, as in OTEL_EXPORTER_OTLP_HEADERS."""
+    pairs: Dict[str, str] = {}
+    for one in filter(None, (part.strip() for part in value.split(","))):
+        name, equals, given = one.partition("=")
+        name, given = name.strip(), unquote(given.strip())
+        if not (equals and HEADER_NAME.fullmatch(name) and HEADER_VALUE.fullmatch(given)):
+            raise ValueError("needs name=value,name=value")
+        pairs[name] = given
+    return pairs
 
 
 def check_key(model: str, key: Optional[SecretStr]) -> None:
@@ -35,6 +50,8 @@ class Limits(BaseModel):
 
 
 class EngineSettings(Limits):
+    model_config = ConfigDict(hide_input_in_errors=True)  # Keys and addresses must not end up in a log
+
     client: str = Field("app", pattern=CLIENT)  # Kept with each run
     release: str = Field("", pattern=r"^[A-Za-z0-9_.+-]{0,60}$")  # Which version of this code runs. Kept with each run
     model: str = "mock"  # "mock", or a model's name at model_url
@@ -43,6 +60,22 @@ class EngineSettings(Limits):
     model_api_key: Optional[SecretStr] = None
     model_seconds: float = 40
     database_url: Optional[SecretStr] = None  # Without it, runs are kept in memory and lost at a restart
+    # Where to send traces and metrics (docs/metrics.md). Without an address, nothing is sent
+    otel_endpoint: Optional[str] = Field(None, repr=False)
+    otel_headers: Optional[SecretStr] = None
+    otel_with_org: bool = False  # Also send the company's id
+
+    @field_validator("otel_endpoint")
+    @classmethod
+    def _secure_otel(cls, value: Optional[str]) -> Optional[str]:
+        return secure_address(value) if value else None
+
+    @field_validator("otel_headers")
+    @classmethod
+    def _headers(cls, value: Optional[SecretStr]) -> Optional[SecretStr]:
+        if value:
+            header_pairs(value.get_secret_value())
+        return value
 
     @field_validator("model_url")
     @classmethod

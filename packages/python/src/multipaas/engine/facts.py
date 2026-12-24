@@ -90,6 +90,12 @@ def _ms(step: Dict[str, Any], key: str = "ms") -> Optional[int]:
     return int(value) if isinstance(value, (int, float)) and value >= 0 else None
 
 
+def _at(step: Dict[str, Any], start: Any) -> Dict[str, float]:
+    """When a step began, in seconds since the run's start. It was noted when it ended."""
+    since = seconds(start, step.get("at"))
+    return {} if since is None else {"at": max(0.0, round(since - (_ms(step) or 0) / 1000, 3))}
+
+
 def derive(run: Dict[str, Any], success: Sequence[str] = ("done",), checked: bool = False) -> Dict[str, Any]:
     """`success` and `checked` are the agent's: which outcomes say that the work was done, and whether the app is asked."""
     steps: List[Dict[str, Any]] = run.get("steps") or []
@@ -100,9 +106,10 @@ def derive(run: Dict[str, Any], success: Sequence[str] = ("done",), checked: boo
         kind = step.get("kind")
         if kind == "model":
             calls.append({"model": _name(step.get("model") or run.get("model")), "ms": _ms(step), "in": step.get("tokens_in", 0),
-                          "out": step.get("tokens_out", 0), "usd": step.get("cost_usd", 0.0), "backup": step.get("backup") is True})
+                          "out": step.get("tokens_out", 0), "usd": step.get("cost_usd", 0.0), "backup": step.get("backup") is True,
+                          **_at(step, run.get("created_at"))})
         elif kind == "tool":
-            use = {"tool": _name(step.get("tool")), "end": tool_end(step), "ms": _ms(step)}
+            use = {"tool": _name(step.get("tool")), "end": tool_end(step), "ms": _ms(step), **_at(step, run.get("created_at"))}
             if step.get("app_status") in (401, 403):
                 use["denied"] = True
             uses.append(use)

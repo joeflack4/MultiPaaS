@@ -16,6 +16,7 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, Syst
 
 from multipaas.engine import models, scope
 from multipaas.engine.agents import CHECK, EVIDENCE, FINISH, REFUSED, AgentSpec, ToolSpec
+from multipaas.engine.export import Exporter
 from multipaas.engine.facts import seconds
 from multipaas.engine.calls import NOT_TEXT, ToolCaller, Unknown, action_key, clean
 from multipaas.engine.rules import ASK, Rule, judge
@@ -210,6 +211,8 @@ class Service:
 
     async def open(self) -> None:
         await self.store.open()
+        if self.settings.otel_endpoint:
+            self.watch.export = Exporter(self.settings, own_model=self._model is not None)
         self._sweeping = asyncio.create_task(self._sweep())
         self.watch.start()
 
