@@ -150,7 +150,8 @@ class Alerts:
         now = now or datetime.now(timezone.utc)
         assert self.service.records
         made = await report.make(self.service.records, self.service.settings, self.service.watch, now=now)
-        holds = {one["id"]: plain(one) for one in made["alerts"] if one["id"] != "alerts_not_sent"}
+        # The level is part of what was told, so one that turns critical is sent again
+        holds = {f"{one['id']}:{one['level']}": plain(one) for one in made["alerts"] if one["id"] != "alerts_not_sent"}
         await self.sent.hold(list(holds), now)
         mine = set(await self.sent.claim(list(holds), now))
         sent: List[Alert] = []

@@ -172,6 +172,16 @@ def test_once_when_it_begins_and_again_only_after_an_hour_without_it(database, s
     assert len(server.got) == 3
 
 
+def test_one_that_turns_critical_is_sent_again(database, server, held):
+    async def go():
+        async with running(database, alert_url=server.url) as client:
+            for minute, level, told in ((0, "warning", 1), (1, "warning", 0), (2, "critical", 1), (3, "critical", 0), (4, "warning", 0)):
+                held[:] = [one("cost_today", level)]
+                assert len((await of(client).check(at(minute))).sent) == told
+    asyncio.run(go())
+    assert len(server.got) == 2
+
+
 @pytest.mark.parametrize("status", [500, 302, 404])
 def test_a_failure_is_tried_a_few_times_and_the_owner_sees_it(database, server, held, status, caplog):
     held.append(one("waiting"))
@@ -282,8 +292,8 @@ def test_a_copy_that_stopped_while_sending_sends_again(postgres, server, held):
 
     async def go():
         async with running(postgres, alert_url=server.url) as client:
-            await of(client).sent.hold(["waiting"], at(0))
-            assert await of(client).sent.claim(["waiting"], at(0)) == ["waiting"]  # And then it's gone
+            await of(client).sent.hold(["waiting:warning"], at(0))
+            assert await of(client).sent.claim(["waiting:warning"], at(0)) == ["waiting:warning"]  # And then it's gone
             assert not (await of(client).check(at(0.5))).sent
             assert (await of(client).check(at(1))).sent
     asyncio.run(go())
