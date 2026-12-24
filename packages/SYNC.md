@@ -2,7 +2,7 @@
 
 The service moves first, and the packages follow. Never the other way round.
 
-Last synced: 2e9c06c1f9372d32063d541475b87b61b1a3b09c (2026-12-23)
+Last synced: 848b8260210225dff4dd595992c7cd05d281ebee (2026-12-23)
 
 **The service** is `agent_service/`, the engine in `packages/python/src/multipaas/engine/`, `docs/api.md`, `docs/openapi.json` and `contract/`.
 

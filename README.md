@@ -8,6 +8,15 @@ An app asks its agent service to do something. The service calls the model, appl
 
 ![A demo shop: a customer asks for a refund, a person approves it, and the order is refunded](docs/media/pr/service-v1/demo-shop.gif)
 
+## The dashboard
+
+**Live demo, with made-up data:** [jf4.dev/multipaas-demo](https://jf4.dev/multipaas-demo). It needs a sign-in, which Joe gives out.
+
+[![The overview: what waits for a person, how much was done and confirmed, and what it costs](docs/media/dashboard.png)](docs/dashboard.md)
+
+Each copy of the service can serve one: is it doing its job, what needs a person, what does it cost, and what changed. With roles, a record of who did
+what, and a way to pause agents. It's off unless it's switched on ([how](docs/dashboard.md)).
+
 ## Try it
 
 Needs Python 3.11 and Node 22.
@@ -35,5 +44,5 @@ They run twice: with runs kept in memory, and in Postgres if it's installed. The
 - [Metrics](docs/metrics.md), and [evaluations](docs/evaluations.md)
 - [Design](docs/design.md)
 - [As a package, for Python and Node](docs/packages.md)
-- [Issues](https://github.com/users/joeflack4/projects/23)
+- [Issues](https://jf4.dev/multipaas-board)
 - [Trial: Pydantic AI for the agent loop](trials/pydantic_ai_loop/README.md)
