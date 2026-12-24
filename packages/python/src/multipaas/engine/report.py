@@ -261,6 +261,12 @@ def _got_worse(month: Sequence[Fact]) -> List[Dict[str, Any]]:
     return found
 
 
+def _not_sent(n: int) -> List[Dict[str, Any]]:
+    """Shown with the other alerts, so that the owner notices. It's never sent itself."""
+    return [{"id": "alerts_not_sent", "level": "warning", "title": "Alerts couldn't be sent", "says": f"{n} of those that hold",
+             "metric": "behind", "act": "Check the alert address and its token, and look in the service's log", "runs": []}] if n else []
+
+
 async def make(records: Records, settings: EngineSettings, watch: Watch, span_days: int = 7, agent: Optional[str] = None, build: Optional[str] = None,
                now: Optional[datetime] = None) -> Dict[str, Any]:
     """The whole report. `agent` and `build` narrow everything but the alerts, the budget and what is counted for the service as a whole."""
@@ -279,6 +285,8 @@ async def make(records: Records, settings: EngineSettings, watch: Watch, span_da
                 sums[one["name"]] += one["n"]
         return dict(sums)
 
+    unsent = await watch.unsent() if watch.unsent else 0
+
     def work_out() -> Dict[str, Any]:
         inside = [fact for fact in everything if datetime.fromisoformat(fact["ended_at"]) >= since]
         chosen = [fact for fact in inside if agent in (None, fact["agent"]) and build in (None, fact["build"])]
@@ -291,6 +299,6 @@ async def make(records: Records, settings: EngineSettings, watch: Watch, span_da
             "cut_off": len(everything) >= MAX_ROWS, "runs": len(chosen), "usd_today": today, "usd_limit": settings.usd_per_day,
             "values": values(chosen, shown, total(since), ratings, today, settings.usd_per_day, now, watch.failures),
             "daily": days(chosen, since, until), "tables": tables(chosen), "changes": builds, "budget": budget(month),
-            "alerts": alerts(month, opened, total(now - timedelta(days=1)), today, settings.usd_per_day, now, watch.failures),
+            "alerts": alerts(month, opened, total(now - timedelta(days=1)), today, settings.usd_per_day, now, watch.failures) + _not_sent(unsent),
         }
     return await asyncio.to_thread(work_out)  # Beside the runs: with many facts it takes about a second

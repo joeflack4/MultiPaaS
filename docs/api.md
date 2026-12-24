@@ -15,6 +15,7 @@ Every request needs two headers: `Authorization: Bearer <app key>` and `X-Org-Id
 | `GET /v1/runs` | The company's latest runs |
 | `POST /v1/runs/{id}/decision` | Approves or refuses what waits: `approval_id`, `approve`, `by` |
 | `POST /v1/runs/{id}/stop` | Stops it: `by` |
+| `POST /v1/alerts/check` | Looks for alerts now and [sends the new ones](metrics.md#alerts-sent-to-you). No `X-Org-Id`, and an empty body |
 | `GET /api/health` | Is it up? Needs no key |
 
 - **Waiting:** add `?wait=20` to get the answer as soon as the run ends or needs a person, or after 20 seconds at most. The work goes on even when the connection closes.
@@ -209,4 +210,4 @@ A separate service can look after this one, if the client allows it. It's off un
 
 ## Settings
 
-Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py), and the [limits and model](../packages/python/src/multipaas/engine/settings.py)). Needed: `CLIENT`, `AGENTS_FILE`, `TOOLS_URL`, `APP_KEY`, `PASS_KEY`. For a real model: `MODEL`, `MODEL_API_KEY`. To keep runs: `DATABASE_URL`. To send traces and metrics to [your own tools](metrics.md#send-it-to-your-own-tools): `OTEL_ENDPOINT`, `OTEL_HEADERS`, `OTEL_WITH_ORG`.
+Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py), and the [limits and model](../packages/python/src/multipaas/engine/settings.py)). Needed: `CLIENT`, `AGENTS_FILE`, `TOOLS_URL`, `APP_KEY`, `PASS_KEY`. For a real model: `MODEL`, `MODEL_API_KEY`. To keep runs: `DATABASE_URL`. To have [alerts sent to you](metrics.md#alerts-sent-to-you): `ALERT_URL`, `ALERT_KIND`, `ALERT_TOKEN`. To send traces and metrics to [your own tools](metrics.md#send-it-to-your-own-tools): `OTEL_ENDPOINT`, `OTEL_HEADERS`, `OTEL_WITH_ORG`.

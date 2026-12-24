@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from agent_service import BEGAN, extension
+from agent_service.alerts import Alerts, Checked
 from agent_service.config import Settings
 from agent_service.control import Control, create_control_api
 from agent_service.dashboard.people import ENTER, People, Wrong
@@ -64,11 +65,16 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
         if settings.control_node:
             app.state.control = Control(settings, own, app.state.people)
             await app.state.control.open()
+        app.state.alerts = Alerts(settings, own) if settings.alert_url else None
+        if app.state.alerts:
+            await app.state.alerts.open()
         own.watch.count("start")
         own.watch.count("start_ms", n=round((time.monotonic() - BEGAN) * 1000))
         try:
             yield
         finally:
+            if app.state.alerts:
+                await app.state.alerts.close()
             if settings.control_node:
                 await app.state.control.close()
             await own.shutdown()
@@ -169,6 +175,13 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
         except Wrong as error:
             raise HTTPException(403, str(error)) from None
         return {"url": f"{settings.dashboard_url}/dashboard/#enter={secret}", "seconds": int(ENTER.total_seconds())}
+
+    @app.post("/v1/alerts/check", response_model=Checked, summary="Look for alerts now, and send the new ones")
+    async def check_alerts():
+        """For a copy that sleeps: call it on a schedule. It takes no company and no body."""
+        if not app.state.alerts:
+            raise HTTPException(404, "Alerts aren't set up")
+        return await app.state.alerts.check()
 
     if settings.dashboard_url:
         app.mount("/dashboard", create_dashboard(settings.dashboard_url, lambda: app.state.service, lambda: app.state.people,
