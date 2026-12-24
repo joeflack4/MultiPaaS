@@ -97,7 +97,7 @@ Decided by Joe ([#18](https://github.com/joeflack4/MultiPaaS/issues/18), [#14](h
 
 ### Deleting runs
 
-Both are off unless set, so a copy that is updated keeps everything as before ([how to use them](api.md#deleting-runs)). Recommended: `AGENTS_KEEP_TEXT_DAYS=30` and `AGENTS_KEEP_FACTS_DAYS=365`.
+Two settings say how long text and facts are kept. Both are off unless set, so a copy that is updated keeps everything as before ([how to use them](api.md#deleting-runs)). Recommended: `AGENTS_KEEP_TEXT_DAYS=30` and `AGENTS_KEEP_FACTS_DAYS=365`.
 
 - Text means messages, answers, steps, what tools returned, evidence, user ids and the reasons people give with a rating.
 - A run that waits for a person isn't deleted. Its time starts when it ends.
