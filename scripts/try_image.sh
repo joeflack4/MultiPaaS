@@ -12,4 +12,7 @@ curl -fsS --retry 20 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$PORT/
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/v1/runs")" = 401 ] || { echo "It answers without a key"; exit 1; }
 curl -fsS -H "Authorization: Bearer $KEY" -H "X-Org-Id: o" "http://127.0.0.1:$PORT/v1/runs"; echo
 STARTED=$SECONDS; docker stop -t 10 "$ID" >/dev/null; [ $((SECONDS - STARTED)) -lt 9 ] || { echo "It doesn't stop by itself"; exit 1; }
+# And the template for a client's own node, with its own rules
+sed "s|^FROM .*|FROM $IMAGE|" template/node/Dockerfile | docker build -q --tag "$IMAGE-template" -f - template/node >/dev/null
+docker run --rm "$IMAGE-template" python -m agent_service.check | grep "Own rules: no_large_refunds"
 echo "The image works"

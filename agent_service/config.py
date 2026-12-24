@@ -51,6 +51,7 @@ class Settings(EngineSettings, BaseSettings):
 
     client: str = Field(pattern=CLIENT)
     agents_file: Path
+    extension: Optional[Path] = None  # A Python file with the client's own rules (extension.py). Off without it
     tools_url: str  # The app's address for tools. Fixed here, so that a request can't choose where data goes
     app_key: SecretStr  # The app shows this to us
     pass_key: SecretStr  # We sign each tool call's pass with this, and the app checks it
@@ -78,7 +79,7 @@ class Settings(EngineSettings, BaseSettings):
         parts_named(value)
         return value
 
-    @field_validator("control_public_keys", "control_node", "control_event_key", mode="before")
+    @field_validator("extension", "control_public_keys", "control_node", "control_event_key", mode="before")
     @classmethod
     def _empty(cls, value: Any) -> Any:
         return value or None

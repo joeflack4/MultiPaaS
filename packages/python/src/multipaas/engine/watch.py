@@ -6,7 +6,7 @@ import logging
 import uuid
 from collections import Counter
 from datetime import datetime, timezone
-from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 from multipaas.engine import facts
 from multipaas.engine.agents import AgentSpec
@@ -26,7 +26,7 @@ def _hash(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:12]
 
 
-def build(name: str, spec: AgentSpec, settings: EngineSettings, rules: int = 0) -> Dict[str, Any]:
+def build(name: str, spec: AgentSpec, settings: EngineSettings, rules: Union[int, str] = 0) -> Dict[str, Any]:
     """A fingerprint of all that decides how an agent acts, so that numbers can be split where something changed, also if nobody raised its
     version. The parts say what changed. They are hashes, never the text."""
     whole = spec.model_dump(mode="json", exclude={"mock", "version"})
@@ -40,7 +40,7 @@ def build(name: str, spec: AgentSpec, settings: EngineSettings, rules: int = 0) 
 
 
 class Watch:
-    def __init__(self, records: Optional[Records], agents: Mapping[str, AgentSpec], settings: EngineSettings, rules: int = 0) -> None:
+    def __init__(self, records: Optional[Records], agents: Mapping[str, AgentSpec], settings: EngineSettings, rules: Union[int, str] = 0) -> None:
         self.records, self._agents = records, agents
         self.builds = {name: build(name, spec, settings, rules) for name, spec in agents.items()}
         self.release = settings.release or "unknown"

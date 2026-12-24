@@ -1,6 +1,7 @@
 # The service without any client's agents. A client's own image adds its file:
 #   FROM us-central1-docker.pkg.dev/PROJECT/cloud-run-source-deploy/multipaas:COMMIT
 #   COPY agents.json /app/agents.json
+# More, such as its own rules: docs/customizing.md, and template/node to start from
 # The package with the engine, as one file to install
 FROM python:3.11-slim AS package
 COPY packages/python /source

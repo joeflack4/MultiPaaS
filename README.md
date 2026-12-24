@@ -43,6 +43,7 @@ They run twice: with runs kept in memory, and in Postgres if it's installed. The
 - [The dashboard](docs/dashboard.md): sign-in, roles, pausing agents
 - [Metrics](docs/metrics.md), and [evaluations](docs/evaluations.md)
 - [Design](docs/design.md)
+- [How a client makes a node their own](docs/customizing.md)
 - [As a package, for Python and Node](docs/packages.md)
 - [Issues](https://jf4.dev/multipaas-board)
 - [Trial: Pydantic AI for the agent loop](trials/pydantic_ai_loop/README.md)

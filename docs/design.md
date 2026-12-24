@@ -42,7 +42,7 @@ app can run inside itself ([packages](packages.md)). The rest is a plan.
 
 `version` is `main` unless a client needs something else:
 
-1. **A setting** or its own tools. Try this first.
+1. **A setting,** its own tools or its own rules ([how](customizing.md)). Try this first.
 2. **A fixed version:** the client stays on a known release for a while.
 3. **Its own branch:** the last resort. Each fix then has to be merged and tested there too.
 
