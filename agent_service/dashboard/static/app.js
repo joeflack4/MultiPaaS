@@ -151,10 +151,12 @@ function goodEnough(metric) {
 
 class SignedOut extends Error {}
 
+let refreshing = false; // The page asks by itself, which doesn't count as use
+
 async function api(path, body) {
   let response;
   try {
-    response = await fetch(`api/${path}`, body === undefined ? {} : { method: 'POST', headers: { 'X-Dashboard': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    response = await fetch(`api/${path}`, body === undefined ? { headers: refreshing ? { 'X-Refresh': '1' } : {} } : { method: 'POST', headers: { 'X-Dashboard': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch {
     throw new Error('The service can\u2019t be reached. Check the connection, then try again');
   }
@@ -257,7 +259,8 @@ setInterval(() => {
   if ((page !== '' && page !== 'waiting') || busy()) return;
   // Without this, refreshing would keep a sign-in alive on a screen that nobody uses
   if (Date.now() - lastUsed > me.idle_minutes * 60000) return;
-  render({ quiet: true });
+  refreshing = true;
+  render({ quiet: true }).finally(() => { refreshing = false; });
 }, 30000);
 for (const kind of ['pointerdown', 'keydown', 'scroll']) window.addEventListener(kind, () => { lastUsed = Date.now(); }, { passive: true });
 
@@ -725,15 +728,6 @@ function stepRow(step, titles, agent, wrong) {
     details.length || evidence ? h('details', { key: `step-${step.n}` }, h('summary', {}, 'Details'), pairs(details), evidence) : null);
 }
 
-// The same words as the server's list of runs. It doesn't send them for one run
-function runEnding(run) {
-  if (run.status === 'running' || run.status === 'waiting_for_approval') return run.status;
-  if (run.status !== 'done') return run.status === 'stopped' ? 'stopped' : 'failed';
-  if (run.outcome === 'refused') return 'off_topic';
-  if (run.confirmed === true) return 'confirmed';
-  return run.outcome === 'done' ? 'unchecked' : 'handed_over';
-}
-
 function ratingCard(run) {
   if (!['done', 'failed', 'stopped'].includes(run.status)) return null;
   const reasons = Object.fromEntries(WRONG);
@@ -745,7 +739,7 @@ function ratingCard(run) {
 async function oneRun(id) {
   const [run, agents] = await Promise.all([api(`runs/${encodeURIComponent(id)}`), api('agents')]);
   const titles = toolTitles(agents);
-  const ending = runEnding(run);
+  const ending = run.ending || run.status;
   const wrong = wrongStep(run, ending);
   const open = ['running', 'waiting_for_approval'].includes(run.status);
   const seconds = run.ended_at ? (new Date(run.ended_at) - new Date(run.created_at)) / 1000 : null;

@@ -129,11 +129,11 @@ class People:
         await self._pool.execute("UPDATE dash_people SET last_at = now() WHERE name = $1", name)
         return secret
 
-    async def who(self, secret: str) -> Optional[Person]:
-        """Asked for each request, so that a changed role or a removed person counts at once."""
+    async def who(self, secret: str, used: bool = True) -> Optional[Person]:
+        """Asked for each request, so that a changed role or a removed person counts at once. `used`: it was a person, and not the page itself."""
         row = await self._pool.fetchrow(
-            "UPDATE dash_sessions s SET seen_at = now() FROM dash_people p WHERE s.id = $1 AND p.name = s.name AND p.active "
-            "AND s.made_at > now() - $2::interval AND s.seen_at > now() - $3::interval RETURNING p.name, p.role, p.see_text", _sha(secret), WHOLE, IDLE)
+            "UPDATE dash_sessions s SET seen_at = CASE WHEN $4 THEN now() ELSE s.seen_at END FROM dash_people p WHERE s.id = $1 AND p.name = s.name AND p.active "
+            "AND s.made_at > now() - $2::interval AND s.seen_at > now() - $3::interval RETURNING p.name, p.role, p.see_text", _sha(secret), WHOLE, IDLE, used)
         return dict(row) if row else None
 
     async def sign_out(self, secret: str) -> None:

@@ -219,7 +219,7 @@ def alerts(month: Sequence[Fact], opened: Sequence[Fact], day_counts: Dict[str, 
         add("failing_now", "critical", "Runs are failing now", f"{len(faulty)} of {len(hour)} in the last hour", "fault_free", faulty)
     left = budget(month)
     if left["faults"] >= 3 and left["left"] < 0:
-        add("budget", "warning", "More runs failed than we allow", f"{left['faults']} of {left['runs']} in {OBJECTIVE_DAYS} days. {left['may']:.1f} may",
+        add("budget", "warning", "More runs failed than we allow", f"{left['faults']} of {left['runs']} in {OBJECTIVE_DAYS} days. {int(left['may'])} may",
             "fault_free", [fact for fact in month if fact["fault"] == "ours"])
     if v["today"]["value"] is not None and v["today"]["value"] >= 0.8:
         add("cost_today", "critical" if v["today"]["value"] >= 1 else "warning", "Today's cost limit is near", f"{v['today']['value']:.0%} used", "today")

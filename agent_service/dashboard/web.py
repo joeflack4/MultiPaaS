@@ -147,7 +147,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     async def signed_in(request: Request) -> Person:
         secret = request.cookies.get(cookie)
-        person = await people().who(secret) if secret else None
+        # A page that refreshes by itself isn't somebody using it, so it doesn't keep the sign-in alive
+        person = await people().who(secret, request.headers.get("x-refresh") != "1") if secret else None
         if not person:
             raise HTTPException(401, "Sign in first")
         return {**person, "rights": roles.rights(person)}
@@ -280,7 +281,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         if text:
             await people().note(me["name"], "run.read", id)
         ratings = [one for one in await own.records.ratings(datetime(2020, 1, 1, tzinfo=timezone.utc)) if one["run"] == id]
-        return {**run_shown(run, text), "ratings": ratings, "rated_by_me": any(one["by"] == me["name"] for one in ratings)}
+        ended = report.ending(own.watch._derive(run)) if run["status"] in facts.ENDED else None
+        return {**run_shown(run, text), "ending": ended, "ratings": ratings, "rated_by_me": any(one["by"] == me["name"] for one in ratings)}
 
     @app.post("/api/runs/{id}/decision")
     async def decide(id: RunId, body: Decision, me: Annotated[Person, may(roles.DECIDE)]) -> Dict[str, Any]:
