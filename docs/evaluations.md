@@ -66,7 +66,8 @@ both sides of the gate: the verdict stands, but other runs could as well have sa
 
 A model can answer a yes or no question about an answer, such as "Does it say that the money is on its way?". Its word counts only if it was
 measured: give `--labels` ([at least 20](../evals/shop-labels.json), each a question, an answer and what a person says is right). Below 90 %
-agreement it's shown but doesn't gate. Cohen's kappa is shown too, as a judge that always says the same can agree often. Another model than
+agreement it's shown but doesn't gate. Cohen's kappa is shown too, as a judge that always says the same can agree often. So are its two kinds
+of mistake: wrong answers that it missed, and right ones that it called wrong. Another model than
 the tested one is better, and the result says when they are the same.
 
 ## As a release gate
@@ -79,7 +80,8 @@ checks work, not how good a model is.
 ## Limits
 
 - We wrote the cases ourselves, so real people's messages will be harder. Add cases from real runs.
-- Few cases mean wide ranges: 36 of 36 runs right still only says "over 90 %". Repeats of one case are not independent, so the true range is
-  wider than shown.
+- Few cases mean wide ranges. Repeats of one case aren't independent, so the range counts cases, not runs: 16 of 16 cases right only says
+  "over 80 %".
+- A perfect result often means that the cases are too easy. Keep some with a planted fault, such as a tool that says it worked and did nothing.
 - A made-up app gives the same answer whatever it is asked. Use `arguments` to grade what was sent.
 - A small change for the worse in a few cases isn't shown by the comparison.

@@ -241,7 +241,7 @@ async def evaluate(cases: CaseSet, agents: Mapping[str, AgentSpec], *, model: Un
         trusted = len(right) >= TRUSTED_LABELS and len(right) == len(labels or []) and (agreed or 0) >= TRUSTED_AGREEMENT
         same = judging.name in {settings.model, *(name.strip() for name in settings.backup_models.split(","))}
         info = {"model": judging.name, "same_model": same, "labels": len(right), "agreement": agreed, "kappa": kappa, "gates": trusted,
-                "unknown": judged.count("unknown"), "usd": round(judging.usd, 8)}
+                "unknown": judged.count("unknown"), **eval_numbers.mistakes(said, right), "usd": round(judging.usd, 8)}
         if same:
             notes.append("The judge is the model that is tested, so it may be kind to itself")
         if not trusted:

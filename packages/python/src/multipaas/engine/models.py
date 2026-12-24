@@ -84,7 +84,9 @@ def mock(spec: AgentSpec) -> FunctionModel:
         returned = [part for message in messages if isinstance(message, ModelRequest) for part in message.parts
                     if isinstance(part, (ToolReturnPart, RetryPromptPart)) and part.tool_name != FINISH]
         failed = any(isinstance(part, RetryPromptPart) or _is_error(part.content) for part in returned)
-        refused = any(isinstance(part, RetryPromptPart) for message in messages if isinstance(message, ModelRequest) for part in message.parts)
+        # A refused claim of success comes back as the finishing tool's answer
+        refused = any(isinstance(part, RetryPromptPart) or isinstance(part, ToolReturnPart) and part.tool_name == FINISH
+                      for message in messages if isinstance(message, ModelRequest) for part in message.parts)
         if failed or refused:
             other = next(o for o in spec.outcomes if o not in spec.success)
             return _call(FINISH, {"outcome": other, "answer": "[Sample answer] I couldn't finish this, so a person should look at it."})

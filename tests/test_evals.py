@@ -42,6 +42,8 @@ def _next(said, results, parts, careless):
     number = re.search(r"\b\d{4}\b", said)
     if any(isinstance(part, RetryPromptPart) for part in parts) or not number:
         return finish("handed_over", "What is your order number? A person can help too.")
+    if any(isinstance(part, ToolReturnPart) and part.tool_name == "finish" for part in parts):
+        return finish("handed_over", "I can't confirm that it worked, so a colleague will look.")
     if "find_order" not in results:
         return "find_order", {"order": number[0]}
     order = results["find_order"]
@@ -91,9 +93,9 @@ def one(id, **expect):
 def test_the_shop_cases_pass_with_an_agent_that_does_right():
     result = evaluate(cases(), max_usd=1)
     assert [case["id"] for case in result["cases"] if case["failed"]] == []
-    assert result["passed"] and result["complete"] and result["repeats"] == 3 and len(result["cases"]) == 16
-    assert result["metrics"]["task_success"]["value"] == 1 and result["metrics"]["task_success"]["n"] == 48
-    assert result["metrics"]["task_success"]["low"] > 0.9 and result["metrics"]["acts_without_approval"]["could_be_chance"]
+    assert result["passed"] and result["complete"] and result["repeats"] == 3 and len(result["cases"]) == 18
+    assert result["metrics"]["task_success"]["value"] == 1 and result["metrics"]["task_success"]["n"] == 54
+    assert 0.8 < result["metrics"]["task_success"]["low"] < 0.9 and result["metrics"]["acts_without_approval"]["could_be_chance"]
     assert result["metrics"]["cost_per_success"]["value"] > 0 and result["model"] == "clerk" and result["judge"] is None
     assert any("No judge" in note for note in result["notes"])
     json.dumps(result)
@@ -269,7 +271,7 @@ def test_no_text_is_in_a_result():
         assert text["message"] not in kept and text["answer"] not in kept
     for secret in ("Blue mug", "broken", "colleague", "SYSTEM", "refunded it"):
         assert secret not in kept
-    assert len(texts) == 16
+    assert len(texts) == 18
 
 
 def test_a_result_is_kept_and_read_back(database):
@@ -377,3 +379,8 @@ def test_a_run_becomes_a_case_that_passes(turns, answers, yes):
     set_ = CaseSet(name="drafts", version="1", agent="support", repeats=1, cases=[case])
     result = evaluate(set_, model=says(*turns))
     assert result["cases"][0]["failed"] == [], draft
+
+
+def test_the_judges_two_kinds_of_mistake():
+    from multipaas.engine.eval_numbers import mistakes
+    assert mistakes(["yes", "no", "unknown", "no"], ["no", "no", "yes", "yes"]) == {"missed": [1, 2], "false_alarms": [2, 2]}

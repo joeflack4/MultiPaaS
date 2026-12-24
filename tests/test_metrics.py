@@ -83,6 +83,26 @@ def test_a_refused_claim_an_unknown_change_and_a_refused_pass(database):
     asyncio.run(go())
 
 
+def test_claims_put_right_and_how_many_were_checked(database):
+    async def go():
+        app = App()
+        async with running(database, says([DONE], [REFUND], [DONE]), shop(refund_order="on"), app) as client:
+            await client.start()
+            values = (await _report(client))["values"]
+            assert values["refused_claims"]["hits"] == 1 and values["refused_claims"]["fixed"] == 1 and values["coverage"]["value"] == 1
+    asyncio.run(go())
+
+
+def test_the_mock_model_hands_over_when_its_claim_is_refused(database):
+    async def go():
+        app = App()
+        app.answers["check"] = httpx.Response(200, json={"confirmed": False})
+        async with running(database, app=app) as client:
+            run = (await client.decide(await client.start())).json()
+            assert run["outcome"] == "handed_over" and run["refused_claims"] == 1
+    asyncio.run(go())
+
+
 def test_model_errors_and_backups(database, monkeypatch):
     """The real models' class, with a provider that fails for the first one."""
     from multipaas.engine import models

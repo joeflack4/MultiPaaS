@@ -17,7 +17,7 @@ OUTCOMES = ("confirmed", "unchecked", "handed_over", "off_topic", "failed", "sto
 TOP = 50
 
 
-def interval(hits: int, n: int, z: float = 1.96) -> Tuple[float, float]:
+def interval(hits: float, n: int, z: float = 1.96) -> Tuple[float, float]:
     """The range that the real rate is likely in (Wilson, 95 %). Honest for few cases, and for 0 and 100 %."""
     if not n:
         return 0.0, 1.0
@@ -94,7 +94,9 @@ def values(facts: Sequence[Fact], opened: Sequence[Fact], counts: Dict[str, int]
     starts = counts.get("start", 0)
     return {
         "confirmed": _rate("confirmed", confirmed, able),
-        "refused_claims": _rate("refused_claims", sum(fact["refused_claims"] > 0 for fact in worked), able),
+        "refused_claims": {**_rate("refused_claims", sum(fact["refused_claims"] > 0 for fact in worked), able),
+                           "fixed": sum(fact["refused_claims"] > 0 and ending(fact) == "confirmed" for fact in worked)},
+        "coverage": _rate("coverage", ends["confirmed"], ends["confirmed"] + ends["unchecked"]),
         "handed_over": _rate("handed_over", sum(ending(fact) == "handed_over" for fact in worked), able),
         "unchecked_success": _number("unchecked_success", ends["unchecked"]),
         "off_topic": _rate("off_topic", judged.count("other"), len(judged)),
@@ -112,7 +114,7 @@ def values(facts: Sequence[Fact], opened: Sequence[Fact], counts: Dict[str, int]
         "model_time": _number("model_time", percentile((call["ms"] for call in calls), 0.95), sum(call["ms"] is not None for call in calls)),
         "scope_unchecked": _rate("scope_unchecked", scopes.count("unchecked"), len(scopes)),
         "cost": _number("cost", sum(fact["usd"] for fact in facts), len(facts)),
-        "cost_confirmed": _number("cost_confirmed", checked_cost / confirmed if confirmed else None, confirmed),
+        "cost_confirmed": {**_number("cost_confirmed", checked_cost / confirmed if confirmed else None, confirmed), "spent": checked_cost},
         "today": _number("today", today / limit if limit else None),
         "limits_hit": _rate("limits_hit", sum(fact["fault"] == "limit" for fact in facts), len(facts)),
         "fault_free": _rate("fault_free", sum(fact["fault"] != "ours" for fact in facts), len(facts)),
