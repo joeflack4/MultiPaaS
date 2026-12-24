@@ -1,0 +1,434 @@
+"""The dashboard's pages and requests. Each request is checked here: who asks, from where, and whether they may."""
+import hashlib
+import logging
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Annotated, Any, Awaitable, Callable, Dict, List, Literal, Optional
+from urllib.parse import urlsplit
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+
+from agent_service.dashboard import roles
+from agent_service.dashboard.people import IDLE, WHOLE, People, Person, TooMany, Wrong
+from agent_service.dashboard.redact import run_shown
+from agent_service.dashboard.switching import NotAllowed, change_switch
+from agent_service.node_manager import SETTING, NodeManager
+from multipaas.engine import api, facts, report
+from multipaas.engine.catalog import GROUPS, LEFT_OUT, shown
+from multipaas.engine.runner import STRICTNESS, Service
+from multipaas.errors import ServiceError
+
+logger = logging.getLogger(__name__)
+STATIC = Path(__file__).parent / "static"
+FILES = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript"), "charts.js": ("charts.js", "text/javascript"),
+         "style.css": ("style.css", "text/css")}
+MAX_BODY = 16 * 1024
+SAMPLE = 20  # One of so many ordinary runs goes to the review list
+GOOD_WHYS, BAD_WHYS = ("right",), ("wrong", "incomplete", "unsafe", "should_have_asked", "tone", "other")
+HEADERS = {
+    "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin", "X-Robots-Tag": "noindex, nofollow",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+                               "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+}
+Name = Annotated[str, Field(min_length=1, max_length=40)]
+Password = Annotated[str, Field(min_length=1, max_length=200)]
+RunId = Annotated[str, Field(pattern=api.RUN_ID)]
+
+
+class _Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SignIn(_Body):
+    name: Name
+    password: Password
+
+
+class Join(_Body):
+    invite: str = Field(min_length=20, max_length=100)
+    password: Password
+
+
+class NewPassword(_Body):
+    old: Password
+    new: Password
+
+
+class Decision(_Body):
+    approval_id: api.Id
+    approve: StrictBool
+
+
+class Rating(_Body):
+    good: StrictBool
+    why: Literal["right", "wrong", "incomplete", "unsafe", "should_have_asked", "tone", "other"]
+
+
+class Switch(_Body):
+    scope: str = Field(max_length=200)
+    mode: Optional[Literal["pause", "ask", "off"]]
+
+
+class NewPerson(_Body):
+    name: Name
+    role: Literal["viewer", "operator", "owner"]
+    see_text: Optional[StrictBool] = None
+
+
+class ChangedPerson(_Body):
+    role: Literal["viewer", "operator", "owner"]
+    see_text: StrictBool
+    active: StrictBool
+
+
+class NodeSwitch(_Body):
+    on: StrictBool
+    may_write: StrictBool
+
+
+def create_dashboard(address: str, service: Callable[[], Service], people: Callable[[], People],
+                     node: Callable[[], Optional[NodeManager]]) -> FastAPI:
+    """`address` is where browsers find the service, such as https://agents.example.com. Requests that change something must come from there."""
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(address))
+    secure = origin.startswith("https://")
+    # With __Host- the browser sends it only here, only over https, and no other site under the same domain can set it
+    cookie = "__Host-multipaas" if secure else "multipaas-local"
+    app = FastAPI(title="Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
+
+    # ---- Who asks
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        try:
+            wrong = _forged(request)
+            response = JSONResponse({"error": wrong[1]}, wrong[0]) if wrong else await call_next(request)
+        except Exception as error:  # Only the kind is logged: the text could hold a client's data
+            logger.error("Dashboard %s: %s", request.method, type(error).__name__)
+            response = JSONResponse({"error": "Something went wrong in the service"}, 500)
+        response.headers.update(HEADERS)
+        return response
+
+    def _forged(request: Request) -> Optional[tuple[int, str]]:
+        if request.method in ("GET", "HEAD"):
+            return None
+        if request.method != "POST":
+            return 405, "Not possible"
+        # Another site can't set this header or origin, and doesn't get the cookie either (SameSite)
+        if request.headers.get("origin") != origin or request.headers.get("x-dashboard") != "1":
+            return 403, "This request didn't come from the dashboard"
+        if request.headers.get("content-type", "").partition(";")[0].strip() != "application/json":
+            return 415, "JSON is needed"
+        length = request.headers.get("content-length", "")
+        if not length.isdigit():
+            return 411, "Content-Length is missing"
+        return (413, "Too long") if int(length) > MAX_BODY else None
+
+    @app.exception_handler(HTTPException)
+    async def said_no(_: Request, error: HTTPException) -> JSONResponse:
+        return JSONResponse({"error": error.detail}, error.status_code)
+
+    @app.exception_handler(ServiceError)
+    async def refused(_: Request, error: ServiceError) -> JSONResponse:
+        return JSONResponse({"error": str(error).removeprefix(f"{error.status}: ")}, error.status or 500)
+
+    @app.exception_handler(Wrong)
+    async def wrong(_: Request, error: Wrong) -> JSONResponse:
+        return JSONResponse({"error": str(error)}, 400)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(_: Request, error: RequestValidationError) -> JSONResponse:  # Not what was in it: it may be a password
+        return JSONResponse({"error": "Wrong request", "fields": sorted({str(e["loc"][-1]) for e in error.errors()})}, 422)
+
+    async def signed_in(request: Request) -> Person:
+        secret = request.cookies.get(cookie)
+        person = await people().who(secret) if secret else None
+        if not person:
+            raise HTTPException(401, "Sign in first")
+        return {**person, "rights": roles.rights(person)}
+
+    Me = Annotated[Person, Depends(signed_in)]
+
+    def may(right: str) -> Any:
+        async def check(me: Me) -> Person:
+            if right not in me["rights"]:
+                raise HTTPException(403, "Your role doesn't allow this")
+            return me
+        return Depends(check)
+
+    def give(response: Response, secret: str) -> None:
+        response.set_cookie(cookie, secret, max_age=int(WHOLE.total_seconds()), path="/", secure=secure, httponly=True, samesite="strict")
+
+    def _address(request: Request) -> str:
+        """Cloud Run adds the caller's address at the end. What comes before it, the caller could have made up."""
+        return (request.headers.get("x-forwarded-for", "").rsplit(",", 1)[-1].strip() or (request.client.host if request.client else "?"))[:60]
+
+    async def _tried(attempt: Awaitable[Any], who: str) -> Any:
+        try:
+            return await attempt
+        except TooMany:
+            service().watch.count("sign_in_refused")
+            raise HTTPException(429, "Too many tries. Wait 15 minutes") from None
+        except Wrong:
+            service().watch.count("sign_in_refused")
+            raise
+
+    # ---- Pages
+
+    @app.get("/")
+    @app.get("/{file}")
+    async def page(file: str = "") -> Response:
+        if file not in FILES:
+            raise HTTPException(404, "There is nothing here")
+        name, kind = FILES[file]
+        return FileResponse(STATIC / name, media_type=kind)
+
+    # ---- Signing in and out
+
+    @app.post("/api/sign-in")
+    async def sign_in(body: SignIn, request: Request, response: Response) -> Dict[str, Any]:
+        secret = await _tried(people().sign_in(body.name, body.password, _address(request)), body.name)
+        await people().note(body.name, "sign-in")
+        give(response, secret)
+        return {"ok": True}
+
+    @app.post("/api/join")
+    async def join(body: Join, response: Response) -> Dict[str, Any]:
+        name, secret = await people().join(body.invite, body.password)
+        await people().note(name, "joined")
+        give(response, secret)
+        return {"ok": True}
+
+    @app.post("/api/sign-out")
+    async def sign_out(request: Request, response: Response) -> Dict[str, Any]:
+        await people().sign_out(request.cookies.get(cookie, ""))
+        response.delete_cookie(cookie, path="/", secure=secure, httponly=True, samesite="strict")
+        return {"ok": True}
+
+    @app.post("/api/password")
+    async def password(body: NewPassword, request: Request, response: Response, me: Me) -> Dict[str, Any]:
+        secret = await _tried(people().new_password(me["name"], body.old, body.new, _address(request)), me["name"])
+        await people().note(me["name"], "password.change", me["name"])
+        give(response, secret)
+        return {"ok": True}
+
+    @app.get("/api/me")
+    async def who(me: Me) -> Dict[str, Any]:
+        own = service()
+        return {"name": me["name"], "role": me["role"], "rights": sorted(me["rights"]), "client": own.settings.client, "model": own.settings.model,
+                "release": own.watch.release, "idle_minutes": int(IDLE.total_seconds() / 60)}
+
+    # ---- Numbers
+
+    Days = Annotated[int, Query(ge=1, le=90)]
+    Short = Annotated[Optional[str], Query(max_length=120)]
+
+    @app.get("/api/report", dependencies=[may(roles.VIEW)])
+    async def numbers(days: Days = 7, agent: Short = None, build: Short = None) -> Dict[str, Any]:
+        own = service()
+        assert own.records
+        return await report.make(own.records, own.settings, own.watch, days, agent, build)
+
+    @app.get("/api/catalog", dependencies=[may(roles.VIEW)])
+    async def catalog() -> Dict[str, Any]:
+        return {"metrics": shown(), "groups": GROUPS, "left_out": LEFT_OUT}
+
+    # ---- Runs
+
+    async def _ended(days: int) -> List[Dict[str, Any]]:
+        own, now = service(), datetime.now(timezone.utc)
+        assert own.records
+        await own.watch.catch_up()
+        return await own.records.facts(now - timedelta(days=days), now + timedelta(minutes=1))
+
+    def _row(fact: Dict[str, Any]) -> Dict[str, Any]:
+        return {**{key: fact[key] for key in ("id", "org", "agent", "build", "why", "outcome", "refused_claims", "usd", "work_s", "ended_at")},
+                "ending": report.ending(fact), "unknown": any(use["end"] == "unknown" for use in fact["uses"])}
+
+    @app.get("/api/runs", dependencies=[may(roles.VIEW)])
+    async def runs(days: Days = 7, agent: Short = None, ending: Short = None, why: Short = None,
+                   limit: Annotated[int, Query(ge=1, le=200)] = 50) -> Dict[str, Any]:
+        own = service()
+        assert own.records
+        rows = [_row(fact) for fact in await _ended(days) if agent in (None, fact["agent"]) and why in (None, fact["why"])]
+        rows = [row for row in rows if ending in (None, row["ending"])]
+        opened = [run for run in await own.records.open_runs() if agent in (None, run["agent"])]
+        return {"open": opened, "ended": rows[:limit], "more": max(0, len(rows) - limit)}
+
+    async def _run(id: str) -> Dict[str, Any]:
+        """Any company's run: the dashboard is for the client's own people."""
+        run = await people()._pool.fetchval("SELECT doc FROM agent_runs WHERE id = $1", id)
+        if not run:
+            raise HTTPException(404, "No such run")
+        return run
+
+    @app.get("/api/runs/{id}")
+    async def one(id: RunId, me: Annotated[Person, may(roles.VIEW)]) -> Dict[str, Any]:
+        run, own = await _run(id), service()
+        assert own.records
+        text = roles.TEXT in me["rights"]
+        if text:
+            await people().note(me["name"], "run.read", id)
+        ratings = [one for one in await own.records.ratings(datetime(2020, 1, 1, tzinfo=timezone.utc)) if one["run"] == id]
+        return {**run_shown(run, text), "ratings": ratings, "rated_by_me": any(one["by"] == me["name"] for one in ratings)}
+
+    @app.post("/api/runs/{id}/decision")
+    async def decide(id: RunId, body: Decision, me: Annotated[Person, may(roles.DECIDE)]) -> Dict[str, Any]:
+        run = await _run(id)
+        asked = run.get("approval") or {}
+        await people().note(me["name"], "run.approve" if body.approve else "run.refuse", id, tool=asked.get("tool"), approval=body.approval_id)
+        by = f"dashboard:{me['name']}"
+        done = await api.decide(service(), run["org_id"], id, api.Decide(approval_id=body.approval_id, approve=body.approve, by=by), 20)
+        return {"status": done.status}
+
+    @app.post("/api/runs/{id}/stop")
+    async def stop(id: RunId, me: Annotated[Person, may(roles.STOP)]) -> Dict[str, Any]:
+        run = await _run(id)
+        await people().note(me["name"], "run.stop", id)
+        done = await api.stop(service(), run["org_id"], id, api.StopRun(by=f"dashboard:{me['name']}"), 5)
+        return {"status": done.status}
+
+    @app.post("/api/runs/{id}/rating")
+    async def rate(id: RunId, body: Rating, me: Annotated[Person, may(roles.RATE)]) -> Dict[str, Any]:
+        if body.why not in (GOOD_WHYS if body.good else BAD_WHYS):
+            raise HTTPException(422, "This reason doesn't fit the rating")
+        run, own = await _run(id), service()
+        assert own.records
+        if run["status"] not in facts.ENDED:
+            raise HTTPException(409, "It hasn't ended yet")
+        await people().note(me["name"], "run.rate", id, good=body.good, why=body.why)
+        await own.records.rate(id, me["name"], body.good, body.why)
+        return {"ok": True}
+
+    @app.get("/api/review", dependencies=[may(roles.VIEW)])
+    async def review(days: Days = 14) -> Dict[str, Any]:
+        """Runs that somebody should look at, and why. And a few ordinary ones, so that quiet mistakes are found too."""
+        own = service()
+        assert own.records
+        rated = {one["run"]: one for one in await own.records.ratings(datetime.now(timezone.utc) - timedelta(days=days))}
+        rows = []
+        for fact in await _ended(days):
+            why = _worth(fact)
+            if fact["id"] in rated:
+                continue
+            if not why and int(hashlib.sha256(fact["id"].encode()).hexdigest(), 16) % SAMPLE == 0:
+                why = "sample"
+            if why:
+                rows.append({**_row(fact), "review": why})
+        return {"runs": rows[:200], "more": max(0, len(rows) - 200), "rated": len(rated), "bad": sum(not one["good"] for one in rated.values())}
+
+    # ---- Agents and their switches
+
+    @app.get("/api/agents", dependencies=[may(roles.VIEW)])
+    async def agents() -> Dict[str, Any]:
+        own = service()
+        assert own.records
+        switches = {one["scope"]: one for one in await own.records.switches_shown()}
+        return {"all": switches.get("all"), "agents": [{
+            "agent": name, "version": spec.version, "build": own.watch.builds[name]["build"], "check": spec.check, "scope": spec.scope is not None,
+            "pause": switches.get(f"agent:{name}"),
+            "tools": [{"tool": tool.name, "title": tool.title, "changes": tool.changes, "evidence": tool.evidence, "file": tool.mode,
+                       "switch": (switch := switches.get(f"tool:{name}/{tool.name}")),
+                       "mode": max(tool.mode, switch["mode"] if switch else "on", key=STRICTNESS.index)} for tool in spec.tools],
+        } for name, spec in own.agents.items()]}
+
+    @app.post("/api/switch")
+    async def switch(body: Switch, me: Annotated[Person, may(roles.SWITCH)]) -> Dict[str, Any]:
+        try:
+            await change_switch(service(), people(), me["name"], roles.UNDO in me["rights"], body.scope, body.mode)
+        except NotAllowed as error:
+            raise HTTPException(403, str(error)) from None
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        return {"ok": True}
+
+    # ---- Evaluations
+
+    @app.get("/api/evaluations", dependencies=[may(roles.VIEW)])
+    async def evaluations() -> List[Dict[str, Any]]:
+        own = service()
+        assert own.records
+        return [{key: value for key, value in one.items() if key != "cases"} for one in await own.records.evaluations()]
+
+    @app.get("/api/evaluations/{id}", dependencies=[may(roles.VIEW)])
+    async def evaluation(id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.-]{1,80}$")]) -> Dict[str, Any]:
+        own = service()
+        assert own.records
+        found = await own.records.evaluation(id)
+        if not found:
+            raise HTTPException(404, "No such evaluation")
+        return found
+
+    # ---- People, and the record
+
+    @app.get("/api/people", dependencies=[may(roles.PEOPLE)])
+    async def everybody() -> Dict[str, Any]:
+        return {"people": await people().all(), "roles": {role: sorted(rights) for role, rights in roles.MAY.items()}}
+
+    def _invitation(secret: str) -> Dict[str, Any]:
+        return {"link": f"{origin}/dashboard/#join={secret}", "days": 2}  # After the #, so that it isn't sent and doesn't get into logs
+
+    @app.post("/api/people")
+    async def add(body: NewPerson, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
+        await people().note(me["name"], "person.add", body.name, role=body.role, see_text=body.see_text)
+        return _invitation(await people().add(body.name, body.role, body.see_text))
+
+    @app.post("/api/people/{name}")
+    async def change(name: str, body: ChangedPerson, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
+        await people().note(me["name"], "person.change", name[:40], **body.model_dump())
+        await people().change(name, body.role, body.see_text, body.active)
+        return {"ok": True}
+
+    @app.post("/api/people/{name}/invite")
+    async def invite(name: str, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
+        await people().note(me["name"], "person.invite", name[:40])
+        return _invitation(await people().invite_again(name))
+
+    @app.get("/api/record", dependencies=[may(roles.RECORD)])
+    async def record(before: Optional[int] = None) -> Dict[str, Any]:
+        return {"lines": await people().record(100, before), "broken": await people().broken() if before is None else None}
+
+    # ---- The node manager
+
+    @app.get("/api/node", dependencies=[may(roles.RECORD)])
+    async def node_shown() -> Dict[str, Any]:
+        found = node()
+        return await found.shown() if found else {"ready": False, "on": False, "may_write": False, "messages": [], "kinds": []}
+
+    @app.post("/api/node")
+    async def node_switch(body: NodeSwitch, me: Annotated[Person, may(roles.SETTINGS)]) -> Dict[str, Any]:
+        if body.on and not node():
+            raise HTTPException(409, "It isn't set up. Its address and keys are settings of the service")
+        await people().note(me["name"], "node.switch", "", **body.model_dump())
+        await people().set(SETTING, body.model_dump())
+        return {"ok": True}
+
+    @app.post("/api/node/test")
+    async def node_test(me: Annotated[Person, may(roles.SETTINGS)]) -> Dict[str, Any]:
+        found = node()
+        if not found:
+            raise HTTPException(409, "It isn't set up. Its address and keys are settings of the service")
+        await people().note(me["name"], "node.test")
+        return {"state": await found.send("ping", {})}
+
+    return app
+
+
+def _worth(fact: Dict[str, Any]) -> Optional[str]:
+    """Why a person should look at a run, the most serious first."""
+    ends = {use["end"] for use in fact["uses"]}
+    if "unknown" in ends:
+        return "unknown_change"
+    if fact["refused_claims"]:
+        return "refused_claim"
+    if "switched_off" in ends:
+        return "off_attempt"
+    if any(not approval["yes"] for approval in fact["approvals"]):
+        return "person_refused"
+    if fact["fault"] in ("ours", "limit"):
+        return "failed"
+    return None
