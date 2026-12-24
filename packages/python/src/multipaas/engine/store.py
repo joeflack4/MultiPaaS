@@ -4,6 +4,8 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
+from multipaas.engine import records
+
 Run = Dict[str, Any]
 RUNNING, WAITING = "running", "waiting_for_approval"
 
@@ -58,10 +60,11 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-class MemoryStore:
+class MemoryStore(records.MemoryRecords):
     name = "memory"
 
     def __init__(self) -> None:
+        super().__init__()
         self._runs: Dict[str, Dict[str, Any]] = {}  # id: {"doc" as JSON, "worker", "seen", "stop", "made"}
         self._actions: Dict[str, Dict[str, Any]] = {}
         self._spent: Dict[Tuple[str, str], float] = {}
@@ -169,7 +172,7 @@ CREATE TABLE IF NOT EXISTS agent_spend (
 """
 
 
-class PostgresStore:
+class PostgresStore(records.PostgresRecords):
     name = "postgres"
 
     def __init__(self, url: str) -> None:
@@ -187,6 +190,7 @@ class PostgresStore:
         async with self._pool.acquire() as connection, connection.transaction():
             await connection.execute("SELECT pg_advisory_xact_lock(7241001)")  # Two copies may start at once
             await connection.execute(SCHEMA)
+            await connection.execute(records.SCHEMA)
 
     async def close(self) -> None:
         await self._pool.close()
@@ -237,7 +241,7 @@ class PostgresStore:
             run = await connection.fetchval("SELECT doc FROM agent_runs WHERE id = $1 AND org_id = $2 FOR UPDATE", id, org)
             if run and run["status"] == WAITING:
                 run = _stopped(run, "stopped", f"Stopped by {by}")
-                await connection.execute("UPDATE agent_runs SET doc = $2, status = 'stopped', approval_id = NULL WHERE id = $1", id, run)
+                await connection.execute("UPDATE agent_runs SET doc = $2, status = 'stopped', approval_id = NULL, seen_at = now() WHERE id = $1", id, run)
             elif run and run["status"] == RUNNING:
                 await connection.execute("UPDATE agent_runs SET stop = true WHERE id = $1", id)
             return run
@@ -248,7 +252,7 @@ class PostgresStore:
                 "SELECT id, doc FROM agent_runs WHERE status = 'running' AND seen_at < now() - make_interval(secs => $1) "
                 "FOR UPDATE SKIP LOCKED", float(seconds))
             for row in rows:
-                await connection.execute("UPDATE agent_runs SET doc = $2, status = 'failed', worker = '' WHERE id = $1",
+                await connection.execute("UPDATE agent_runs SET doc = $2, status = 'failed', worker = '', seen_at = now() WHERE id = $1",
                                          row["id"], _stopped(row["doc"], "failed", why))
             return len(rows)
 

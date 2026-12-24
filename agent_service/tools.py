@@ -65,7 +65,9 @@ class AppTools:
         if 400 <= response.status_code < 500 and response.status_code not in (408, 429):
             logger.info("Run %s: the app refused %s (%s)", run["id"], tool, response.status_code)
             words = answer.get("error") if isinstance(answer, dict) else None
-            raise Refused(words[:500] if isinstance(words, str) else "The app refused this")
+            no = Refused(words[:500] if isinstance(words, str) else "The app refused this")
+            no.status = response.status_code
+            raise no
         if response.status_code != 200 or not isinstance(answer, dict):
             logger.warning("Run %s: the app answered %s with %s", run["id"], tool, response.status_code)
             raise Unknown(f"status {response.status_code}")

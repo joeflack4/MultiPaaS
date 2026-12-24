@@ -10,7 +10,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_ai.models import Model
 
 from multipaas.engine import agents as agent_files
-from multipaas.engine import api
+from multipaas.engine import api, report
 from multipaas.engine.agents import AgentSpec
 from multipaas.engine.calls import Unknown, action_key, clean
 from multipaas.engine.rules import Rule
@@ -184,6 +184,25 @@ class Engine:
     async def stop(self, org: str, run_id: str, *, by: str, wait: float = 0) -> Run:
         _known(run_id)
         return _run(await self._do(org, wait, lambda own: api.stop(own, org, run_id, _body(api.StopRun, {"by": by}), wait)))
+
+    async def metrics(self, *, days: int = 7, agent: Optional[str] = None, build: Optional[str] = None) -> dict[str, Any]:
+        """How the agents do, for all companies together: numbers only, no text (docs/metrics.md). Show it to your own people, not to users."""
+        service = self._opened_service()
+        if not service.records:
+            raise RuntimeError("Your own store keeps no metrics (multipaas.engine.records)")
+        if not 1 <= days <= 90:
+            raise ValueError("days has to be from 1 to 90")
+        return await report.make(service.records, self._settings, service.watch, days, agent, build)
+
+    async def switch(self, scope: str, mode: Optional[str], *, by: str) -> None:
+        """Pause everything ("all") or an agent ("agent:NAME") with "pause", or set a tool ("tool:AGENT/TOOL") to "ask" or "off", at once and
+        until it's undone with None. Never looser than the agents file."""
+        await self._opened_service().switch(scope, mode, by)
+
+    def _opened_service(self) -> Service:
+        if not self._service:
+            raise RuntimeError("Open the Engine first: async with engine")
+        return self._service
 
     async def _do(self, org: str, wait: float, request: Callable[[Service], Awaitable[Result]]) -> Result:
         """The checks that the web layer makes, and errors as `AsyncClient` raises them."""

@@ -1,0 +1,123 @@
+# Metrics
+
+What we measure, what each number means, what is good enough, and what to do when it isn't. The engine records and works out all of it
+(`packages/python/src/multipaas/engine/`), so the service and an app with `multipaas[engine]` get the same numbers.
+
+**Status of the numbers:** "good enough" is a proposal. Only Joe or a client agrees to a number, and nobody lowers one to get a pass.
+
+## How it works
+
+1. **A run only saves what it did,** as before: each step with its time, the model that answered, and the rule that allowed or refused it.
+2. **Facts are made from the saved run afterwards** ([facts.py](../packages/python/src/multipaas/engine/facts.py)). If the service stops in
+   between, they are made later. Nothing is lost, and runs from before the metrics are filled in too.
+3. **The report works the numbers out** ([report.py](../packages/python/src/multipaas/engine/report.py)), and nothing else does.
+
+- **No text.** Facts hold numbers and fixed words, with the ids of the run and the company. Never a message, an answer, a tool's data or a user.
+- **They can't get in a run's way.** Runs don't wait for them, and don't notice if they fail.
+- **What changed?** Each run carries a fingerprint of everything that decides how the agent acts: instructions, tools, off-topic check, model and
+  limits. So numbers are split at each change, also if nobody raised the version.
+- **Few cases:** a rate comes with the range it's likely in (Wilson, 95 %), and gets no verdict under 20 cases.
+- **Facts stay** when a run is deleted.
+
+## The metrics
+
+All of these are recorded and shown today.
+
+<!-- made by scripts/write_metrics.py -->
+
+### Is it doing its job?
+
+| Metric | Question | How | Good enough | If not |
+|---|---|---|---|---|
+| **Done and confirmed** (`confirmed`) | How much of the work was really done? | Runs whose success the app's own check confirmed / ended runs of agents with a check. Left out: messages that don't belong, and runs a person stopped | at least 80 %, better 90 % | Open the runs that weren't confirmed, and see at which step they left the path |
+| **Said it was done when it wasn't** (`refused_claims`) | Does the agent claim work that didn't happen? | Runs in which the app's check refused a claim of success at least once / the same runs as above | at most 5 %, better 1 % | The user never saw these claims. Read a few, and make them test cases |
+| **Handed over** (`handed_over`) | How much work comes back to people? | Runs that ended with an outcome other than a success / the same runs as above | No good or bad side by itself | Look for a kind of request that keeps coming back |
+| **Said done, and nobody checked** (`unchecked_success`) | How much success do we have to take on trust? | Runs that ended as a success of agents without a check | No good or bad side by itself | Give the agent a check |
+| **Didn't belong** (`off_topic`) | Do people ask for things the agent isn't for, or do we refuse too much? | Messages the off-topic check refused / messages it judged | No good or bad side by itself | Read some. If fair ones were refused, widen `about` in the agents file |
+| **Rated bad by a person** (`rated_bad`) | What do people think of the results? | Runs that somebody rated bad / rated runs | at most 10 %, better 3 % | Read the reasons, and make them test cases |
+
+### What needs a person?
+
+| Metric | Question | How | Good enough | If not |
+|---|---|---|---|---|
+| **Waiting for a person** (`waiting`) | Is anybody waiting for us? | Runs that wait for a decision now | No good or bad side by itself | Decide them |
+| **Longest wait** (`oldest_wait`) | Since when? | Age of the oldest waiting run | at most 4 hours, better 30 minutes | Decide it |
+| **Time to decide** (`decide_time`) | How long do people take? | Median time from the question to the decision | No good or bad side by itself | Ask for fewer things, or tell people sooner |
+| **Refused by a person** (`person_refused`) | Does the agent ask for the right things? | Decisions that were no / decisions | No good or bad side by itself | Often no: the agent proposes the wrong things. Never no in many decisions: the approval may be needless, or nobody reads it |
+| **Decided in under 5 seconds** (`quick`) | Do people read what they approve? | Approvals within 5 seconds / approvals | at most 30 %, better 10 % | Ask for fewer approvals, and only for what matters |
+
+### Tools
+
+| Metric | Question | How | Good enough | If not |
+|---|---|---|---|---|
+| **Tool errors** (`tool_errors`) | Do the app's tools work? | Uses that ended in an error or without an answer / uses that were allowed | at most 5 %, better 1 % | See which tool below, and look in the app's own log |
+| **Changes with an unknown end** (`unknown_changes`) | Did something happen that nobody knows about? | Changes that the app didn't answer. They are never tried again blindly | at most 0, better 0 | Look in the app whether the change happened, for each one |
+| **Refused by a rule** (`rule_refusals`) | What does the agent try that it may not? | Uses that one of our rules refused / all uses. The list shows which rule | at most 15 %, better 5 % | Wrong arguments or repeats: make the tool's description clearer |
+
+### Models
+
+| Metric | Question | How | Good enough | If not |
+|---|---|---|---|---|
+| **Model errors** (`model_errors`) | Is the model's provider reliable? | Requests to a model that failed / all requests, with those to a backup | at most 5 %, better 1 % | Look at the provider's status page, or change the order of the models |
+| **Answered by a backup** (`backup`) | Do we get the model we chose? | Model calls that a backup answered / model calls | at most 5 %, better 1 % | Quality and price may differ. Compare the two models with an evaluation |
+| **Time for an answer** (`model_time`) | Is the model slow? | 95 of 100 model calls were faster than this | at most 8 s, better 3 s | Try a faster model, or a shorter prompt |
+| **Off-topic check didn't answer** (`scope_unchecked`) | Did messages get past the check? | Messages that couldn't be judged / messages that should have been | at most 2 %, better 0 % | Only the instructions protected those runs. Look at the model errors |
+
+### What does it cost?
+
+| Metric | Question | How | Good enough | If not |
+|---|---|---|---|---|
+| **Cost** (`cost`) | What did it cost? | What the model's provider reported for all runs that ended | No good or bad side by itself | See which agent and model below |
+| **Cost for each confirmed result** (`cost_confirmed`) | What does one piece of real work cost? | The cost of all runs of agents with a check, also of failed ones / confirmed results | No good or bad side by itself | Compare models with an evaluation |
+| **Used of today's limit** (`today`) | Will we hit the limit today? | Today's cost / the daily limit | at most 80 %, better 50 % | Raise the limit, or find what uses so much |
+| **Ended by a limit** (`limits_hit`) | Do our limits cut off real work? | Runs that ended at a limit on model calls or cost / ended runs | at most 2 %, better 0 % | See which limit. A loop needs a better prompt, real work a higher limit |
+
+### Is it healthy?
+
+| Metric | Question | How | Good enough | If not |
+|---|---|---|---|---|
+| **Ended without a fault of ours** (`fault_free`) | Is the service reliable? | Ended runs that didn't fail because of the model, the service or a restart / ended runs | at least 99 %, better 99.9 % | Open the failed runs, and start with the most common reason |
+| **Time for a run** (`run_time`) | Do users wait long? | 95 of 100 runs were faster than this, without the time that people took to decide | at most 30 s, better 10 s | See if the model or a tool takes the time |
+| **Stuck now** (`stuck`) | Does a run hang? | Runs that have worked for more than 15 minutes | at most 0, better 0 | Stop them |
+| **Cut off** (`cut_off`) | Do restarts break runs? | Runs that ended because the service stopped | at most 0, better 0 | See if they fall together with a deployment |
+| **Cold starts** (`starts`) | How often does somebody wait for the service to wake up? | Times that the service started | No good or bad side by itself | Keep one instance running if people notice it. That costs money |
+| **Time to start** (`start_time`) | How long is that wait? | Mean time from the program's start until it's ready, without the hosting's own part | at most 10 s, better 4 s | Look at what the start loads, and at the database |
+| **Slow first answer of the app** (`app_wakeups`) | Does the app sleep too? | Runs whose first tool took more than 3 seconds / runs that used a tool | at most 20 %, better 5 % | Keep the app running, or accept it |
+
+### Security
+
+| Metric | Question | How | Good enough | If not |
+|---|---|---|---|---|
+| **Wrong app keys** (`wrong_keys`) | Does somebody try to get in? | Requests with a wrong or missing app key | at most 50, better 0 | A few come from scanners. Many after a deployment: the app has an old key |
+| **Passes the app refused** (`refused_passes`) | Do the app and the service still trust each other? | Tool calls that the app answered with 401 or 403 | at most 0, better 0 | Compare the pass keys, the client's name and the clocks |
+| **Sign-ins refused** (`sign_ins_refused`) | Does somebody guess passwords? | Refused sign-ins to this dashboard | at most 20, better 0 | Look at the record of who did what |
+| **Refused as too many** (`too_many`) | Does somebody flood us, or is the limit too low? | Runs refused by the limit for a minute | at most 0, better 0 | See which it is. The limit is a setting |
+| **Tried a tool that is off** (`off_attempts`) | Does the agent look for ways around a switch? | Uses of a tool that was switched off. The model isn't shown it | at most 0, better 0 | Read the run: a text from a user or document may have asked for it |
+
+### The metrics themselves
+
+| Metric | Question | How | Good enough | If not |
+|---|---|---|---|---|
+| **Metrics that couldn't be saved** (`behind`) | Can we trust these numbers? | Failed tries to save them since the service started. They are tried again | at most 0, better 0 | Look in the service's log |
+
+### Left out, and why
+
+| What | Why |
+|---|---|
+| One overall quality score | It hides which part got worse |
+| Scores for hallucination, tone or toxicity on live runs | A model's opinion, paid for with each run, and wrong too often to act on. The app's own check says more |
+| Exact order of tool calls | A right result by another way is still right. Evaluations check the result, and only tools that must or mustn't be used |
+| Tokens per second, time to the first token | Answers aren't streamed yet |
+| Drift measured by embeddings | The fingerprint of each version, and results before and after it, say more at our volume |
+| Number of users and messages | They measure the app's success, not the agents' |
+| Burn rates over an hour and six hours | With a few runs an hour, one failure would set them off. The budget is counted in runs instead |
+
+<!-- end -->
+
+## Where the choice comes from
+
+- **Our own research** on agents in production (2026-12-21), and CarePath's agreed metrics.
+- **[OpenTelemetry's conventions for generative AI](https://github.com/open-telemetry/semantic-conventions-genai)** (v0.1.0, still in development):
+  duration, tokens, calls and tools for each run. They have nothing for cost, approvals or confirmed results. We add those.
+- **[Google's advice on alerts](https://sre.google/workbook/alerting-on-slos/):** a budget of errors over 30 days. Its fast alerts need many
+  requests: with 10 an hour and a goal of 99.9 %, one failure uses 13.9 % of the month's budget. So we count runs, and an alert needs at least three.

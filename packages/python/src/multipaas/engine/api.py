@@ -150,7 +150,8 @@ async def one(own: Service, org: str, id: str, wait: float) -> RunView:
 
 
 async def decide(own: Service, org: str, id: str, body: Decide, wait: float) -> RunView:
-    await view(own, org, id)
+    if own.paused(await own.switches(), (await view(own, org, id)).agent):  # It keeps waiting, and can be decided later
+        said_no(ConflictError, 409, "This agent is paused. Decide when it runs again")
     if not await own.decide(org, id, body.approval_id, body.approve, body.by):
         said_no(ConflictError, 409, "This isn't waiting for a decision")
     await own.rest(id, wait)
@@ -161,5 +162,6 @@ async def stop(own: Service, org: str, id: str, body: StopRun, wait: float) -> R
     await view(own, org, id)
     if not await own.store.stop(org, id, body.by):
         said_no(NotFoundError, 404, "No such run")
+    own.watch.ended()
     await own.rest(id, wait)
     return await view(own, org, id)

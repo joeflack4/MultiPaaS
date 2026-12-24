@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import time
 import uuid
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -15,10 +16,13 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, Syst
 
 from multipaas.engine import models, scope
 from multipaas.engine.agents import CHECK, EVIDENCE, FINISH, REFUSED, AgentSpec, ToolSpec
+from multipaas.engine.facts import seconds
 from multipaas.engine.calls import NOT_TEXT, ToolCaller, Unknown, action_key, clean
 from multipaas.engine.rules import ASK, Rule, judge
 from multipaas.engine.settings import EngineSettings
+from multipaas.engine.records import Records
 from multipaas.engine.store import RUNNING, WAITING, Run, Store
+from multipaas.engine.watch import Watch
 from multipaas.errors import Refused
 
 logger = logging.getLogger(__name__)
@@ -28,6 +32,8 @@ CUT_OFF = f"The service stopped while it worked on this. {CHECK_FIRST}"
 REPEATED = "Refused: the same question again"
 ALREADY = "Already done, so it wasn't repeated. This is the first answer"
 STRICTNESS = ("on", "ask", "off")
+PAUSED = "Paused by a person"
+SWITCHES_SECONDS = 2.0  # How old the switches may be. They are read before each step
 
 
 class Stop(Exception):
@@ -50,6 +56,10 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
+def _since(start: float) -> int:
+    return round((time.perf_counter() - start) * 1000)
+
+
 class Work:
     """One worker on one run."""
 
@@ -63,11 +73,22 @@ class Work:
         self.once = asyncio.Lock()
         self.asked: Optional[asyncio.Task] = None  # Whether the message belongs here
         self.asks = spec is not None and spec.scope is not None and service.settings.model != "mock"
+        self.switches: Dict[str, str] = {}  # What people set in the dashboard, as read before this step
+        self.tries: List[Dict[str, Any]] = []  # The models that were asked in this call, and what went wrong
+        self.asked_at = 0.0
+        self.took = 0.0  # Seconds that the app took for the tool that is considered now
+        self.app_status: Optional[int] = None  # What it answered when it refused
 
     def ask_scope(self) -> None:
         """Start the check beside the first model call. It takes no extra time unless it's the slower one."""
         if self.asks and not self.asked:
-            self.asked = asyncio.create_task(scope.check(self.service.model(self.run["agent"]), self.spec.scope, self.run["message"], self.history))
+            self.asked = asyncio.create_task(self._timed_scope())
+
+    async def _timed_scope(self) -> Tuple[Optional[str], Optional[ModelResponse], int]:
+        start = time.perf_counter()
+        models.TRIES.set([])  # Not among those of the agent's own call, which runs beside it
+        kind, response = await scope.check(self.service.model(self.run["agent"]), self.spec.scope, self.run["message"], self.history)
+        return kind, response, _since(start)
 
     async def in_scope(self) -> None:
         """Wait for the check. Nothing is used and nothing is answered before."""
@@ -76,7 +97,7 @@ class Work:
                 await self._settle_scope()
 
     async def _settle_scope(self) -> None:
-        kind, response = await asyncio.shield(self.asked)
+        kind, response, ms = await asyncio.shield(self.asked)
         self.asked, self.asks = None, False
         if kind != scope.OTHER:
             for step, words in self.held:
@@ -88,20 +109,23 @@ class Work:
             self.run.update(tokens_in=self.run["tokens_in"] + response.usage.input_tokens, tokens_out=self.run["tokens_out"] + response.usage.output_tokens,
                             cost_usd=round(self.run["cost_usd"] + cost, 8))
             await self.service.store.spend(self.run["org_id"], cost)
-        self.step(kind="scope", belongs=None if kind is None else kind == scope.BELONGS, cost_usd=cost, rule={
+        self.step(kind="scope", belongs=None if kind is None else kind == scope.BELONGS, cost_usd=cost, ms=ms, rule={
             scope.BELONGS: "Allowed: it belongs here", scope.OTHER: "Refused: it doesn't belong here",
         }.get(kind, "Not checked, so only the agent's instructions apply"))
         await self.save()
         if kind == scope.OTHER:
             raise OutOfScope
 
-    async def still_ours(self) -> None:
-        """Asked before each model call and each tool."""
+    async def still_ours(self, ending: bool = False) -> None:
+        """Asked before each model call and each tool. A pause lets a run that is `ending` say how it ended."""
         ours, stop = await self.service.store.alive(self.run["id"], self.worker)
         if not ours:
             raise Lost
         if stop:
             raise Stop("stopped", "Stopped on request")
+        self.switches = await self.service.switches()
+        if not ending and self.service.paused(self.switches, self.run["agent"]):
+            raise Stop("stopped", PAUSED)
 
     async def save(self) -> None:
         self.run["updated_at"] = now()
@@ -120,8 +144,9 @@ class Work:
         self.run["steps"].append({"n": len(self.run["steps"]) + 1, "at": now(), **details})
 
     def mode(self, tool: ToolSpec) -> str:
-        """The stricter of the agents file and what was asked for this run."""
-        return max(tool.mode, self.run.get("tools", {}).get(tool.name, "on"), key=STRICTNESS.index)
+        """The strictest of the agents file, what was asked for this run, and the switches."""
+        return max(tool.mode, self.run.get("tools", {}).get(tool.name, "on"),
+                   self.switches.get(f"tool:{self.run['agent']}/{tool.name}", "on"), key=STRICTNESS.index)
 
     def switched_off(self, name: str) -> bool:
         tool = self.spec.tool(name)
@@ -146,6 +171,39 @@ class Service:
         self._built = {name: build(spec) for name, spec in agents.items()}
         self._hosted = None if settings.model == "mock" or model else models.hosted(settings)
         self._mocks = {name: models.mock(spec) for name, spec in agents.items()} if settings.model == "mock" and not model else {}
+        self.records: Optional[Records] = store if isinstance(store, Records) else None
+        self.watch = Watch(self.records, agents, settings, len(self.rules))
+        self._switches: Tuple[float, Dict[str, str]] = (0.0, {})
+
+    async def switches(self) -> Dict[str, str]:
+        if not self.records:
+            return {}
+        read, known = self._switches
+        if not read or time.monotonic() - read > SWITCHES_SECONDS:
+            known = await self.records.switches()
+            self._switches = (time.monotonic(), known)
+        return known
+
+    @staticmethod
+    def paused(switches: Dict[str, str], agent: str) -> bool:
+        return "pause" in (switches.get("all"), switches.get(f"agent:{agent}"))
+
+    async def switch(self, scope_: str, mode: Optional[str], by: str) -> None:
+        """Pause everything ("all") or one agent ("agent:NAME"), or make a tool stricter ("tool:AGENT/TOOL"). None: as the file says again."""
+        if not self.records:
+            raise ValueError("This store keeps no switches")
+        kind, _, name = scope_.partition(":")
+        if kind == "tool":
+            agent, _, tool = name.partition("/")
+            spec = self.agents[agent].tool(tool) if agent in self.agents else None
+            if not spec:
+                raise ValueError("No such tool")
+            if mode is not None and (mode not in ("ask", "off") or STRICTNESS.index(mode) <= STRICTNESS.index(spec.mode)):
+                raise ValueError("A switch can only make a tool stricter than the agents file")
+        elif not (scope_ == "all" or (kind == "agent" and name in self.agents)) or mode not in ("pause", None):
+            raise ValueError("No such switch")
+        await self.records.switch(scope_, mode, by)
+        self._switches = (0.0, {})
 
     def model(self, agent: str) -> Any:
         return self._model or self._hosted or self._mocks[agent]
@@ -153,12 +211,14 @@ class Service:
     async def open(self) -> None:
         await self.store.open()
         self._sweeping = asyncio.create_task(self._sweep())
+        self.watch.start()
 
     async def shutdown(self) -> None:
         """Wait for the runs that are about to end, then close what was opened."""
         if self._sweeping:
             self._sweeping.cancel()
         await self.close()
+        await self.watch.stop()
         await self.tools.close()
         await self.store.close()
 
@@ -169,6 +229,7 @@ class Service:
                 ended = await self.store.cut_off(self.settings.stale_seconds, CUT_OFF)
                 if ended:
                     logger.warning("%s cut-off runs ended", ended)
+                    self.watch.ended()
             except Exception as error:
                 logger.warning("Looking for cut-off runs failed: %s", type(error).__name__)
             await asyncio.sleep(self.settings.stale_seconds / 2)
@@ -191,10 +252,13 @@ class Service:
             "status": RUNNING, "reason": None, "outcome": None, "answer": None, "confirmed": None, "refused_claims": 0, "approval": None,
             "steps": [], "model_calls": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0, "created_at": at, "updated_at": at,
             "ended_at": None, "conversation": None, "more": [], "decided": {},
+            "build": self.watch.builds[agent]["build"], "release": self.watch.release, "tries": [],
         }
         saved, new = await self.store.add(run, worker, self.settings.runs_per_minute)
         if new:
             self._go(run, worker, history=history)
+        elif not saved:
+            self.watch.count("too_many_runs")
         return saved
 
     async def decide(self, org: str, id: str, approval: str, approve: bool, by: str) -> Optional[Run]:
@@ -236,6 +300,7 @@ class Service:
             except Stop as stop:
                 run.update(status=stop.status, reason=stop.why)
             except (ModelAPIError, FallbackExceptionGroup) as error:
+                _keep_tries(work)
                 logger.warning("Run %s: the model failed (%s)", run["id"], getattr(error, "status_code", type(error).__name__))
                 run.update(status="failed", reason="The model couldn't be reached")
             except AgentRunError as error:
@@ -256,6 +321,7 @@ class Service:
             except Exception as again:
                 logger.error("Run %s: not saved either: %s", run["id"], type(again).__name__)
         finally:
+            self.watch.ended()
             beat.cancel()
             if work.asked:
                 work.asked.cancel()
@@ -281,7 +347,7 @@ class Service:
         if decision:
             approve, by = decision
             asked = run["approval"]
-            work.step(kind="approval", tool=asked["tool"], arguments=asked["arguments"], evidence=asked.get("evidence", []), approved=approve, by=by,
+            work.step(kind="approval", waited_s=seconds(run["updated_at"], now()), tool=asked["tool"], arguments=asked["arguments"], evidence=asked.get("evidence", []), approved=approve, by=by,
                       rule="A rule of the app asks for a person" if asked.get("by_rule") else "This tool is set to ask, so a person decides")
             run["decided"][asked["call"]] = approve
             run["approval"] = None
@@ -348,6 +414,8 @@ async def _limits(ctx: RunContext[Work], request_context):
         if everyone > settings.usd_per_day or company > settings.usd_per_day_per_company:
             raise Stop("failed", "Today's cost limit is reached")
     work.ask_scope()
+    work.tries, work.asked_at = [], time.perf_counter()
+    models.TRIES.set(work.tries)
     # A tool that is off isn't shown to the model. It stays known, so that a call to it is still refused and on record
     asked = request_context.model_request_parameters
     shown = [tool for tool in asked.function_tools if not work.switched_off(tool.name)]
@@ -365,12 +433,19 @@ async def _count(ctx: RunContext[Work], *, request_context, response):
         await work.pay(cost)
     words = "\n".join(part.content for part in response.parts if isinstance(part, TextPart))
     words = NOT_TEXT.sub("", words).strip()[:2000] or None  # The model's own words. They're never logged
-    work.step(kind="model", tokens_in=usage.input_tokens, tokens_out=usage.output_tokens, cost_usd=cost, text=None if work.asks else words)
+    answered = work.tries[-1]["model"] if work.tries else response.model_name or run["model"]
+    _keep_tries(work)
+    work.step(kind="model", model=answered, ms=_since(work.asked_at), backup=len({t["model"] for t in work.tries}) > 1, tokens_in=usage.input_tokens, tokens_out=usage.output_tokens, cost_usd=cost, text=None if work.asks else words)
     if work.asks and words:
         work.held.append((run["steps"][-1], words))
     await work.save()
     return response
 
+
+def _keep_tries(work: Work) -> None:
+    """Models that didn't answer. Kept with the run, for the metrics."""
+    failed = [{"model": t["model"], "error": t["error"], "ms": t["ms"], "at": now()} for t in work.tries if t["error"]]
+    work.run["tries"] = [*work.run.get("tries", []), *failed][-50:]
 
 def build(spec: AgentSpec) -> Agent:
     async def finish(ctx: RunContext[Work], outcome: str, answer: str) -> Dict[str, Any]:
@@ -408,10 +483,13 @@ async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, 
     work = ctx.deps
     await work.in_scope()
     await work.still_ours()
+    work.took, work.app_status = 0.0, None
 
     async def note(rule: str, result: Dict[str, Any], refused: bool = False, args: Optional[Dict[str, Any]] = arguments,
                    **more: Any) -> Dict[str, Any]:
-        work.step(kind="tool", tool=tool.name, arguments=args, rule=rule, refused=refused, result=result, **more)
+        if work.app_status:
+            more["app_status"] = work.app_status
+        work.step(kind="tool", tool=tool.name, arguments=args, rule=rule, refused=refused, result=result, ms=round(work.took * 1000), **more)
         await work.save()
         work.changing = False
         return result
@@ -464,7 +542,7 @@ async def _consider(ctx: RunContext[Work], tool: ToolSpec, arguments: Dict[str, 
             "error": "This was started before, and nobody knows how it ended. Read what is there now, or hand the work over"}, True)
     work.changing = True
     try:
-        result = await work.service.tools.call(work.run, tool.name, arguments)
+        result = await _call(work, tool.name, arguments)
     except Refused as no:
         await work.service.store.end_action(key, None)
         return await note("Allowed, but the app refused it", {"error": str(no)}, True)
@@ -485,10 +563,21 @@ async def _evidence(work: Work, tool: ToolSpec, arguments: Dict[str, Any]) -> Op
     return [{"check": f["check"][:200], "ok": f["ok"], "detail": str(f.get("detail") or "")[:300]} for f in facts]
 
 
+async def _call(work: Work, tool: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    start = time.perf_counter()
+    try:
+        return await work.service.tools.call(work.run, tool, arguments)
+    except Refused as no:
+        work.app_status = no.status
+        raise
+    finally:
+        work.took += time.perf_counter() - start
+
+
 async def _read(work: Work, tool: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     for last in (False, True):
         try:
-            return await work.service.tools.call(work.run, tool, arguments)
+            return await _call(work, tool, arguments)
         except Refused as no:
             return {"error": str(no)}
         except Unknown:
@@ -512,7 +601,7 @@ def _asked_before(work: Work, name: str, arguments: Dict[str, Any]) -> bool:
 
 async def _finish(work: Work, outcome: str, answer: str) -> Dict[str, Any]:
     await work.in_scope()
-    await work.still_ours()
+    await work.still_ours(ending=True)
     confirmed = None
     if outcome in work.spec.success and work.spec.check:
         check = await _read(work, CHECK, {"outcome": outcome})

@@ -36,6 +36,7 @@ class Limits(BaseModel):
 
 class EngineSettings(Limits):
     client: str = Field("app", pattern=CLIENT)  # Kept with each run
+    release: str = Field("", pattern=r"^[A-Za-z0-9_.+-]{0,60}$")  # Which version of this code runs. Kept with each run
     model: str = "mock"  # "mock", or a model's name at model_url
     backup_models: str = ""  # The same or other models at model_url, separated by commas
     model_url: str = "https://router.huggingface.co/v1"

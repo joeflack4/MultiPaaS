@@ -2,6 +2,7 @@
 import asyncio
 import hmac
 import logging
+import time
 from contextlib import asynccontextmanager
 from typing import Annotated, Dict, List, Optional
 
@@ -9,6 +10,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Reques
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from agent_service import BEGAN
 from agent_service.config import Settings
 from agent_service.tools import AppTools
 from multipaas.engine import agents as agent_files
@@ -35,6 +37,8 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
             AppTools(settings.client, settings.tools_url, settings.pass_key.get_secret_value(), settings.tool_seconds))
         await own.open()
         app.state.service = own
+        own.watch.count("start")
+        own.watch.count("start_ms", n=round((time.monotonic() - BEGAN) * 1000))
         try:
             yield
         finally:
@@ -48,6 +52,7 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
         if request.url.path != "/api/health":
             kind, _, key = request.headers.get("authorization", "").partition(" ")
             if kind.lower() != "bearer" or not hmac.compare_digest(key.encode(), settings.app_key.get_secret_value().encode()):
+                app.state.service.watch.count("wrong_key")
                 return JSONResponse({"error": "Wrong or missing key"}, 401)
             if request.method == "POST":
                 length = request.headers.get("content-length", "")

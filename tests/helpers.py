@@ -104,7 +104,8 @@ async def running(database, model=None, agents=None, app=None, clean=True, model
     store = make_store(database)
     if database and clean:
         await store.open()
-        await store._pool.execute("DROP TABLE agent_actions, agent_runs, agent_spend")
+        await store._pool.execute("DROP TABLE agent_actions, agent_runs, agent_spend, agent_facts, agent_counts, agent_builds, agent_switches, "
+                                  "agent_ratings, agent_evaluations")
         await store.close()
     tools = AppTools("shop", chosen.tools_url, PASS_KEY, chosen.tool_seconds, httpx.MockTransport(app))
     service = Service(chosen, agents or shop(), store, tools, model)

@@ -1,8 +1,10 @@
 """The language model: a hosted one with backups, or a mock that costs nothing."""
 import asyncio
 import json
+import time
+from contextvars import ContextVar
 from decimal import Decimal
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
 from openai import AsyncOpenAI
 from pydantic_ai.exceptions import ModelAPIError
@@ -17,6 +19,8 @@ from multipaas.engine.agents import FINISH, AgentSpec
 from multipaas.engine.settings import EngineSettings as Settings
 
 HIGH_PRICE = 1e-6  # Dollars for a token when the provider names no price. Too high on purpose, so that the limits hold
+# Each model that is asked in one call: its name, how long it took, and the kind of error or None. Set by the runner
+TRIES: ContextVar[Optional[List[Dict[str, Any]]]] = ContextVar("tries", default=None)
 RESERVED = 0.005  # Dollars set aside before each call, so that calls at the same time can't pass a limit together
 
 
@@ -26,11 +30,21 @@ class _PricedModel(OpenAIChatModel):
     seconds: float = 60
 
     async def request(self, *args, **more):
+        start, wrong = time.perf_counter(), None
         try:
             async with asyncio.timeout(self.seconds):
                 return await super().request(*args, **more)
         except TimeoutError as error:
+            wrong = "timeout"
             raise ModelAPIError(self.model_name, "It took too long") from error
+        except BaseException as error:
+            status = getattr(error, "status_code", None)
+            wrong = f"http_{status}" if isinstance(status, int) else type(error).__name__
+            raise
+        finally:
+            tries = TRIES.get()
+            if tries is not None:
+                tries.append({"model": self.model_name, "ms": round((time.perf_counter() - start) * 1000), "error": wrong})
 
     def _map_usage(self, response):
         usage = super()._map_usage(response)
