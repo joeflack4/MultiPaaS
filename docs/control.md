@@ -30,6 +30,7 @@ Each node gets its own two key pairs. To change keys, list the old and the new p
 - **It can't switch itself on**, or change these switches. There is no address for that.
 - **Every change and every look at text** is on the dashboard's record, with the person's name and reason, before it happens.
 - **Events** tell it that something happened (a run failed or waits, a limit is near, something was changed). They hold no message text.
+  On Cloud Run the service nearly stands still between requests, so an event can wait until the next one comes.
 
 ## Switching it off
 

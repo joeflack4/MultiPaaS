@@ -32,22 +32,27 @@ def create() -> FastAPI:
     @asynccontextmanager
     async def lifespan(web: FastAPI) -> AsyncIterator[None]:
         async with inner(web):
-            async def prepare() -> None:
-                while True:
-                    try:
-                        async with store._pool.acquire() as connection, connection.transaction():
-                            await connection.execute("SELECT pg_advisory_xact_lock(7241009)")
-                            await connection.execute("CREATE TABLE IF NOT EXISTS demo_filled (value text NOT NULL)")
-                        made = await fill(store._pool, settings)
-                        if made:
-                            logger.info("Made up %s runs", made)
-                            service.watch._everything = True
-                            service.watch.ended()
+            async def prepare(first: bool = False) -> None:
+                try:
+                    if first:
                         await keep_waiting(service)
-                    except Exception as error:
-                        logger.warning("The demo's runs couldn't be made: %s", type(error).__name__)
+                    made = await fill(store._pool, settings, only_if_empty=first)
+                    if made:
+                        logger.info("Made up %s runs", made)
+                        service.watch._everything = True
+                        service.watch.ended()
+                    if not first:
+                        await keep_waiting(service)
+                except Exception as error:
+                    logger.warning("The demo's runs couldn't be made: %s", type(error).__name__)
+
+            async def go_on() -> None:
+                while True:
+                    await prepare()
                     await asyncio.sleep(300)
-            task = asyncio.create_task(prepare())
+            # What a visitor sees at once is made before the first request. Cloud Run gives full speed at the start, and next to none between requests
+            await prepare(first=True)
+            task = asyncio.create_task(go_on())
             try:
                 yield
             finally:
