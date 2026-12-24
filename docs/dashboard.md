@@ -19,7 +19,7 @@ changed. One address and one database for each client. **Off unless it's switche
 
 **For a copy that is online already:**
 - **Use a newer image,** and set the address above. Without the address, a newer image changes nothing that people or apps can see.
-- **The database only gets new tables,** and one new index. A test goes from the version before to this one and back, on the same database, with a
+- **The database only gets new tables,** and two new indexes. A test goes from the version before to this one and back, on the same database, with a
   run that waits for approval.
 - **Runs from before are counted too,** without what wasn't recorded then, such as the time of each step.
 - **To go back:** use the older image. It ignores the new tables, and **also any pause or stricter tool set in the dashboard**. Undo it by hand first, or stop the app.
@@ -52,11 +52,11 @@ changed. One address and one database for each client. **Off unless it's switche
 
 ## How it's protected
 
-- **Passwords** have 12 characters or more, and are kept only as scrypt hashes. After 5 wrong ones, that name has to wait 15 minutes at that address.
+- **Passwords** have 12 characters or more, and are kept only as scrypt hashes. After 5 wrong ones, that name has to wait 15 minutes at that address. After 50 from anywhere, it waits everywhere.
 - **A sign-in** ends after an hour without use, and after 12 hours anyway. Only its hash is in the database.
 - **The cookie** can't be read by scripts, and isn't sent from other sites. Each change also needs the right origin and a header that other sites can't send.
 - **The app's key never opens the dashboard,** and no dashboard page or answer holds a key.
-- **The record of who did what** is written before each action. If it can't be written, the action doesn't happen. The database refuses to change or
+- **The record of who did what** is written before each action, or together with it. If it can't be written, the action doesn't happen. The database refuses to change or
   delete a line, and each line holds a hash of the one before, so a change made with the database's own password shows. It can't show that the
   last lines were cut off.
 - **Not there yet:** a second factor, and signing in with Google or Microsoft. Both are issues.
