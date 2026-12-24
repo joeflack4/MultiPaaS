@@ -377,8 +377,8 @@ def _recorded(line: Json) -> Json:
         kind, what = "connection", "Tested the connection to MultiPaaS Control"
     elif action == VIEW:
         said = [f"{word}: {', '.join(PARTS[id].name.lower() if id in PARTS else id for id in detail.get(key, []))}"
-                for key, word in (("show", "shown"), ("hide", "hidden")) if detail.get(key)]
-        what = f"Changed what the client sees. {'. '.join(said).capitalize()}"
+                for key, word in (("show", "Shown"), ("hide", "Hidden")) if detail.get(key)]
+        what = f"Changed what the client sees. {'. '.join(said)}"
     elif action.startswith("run."):
         words = {"run.approve": f"Approved {detail.get('tool') or 'a tool'} in", "run.refuse": f"Refused {detail.get('tool') or 'a tool'} in",
                  "run.stop": "Stopped", "run.rate": "Rated", "run.text": "Looked at the text of"}

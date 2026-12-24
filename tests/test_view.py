@@ -145,6 +145,8 @@ def test_control_chooses(postgres):
             now = await control.get("view")
             assert {one["id"]: (one["shown"], one["file_shown"]) for one in now["parts"]}["models"] == (False, True)
             assert now["by"] == "Joe_Person" and now["via"] == "control" and now["changed_at"]
+            assert (await control.get("changes"))["changes"][0]["what"] == (
+                "Changed what the client sees. Shown: cost in total and by day. Hidden: names of models")
             # Back to what the copy's settings say
             assert await control.done("view", "PUT", parts={"models": None}, expected={"models": False}) == {"parts": {"models": True}}
             assert (await olga.get("/me")).json()["model"] == "mock"
