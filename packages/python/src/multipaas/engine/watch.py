@@ -130,13 +130,16 @@ class Watch:
                 made = [(run["id"], run["org_id"], self._derive(run)) for run in runs]
                 if made:
                     await self.records.keep_facts(made)
-                    if self.export:
-                        # Not years of old runs at the first start
-                        self._queue([{**doc, "id": id, "org": org} for id, org, doc in made
-                                     if not self._everything or datetime.fromisoformat(doc["ended_at"]) >= self._began])
+                    self.export_made(made)
                 if len(runs) < BATCH:
                     self._everything = False
                     return
+
+    def export_made(self, made: List[Tuple[str, str, Dict[str, Any]]]) -> None:
+        if self.export:
+            # Not years of old runs at the first start
+            self._queue([{**doc, "id": id, "org": org} for id, org, doc in made
+                         if not self._everything or datetime.fromisoformat(doc["ended_at"]) >= self._began])
 
     def _derive(self, run: Dict[str, Any]) -> Dict[str, Any]:
         spec = self._agents.get(run["agent"])

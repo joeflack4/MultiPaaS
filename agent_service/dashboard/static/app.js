@@ -739,9 +739,11 @@ function stepRow(step, titles, agent, wrong) {
 function ratingCard(run) {
   if (!['done', 'failed', 'stopped'].includes(run.status)) return null;
   const reasons = Object.fromEntries(WRONG);
+  // Who rated and why goes with the text
+  const said = (one) => (run.text_deleted_at ? `${one.good ? 'Right' : 'Wrong'}, ` : `${one.by}: ${one.good ? 'Right' : `Wrong. ${reasons[one.why] || words(one.why)}`}, `);
   return card(h('h2', {}, 'Rating'),
-    run.ratings.length ? h('ul', {}, run.ratings.map((one) => h('li', {}, `${one.by}: ${one.good ? 'Right' : `Wrong. ${reasons[one.why] || words(one.why)}`}, `, when(one.at)))) : h('p', {}, 'Nobody rated this run yet.'),
-    can('rate') ? [run.rated_by_me ? h('p', { class: 'hint' }, 'A new rating replaces yours.') : null, ratingControls(run.id)] : null);
+    run.ratings.length ? h('ul', {}, run.ratings.map((one) => h('li', {}, said(one), when(one.at)))) : h('p', {}, 'Nobody rated this run.'),
+    can('rate') && !run.text_deleted_at ? [run.rated_by_me ? h('p', { class: 'hint' }, 'A new rating replaces yours.') : null, ratingControls(run.id)] : null);
 }
 
 async function oneRun(id) {
@@ -768,14 +770,15 @@ async function oneRun(id) {
       open ? h('div', { class: 'actions' },
         run.status === 'waiting_for_approval' ? link(`#/waiting?open=${run.id}`, 'See what is asked', { class: 'button primary' }) : null,
         can('stop') ? confirmButton('Stop this run', 'Stop this run?', stop, 'danger', 'stop') : null) : null),
-    card(run.text ? [
+    run.text_deleted_at ? card(h('h2', {}, 'Text deleted'),
+      h('p', {}, 'Messages, answers, steps and user ids of this run were deleted ', when(run.text_deleted_at), '. The facts above stay for the numbers.')) : card(run.text ? [
       h('h2', {}, 'What was asked'), h('blockquote', {}, run.message || DASH),
       h('h2', {}, 'What was answered'), run.answer ? h('blockquote', {}, run.answer) : h('p', {}, open ? 'No answer yet.' : 'No answer.'),
     ] : h('p', {}, 'You can\u2019t read the text of runs.')),
     ratingCard(run),
-    h('h2', {}, 'Steps'),
+    run.text_deleted_at ? null : h('h2', {}, 'Steps'),
     run.tries.length ? h('p', {}, badge('warn', 'warning', 'Model errors'), ' ', `${count(run.tries.length, 'request')} to a model failed: ${run.tries.map((one) => (one.model ? `${one.model} (${words(one.error)})` : words(one.error))).join(', ')}`) : null,
-    run.steps.length ? h('ol', { class: 'steps' }, run.steps.map((step) => stepRow(step, titles, run.agent, step.n === wrong))) : empty('No steps yet')];
+    run.text_deleted_at ? null : run.steps.length ? h('ol', { class: 'steps' }, run.steps.map((step) => stepRow(step, titles, run.agent, step.n === wrong))) : empty('No steps yet')];
 }
 
 // ---- Agents and their switches

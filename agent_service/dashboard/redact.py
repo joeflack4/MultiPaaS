@@ -6,7 +6,7 @@ from multipaas.engine import facts
 Json = Dict[str, Any]
 # Only what is named here is shown. A field that is added later stays hidden until somebody decides about it
 RUN = ("id", "agent", "agent_version", "build", "release", "model", "status", "outcome", "confirmed", "refused_claims", "model_calls", "tokens_in",
-       "tokens_out", "cost_usd", "created_at", "updated_at", "ended_at", "tools")
+       "tokens_out", "cost_usd", "created_at", "updated_at", "ended_at", "tools", "text_deleted_at")
 STEP = ("n", "at", "kind", "model", "ms", "backup", "tokens_in", "tokens_out", "cost_usd", "tool", "rule", "refused", "approved", "waited_s", "belongs",
         "outcome", "app_status")
 TEXT_RUN = ("user_id", "request_id", "message", "answer", "reason")

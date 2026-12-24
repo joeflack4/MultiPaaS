@@ -120,13 +120,18 @@ def _reason_sql(params: List[Any]) -> str:
     return f"CASE WHEN status = 'done' OR coalesce(doc->>'reason', '') = '' THEN NULL {' '.join(cases)} ELSE 'other' END"
 
 
+def _gone(run: Json) -> Json:
+    """Only for a run whose text is deleted. Control needs a user id of at least one character."""
+    return {"text_deleted_at": run["text_deleted_at"], "user_id": "deleted"} if run.get("text_deleted_at") else {}
+
+
 def _line(run: Json, created: datetime, stop: bool) -> Json:
     asked = (run.get("approval") or {}) if run["status"] == "waiting_for_approval" else {}
     return {
         **{key: run.get(key) for key in ("id", "org_id", "user_id", "agent", "agent_version", "model", "status", "outcome", "confirmed",
                                          "model_calls", "tokens_in", "tokens_out", "cost_usd", "updated_at", "ended_at")},
         "created_at": created.isoformat(), "reason_code": reason_code(run), "stopping": stop and run["status"] == "running",
-        "waiting_for": asked.get("tool"),
+        "waiting_for": asked.get("tool"), **_gone(run),
     }
 
 
@@ -226,6 +231,7 @@ def run_text(doc: Json) -> Json:
             "evidence": [{"check": one["check"], "ok": one["ok"], "detail": one["detail"]} for one in asked.get("evidence") or []]},
         "steps": [{"n": step["n"], "text": _words(step), "arguments": step.get("arguments"), "result": step.get("result")}
                   for step in doc["steps"][-500:]],
+        **({"text_deleted_at": doc["text_deleted_at"]} if doc.get("text_deleted_at") else {}),
     }
 
 

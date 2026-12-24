@@ -1,10 +1,10 @@
 """Where runs are kept: in Postgres, or in memory for a demo. Both pass the same tests (tests/test_store.py)."""
 import json
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Protocol, Tuple
 
-from multipaas.engine import records
+from multipaas.engine import facts, records, retention
 
 Run = Dict[str, Any]
 RUNNING, WAITING = "running", "waiting_for_approval"
@@ -140,20 +140,74 @@ class MemoryStore(records.MemoryRecords):
 
     async def begin_action(self, key: str, run: str) -> Optional[Dict[str, Any]]:
         if key in self._actions:
-            return json.loads(json.dumps(self._actions[key]))
-        self._actions[key] = {"state": "started", "result": None}
+            return {name: value for name, value in json.loads(json.dumps(self._actions[key])).items() if name != "run"}
+        self._actions[key] = {"state": "started", "result": None, "run": run}
         return None
 
     async def end_action(self, key: str, result: Optional[Dict[str, Any]]) -> None:
         if result is None:
             self._actions.pop(key, None)
-        else:
-            self._actions[key] = {"state": "done", "result": result}
+        elif action := self._actions.get(key):
+            row = self._runs.get(action["run"])
+            gone = row and "text_deleted_at" in json.loads(row["doc"])
+            action.update(state="done", result=None if gone else result)
 
     async def spend(self, org: str, usd: float) -> Tuple[float, float]:
         day = today()
         self._spent[day, org] = self._spent.get((day, org), 0.0) + usd
         return sum(spent for (when, _), spent in self._spent.items() if when == day), self._spent[day, org]
+
+    # ---- Deleting (retention.py)
+
+    async def with_text(self, org: str, user: Optional[str]) -> List[str]:
+        docs = (json.loads(row["doc"]) for row in self._runs.values())
+        return [doc["id"] for doc in docs if doc["org_id"] == org and "text_deleted_at" not in doc and user in (None, doc["user_id"])]
+
+    async def text_due(self, days: int, limit: int) -> List[str]:
+        return [doc["id"] for doc in self._ended_before(days) if "text_deleted_at" not in doc][:limit]
+
+    def _ended_before(self, days: int) -> List[Run]:
+        before = datetime.now(timezone.utc) - timedelta(days=days)
+        docs = (json.loads(row["doc"]) for row in self._runs.values())
+        return [doc for doc in docs if doc["status"] in facts.ENDED and datetime.fromisoformat(doc.get("ended_at") or doc["updated_at"]) < before]
+
+    async def delete_text(self, ids: List[str], derive: retention.Derive, stop: bool) -> Tuple[int, retention.Made]:
+        gone, made = 0, []
+        for id in ids:
+            row = self._runs.get(id)
+            run = json.loads(row["doc"]) if row else None
+            if not run or "text_deleted_at" in run or (run["status"] not in facts.ENDED and not stop):
+                continue
+            if run["status"] not in facts.ENDED:
+                run = _stopped(run, "stopped", "Stopped by a person")
+                row.update(worker="", stop=True)
+            known = self._facts.get(id)
+            doc = known[1] if known else None
+            if not doc or doc["v"] < facts.VERSION:
+                doc = derive(run)
+                made.append((id, run["org_id"], doc))
+            self._facts[id] = (run["org_id"], {**doc, "text_deleted": True})
+            row["doc"] = json.dumps(retention.emptied(run, _now()))
+            for action in self._actions.values():
+                if action["run"] == id:
+                    action["result"] = None
+            for n, key in enumerate([key for key in self._ratings if key[0] == id], 1):
+                self._ratings[id, f"removed-{n}"] = {**self._ratings.pop(key), "by": f"removed-{n}", "why": ""}
+            gone += 1
+        return gone, made
+
+    async def delete_due(self, days: int, limit: int) -> int:
+        before = datetime.now(timezone.utc) - timedelta(days=days)
+        runs = {doc["id"] for doc in self._ended_before(days) if "text_deleted_at" in doc}
+        old = {id for id, (_, doc) in self._facts.items() if datetime.fromisoformat(doc["ended_at"]) < before and (id in runs or id not in self._runs)}
+        for id in runs:
+            del self._runs[id]
+        for id in old | runs:
+            self._facts.pop(id, None)
+        self._actions = {key: action for key, action in self._actions.items() if action["run"] not in runs}
+        self._ratings = {key: one for key, one in self._ratings.items() if key[0] not in runs and datetime.fromisoformat(one["at"]) >= before}
+        self._counts = {key: n for key, n in self._counts.items() if key[0] >= records.hour(before)}
+        return 0  # All at once
 
 
 SCHEMA = """
@@ -167,6 +221,7 @@ CREATE INDEX IF NOT EXISTS agent_runs_running ON agent_runs (seen_at) WHERE stat
 CREATE TABLE IF NOT EXISTS agent_actions (
     key text PRIMARY KEY, run_id text NOT NULL REFERENCES agent_runs (id) ON DELETE CASCADE, state text NOT NULL, result jsonb,
     created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS agent_actions_run ON agent_actions (run_id);
 CREATE TABLE IF NOT EXISTS agent_spend (
     day date NOT NULL, org_id text NOT NULL, usd double precision NOT NULL, PRIMARY KEY (day, org_id));
 """
@@ -267,7 +322,11 @@ class PostgresStore(records.PostgresRecords):
         if result is None:
             await self._pool.execute("DELETE FROM agent_actions WHERE key = $1", key)
         else:
-            await self._pool.execute("UPDATE agent_actions SET state = 'done', result = $2 WHERE key = $1", key, result)
+            async with self._pool.acquire() as connection, connection.transaction():
+                # The run first, as when text is deleted. A result mustn't be written back after that
+                gone = await connection.fetchval("SELECT doc ? 'text_deleted_at' FROM agent_runs "
+                                                 "WHERE id = (SELECT run_id FROM agent_actions WHERE key = $1) FOR SHARE", key)
+                await connection.execute("UPDATE agent_actions SET state = 'done', result = $2 WHERE key = $1", key, None if gone else result)
 
     async def spend(self, org: str, usd: float) -> Tuple[float, float]:
         day = today()
@@ -277,6 +336,73 @@ class PostgresStore(records.PostgresRecords):
                 "INSERT INTO agent_spend (day, org_id, usd) VALUES ($1::text::date, $2, $3) "
                 "ON CONFLICT (day, org_id) DO UPDATE SET usd = agent_spend.usd + $3 RETURNING usd", day, org, float(usd))
             return await connection.fetchval("SELECT sum(usd) FROM agent_spend WHERE day = $1::text::date", day), own
+
+    # ---- Deleting (retention.py)
+
+    async def with_text(self, org: str, user: Optional[str]) -> List[str]:
+        rows = await self._pool.fetch("SELECT id FROM agent_runs WHERE org_id = $1 AND ($2::text IS NULL OR doc->>'user_id' = $2) "
+                                      "AND NOT doc ? 'text_deleted_at' ORDER BY id", org, user)
+        return [row["id"] for row in rows]
+
+    async def text_due(self, days: int, limit: int) -> List[str]:
+        rows = await self._pool.fetch(f"SELECT id FROM agent_runs WHERE {_ENDED_BEFORE} AND NOT doc ? 'text_deleted_at' "
+                                      "ORDER BY seen_at LIMIT $2", days, limit)
+        return [row["id"] for row in rows]
+
+    async def delete_text(self, ids: List[str], derive: retention.Derive, stop: bool) -> Tuple[int, retention.Made]:
+        made: retention.Made = []
+        async with self._pool.acquire() as connection, connection.transaction():
+            # The timer leaves what another copy is at. A request waits for it
+            rows = await connection.fetch("SELECT id, doc FROM agent_runs WHERE id = ANY($1::text[]) AND NOT doc ? 'text_deleted_at' "
+                                          f"ORDER BY id FOR UPDATE{'' if stop else ' SKIP LOCKED'}", ids)
+            gone = []
+            for row in rows:
+                id, run = row["id"], row["doc"]
+                if run["status"] not in facts.ENDED:
+                    if not stop:
+                        continue
+                    run = _stopped(run, "stopped", "Stopped by a person")
+                    # Without a worker, the one that was on it can't save any more
+                    await connection.execute("UPDATE agent_runs SET status = 'stopped', approval_id = NULL, worker = '', stop = true, seen_at = now() "
+                                             "WHERE id = $1", id)
+                doc = await connection.fetchval("SELECT doc FROM agent_facts WHERE run_id = $1 AND version >= $2", id, facts.VERSION)
+                if not doc:
+                    doc = derive(run)
+                    made.append((id, run["org_id"], doc))
+                await connection.execute(
+                    "INSERT INTO agent_facts (run_id, org_id, version, ended_at, doc) VALUES ($1, $2, $3, $4, $5) "
+                    "ON CONFLICT (run_id) DO UPDATE SET version = $3, ended_at = $4, doc = $5",
+                    id, run["org_id"], doc["v"], datetime.fromisoformat(doc["ended_at"]), {**doc, "text_deleted": True})
+                await connection.execute("UPDATE agent_runs SET doc = $2 WHERE id = $1", id, retention.emptied(run, _now()))
+                gone.append(id)
+            await connection.execute("UPDATE agent_actions SET result = NULL WHERE run_id = ANY($1::text[])", gone)
+            # Who rated and why is text. The names have to differ for each run, as they're part of the key
+            await connection.execute(
+                "UPDATE agent_ratings r SET why = '', by_whom = 'removed-' || n.n FROM (SELECT ctid, row_number() OVER (PARTITION BY run_id "
+                "ORDER BY at) AS n FROM agent_ratings WHERE run_id = ANY($1::text[])) n WHERE r.ctid = n.ctid", gone)
+        return len(gone), made
+
+    async def delete_due(self, days: int, limit: int) -> int:
+        async with self._pool.acquire() as connection, connection.transaction():
+            rows = await connection.fetch(f"SELECT id FROM agent_runs WHERE {_ENDED_BEFORE} AND doc ? 'text_deleted_at' "
+                                          "ORDER BY seen_at LIMIT $2 FOR UPDATE SKIP LOCKED", days, limit)
+            ids = [row["id"] for row in rows]
+            for table in ("agent_ratings", "agent_facts"):
+                await connection.execute(f"DELETE FROM {table} WHERE run_id = ANY($1::text[])", ids)
+            await connection.execute("DELETE FROM agent_runs WHERE id = ANY($1::text[])", ids)  # Their actions go with them
+            most = len(ids)
+            for table, old in (("agent_facts", "ended_at < now() - make_interval(days => $1) "
+                                "AND NOT EXISTS (SELECT 1 FROM agent_runs r WHERE r.id = t.run_id)"),
+                               ("agent_ratings", "at < now() - make_interval(days => $1)"),
+                               ("agent_counts", "hour < now() - make_interval(days => $1)")):
+                done = await connection.execute(f"DELETE FROM {table} WHERE ctid IN (SELECT ctid FROM {table} t WHERE {old} LIMIT $2)", days, limit)
+                most = max(most, int(done.split()[-1]))
+            return most
+
+
+# Ended runs that are past $1 days. seen_at is never before the end, and has an index
+_ENDED_BEFORE = ("status IN ('done', 'failed', 'stopped') AND seen_at < now() - make_interval(days => $1) "
+                 "AND coalesce(doc->>'ended_at', doc->>'updated_at')::timestamptz < now() - make_interval(days => $1)")
 
 
 def make_store(url: Optional[str]) -> Store:

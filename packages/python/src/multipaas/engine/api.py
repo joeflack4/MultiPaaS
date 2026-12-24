@@ -1,7 +1,7 @@
-"""The five requests an app makes, and their checks. The service's web layer and `Engine` both go through here."""
+"""The six requests an app makes, and their checks. The service's web layer and `Engine` both go through here."""
 from typing import Annotated, Any, Dict, List, Literal, NoReturn, Optional, Sequence
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 from multipaas.engine import agents as agent_files
 from multipaas.engine.calls import NOT_TEXT
@@ -67,6 +67,23 @@ class StopRun(_Body):
     by: Id
 
 
+class DeleteRuns(_Body):
+    """One of the two."""
+
+    user_id: Optional[Id] = Field(None, description="Delete this user's runs")
+    all: Optional[Literal[True]] = Field(None, description="Delete all of the company's runs")
+
+    @model_validator(mode="after")
+    def _one(self) -> "DeleteRuns":
+        if (self.user_id is None) == (self.all is None):
+            raise ValueError('needs either user_id or "all": true')
+        return self
+
+
+class Deleted(BaseModel):
+    deleted: int = Field(description="How many runs had their text deleted now")
+
+
 class Fact(BaseModel):
     check: str
     ok: bool
@@ -109,6 +126,8 @@ class RunView(BaseModel):
     created_at: str
     updated_at: str
     ended_at: Optional[str]
+    text_deleted_at: Optional[str] = Field(None, description="When its text was deleted. Then user_id and message are empty, answer and approval "
+                                           "null and steps none")
 
 
 def said_no(kind: type[ServiceError], status: int, words: str, fields: Sequence[str] = ()) -> NoReturn:
@@ -133,7 +152,9 @@ async def start(own: Service, org: str, body: StartRun, wait: float) -> RunView:
                           [(turn.role, turn.content) for turn in body.history], body.tools)
     if not run:
         said_no(TooManyError, 429, "Too many runs in a minute")
-    if (run["org_id"], run["agent"], run["user_id"], run["message"]) != (org, body.agent, body.user_id, body.message):
+    # Without its text there is nothing to compare with. It's the same run, and nothing is started
+    text = (body.user_id, body.message) if "text_deleted_at" not in run else (run["user_id"], run["message"])
+    if (run["org_id"], run["agent"], run["user_id"], run["message"]) != (org, body.agent, *text):
         said_no(ConflictError, 409, "This request_id was used for another request")
     await own.rest(run["id"], wait)
     return await view(own, org, run["id"])
@@ -165,3 +186,7 @@ async def stop(own: Service, org: str, id: str, body: StopRun, wait: float) -> R
     own.watch.ended()
     await own.rest(id, wait)
     return await view(own, org, id)
+
+
+async def delete(own: Service, org: str, body: DeleteRuns) -> Deleted:
+    return Deleted(deleted=await own.delete_runs(org, body.user_id))

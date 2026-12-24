@@ -21,7 +21,7 @@ from agent_service.dashboard.web import create_dashboard
 from agent_service.tools import AppTools
 from multipaas.engine import agents as agent_files
 from multipaas.engine import api
-from multipaas.engine.api import ID, MAX_LIMIT, MAX_WAIT, RUN_ID, Decide, RunView, StartRun, StopRun
+from multipaas.engine.api import ID, MAX_LIMIT, MAX_WAIT, RUN_ID, Decide, Deleted, DeleteRuns, RunView, StartRun, StopRun
 from multipaas.engine.runner import Service
 from multipaas.engine.store import make_store
 from multipaas.errors import ServiceError
@@ -161,6 +161,10 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
     @app.post("/v1/runs/{id}/stop", response_model=RunView, summary="Stop a run")
     async def stop(id: RunId, body: StopRun, org: Org, own: Running, wait: Wait = 0):
         return await api.stop(own, org, id, body, wait)
+
+    @app.post("/v1/runs/delete", response_model=Deleted, summary="Delete the text of one user's runs, or of all the company's")
+    async def delete(body: DeleteRuns, org: Org, own: Running):
+        return await api.delete(own, org, body)
 
     @app.post("/v1/dashboard-links", response_model=DashboardLink, summary="Let one person into the dashboard, without a second sign-in")
     async def dashboard_link(body: DashboardPerson):

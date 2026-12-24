@@ -19,7 +19,8 @@ What we measure, what each number means, what is good enough, and what to do whe
 - **Few cases:** a rate comes with the range it's likely in (Wilson, 95 %), and gets no verdict under 20 cases.
 - **A provider that is down counts as our fault,** because the user got nothing. The reason is kept beside it.
 - **The app's own check has no version here.** If an app changes it, "done and confirmed" can move although the agent is the same.
-- **Facts stay** when a run is deleted.
+- **Facts stay** when a run's text is deleted, and are never made again after that. So a new way to work a fact out doesn't reach those runs.
+  Facts go after their [own time](api.md#deleting-runs), if one is set.
 
 ## The metrics
 

@@ -50,12 +50,13 @@ class Run:
     updated_at: str
     ended_at: Optional[str]
     tools: dict[str, str] = field(default_factory=dict)  # The stricter modes asked for this run
+    text_deleted_at: Optional[str] = None  # Then its text is gone
 
 
 def to_run(data: Any) -> Run:
     """Raises KeyError or TypeError if it isn't a run. Fields that a newer service adds are left out."""
-    known = {one.name: data[one.name] for one in fields(Run) if one.name != "tools"}
-    known["tools"] = data.get("tools", {})  # An older service has none
+    known = {one.name: data[one.name] for one in fields(Run) if one.name not in ("tools", "text_deleted_at")}
+    known["tools"], known["text_deleted_at"] = data.get("tools", {}), data.get("text_deleted_at")  # An older service has neither
     if known["approval"] is not None:
         known["approval"] = _approval(known["approval"])
     return Run(**known)

@@ -15,6 +15,7 @@ Every request needs two headers: `Authorization: Bearer <app key>` and `X-Org-Id
 | `GET /v1/runs` | The company's latest runs |
 | `POST /v1/runs/{id}/decision` | Approves or refuses what waits: `approval_id`, `approve`, `by` |
 | `POST /v1/runs/{id}/stop` | Stops it: `by` |
+| `POST /v1/runs/delete` | [Deletes the text](#deleting-runs) of one user's runs (`user_id`), or of all the company's (`"all": true`) |
 | `POST /v1/alerts/check` | Looks for alerts now and [sends the new ones](metrics.md#alerts-sent-to-you). No `X-Org-Id`, and an empty body |
 | `GET /api/health` | Is it up? Needs no key |
 
@@ -38,6 +39,27 @@ Every request needs two headers: `Authorization: Bearer <app key>` and `X-Org-Id
 | `failed`, `stopped` | `reason` says why. A change may have been made before that: `steps` shows which |
 
 `confirmed` says whether the app's own check agreed that the work was done.
+
+## Deleting runs
+
+A run's text is its message, answer, steps, what tools returned, evidence, user id and the reasons given with a rating. Nothing is deleted unless you ask for it,
+here or with a setting:
+
+| Setting | Days after a run ends | Recommended |
+|---|---|---|
+| `AGENTS_KEEP_TEXT_DAYS` | Its text is deleted | 30 |
+| `AGENTS_KEEP_FACTS_DAYS` | Its [facts](metrics.md), ratings and the rest of the run are deleted, and hourly counts of that age. It can't be shorter than the one above, and needs it | 365 |
+
+- **Without them nothing is ever deleted.** Daily cost totals are never deleted.
+- **A run that works or waits for a person isn't touched.** Its time starts when it ends.
+- **The service looks when it starts, and every 10 minutes while it's awake.** So a copy that sleeps catches up when it wakes.
+- **At once:** `POST /v1/runs/delete` with `{"user_id": "u1"}` or `{"all": true}`, for the company in `X-Org-Id` only. Runs that work or wait are stopped first.
+  It answers `{"deleted": 3}`. A change that was already on its way to your app may still happen.
+- **A run without its text** has `text_deleted_at`. `user_id` and `message` are empty, `answer` and `approval` null and `steps` none.
+- **The same `request_id`** still gives that run, and starts nothing, until its facts time is over. There is nothing left to compare `user_id` and `message` with, so
+  they aren't. After the facts time, the id is new again.
+- **One user's runs** are those that they asked for. Their name on another user's run, such as who approved it, goes when that run's text does.
+- **Backups** hold deleted text until they expire. Your app's own records, such as the results that `once` keeps, are yours to delete.
 
 ## The service asks back
 
@@ -210,4 +232,4 @@ A separate service can look after this one, if the client allows it. It's off un
 
 ## Settings
 
-Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py), and the [limits and model](../packages/python/src/multipaas/engine/settings.py)). Needed: `CLIENT`, `AGENTS_FILE`, `TOOLS_URL`, `APP_KEY`, `PASS_KEY`. For a real model: `MODEL`, `MODEL_API_KEY`. To keep runs: `DATABASE_URL`. To have [alerts sent to you](metrics.md#alerts-sent-to-you): `ALERT_URL`, `ALERT_KIND`, `ALERT_TOKEN`. To send traces and metrics to [your own tools](metrics.md#send-it-to-your-own-tools): `OTEL_ENDPOINT`, `OTEL_HEADERS`, `OTEL_WITH_ORG`.
+Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py), and the [limits and model](../packages/python/src/multipaas/engine/settings.py)). Needed: `CLIENT`, `AGENTS_FILE`, `TOOLS_URL`, `APP_KEY`, `PASS_KEY`. For a real model: `MODEL`, `MODEL_API_KEY`. To keep runs: `DATABASE_URL`. To delete them after a time: `KEEP_TEXT_DAYS`, `KEEP_FACTS_DAYS` ([above](#deleting-runs)). To have [alerts sent to you](metrics.md#alerts-sent-to-you): `ALERT_URL`, `ALERT_KIND`, `ALERT_TOKEN`. To send traces and metrics to [your own tools](metrics.md#send-it-to-your-own-tools): `OTEL_ENDPOINT`, `OTEL_HEADERS`, `OTEL_WITH_ORG`.
