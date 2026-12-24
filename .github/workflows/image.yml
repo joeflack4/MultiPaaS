@@ -23,27 +23,34 @@ jobs:
     env:
       PROJECT: ${{ vars.GCP_PROJECT_ID }}
       REGION: ${{ vars.GCP_REGION }}
-      BUILDER: ${{ vars.GCP_BUILDER_SA }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      # Keyless sign-in: GitHub's short-lived token is exchanged for Google credentials. No key is stored
+      # Built before the sign-in to Google: whatever runs during a build finds no credentials of Google's
+      - name: Build the images
+        run: |
+          set -euo pipefail
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT/cloud-run-source-deploy/multipaas:$GITHUB_SHA"
+          DEMO="${IMAGE/multipaas:/multipaas-demo:}"
+          docker build --build-arg "RELEASE=${GITHUB_SHA::12}" --tag "$IMAGE" .
+          docker build --build-arg "BASE=$IMAGE" --tag "$DEMO" --file demo/Dockerfile .
+          printf 'IMAGE=%s\nDEMO=%s\n' "$IMAGE" "$DEMO" >> "$GITHUB_ENV"
+      # Keyless sign-in: GitHub's short-lived token is exchanged for Google credentials. No key is stored.
+      # The account is this repo's own, and only this workflow on main gets it (demo/setup.sh)
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOYER_SA }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-      - name: Build and push
+      - name: Publish the image
         run: |
           set -euo pipefail
-          IMAGE="$REGION-docker.pkg.dev/$PROJECT/cloud-run-source-deploy/multipaas:$GITHUB_SHA"
-          gcloud builds submit . --project "$PROJECT" --region "$REGION" --config cloudbuild.yaml --substitutions "_IMAGE=$IMAGE,_RELEASE=${GITHUB_SHA::12}" \
-            --service-account "projects/$PROJECT/serviceAccounts/$BUILDER" \
-            --gcs-source-staging-dir "gs://run-sources-$PROJECT-$REGION/multipaas"
-          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker push "$IMAGE"
           DIGEST="$(gcloud artifacts docker images describe "$IMAGE" --format 'value(image_summary.digest)')"
           printf 'Published `%s`\n\nDigest: `%s`\n' "$IMAGE" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
-      # demo/setup.sh makes what this needs, and sets the variable
+      # demo/setup.sh makes what this needs, and sets the variables. Who may open the service was set once by the owner:
+      # this account can't change that
       - name: Deploy the demo
         if: vars.DEMO_RUNTIME_SA != ''
         env:
@@ -51,14 +58,11 @@ jobs:
           SERVICE: multipaas-demo
         run: |
           set -euo pipefail
-          DEMO="${IMAGE/multipaas:/multipaas-demo:}"
-          gcloud builds submit . --project "$PROJECT" --region "$REGION" --config demo/cloudbuild.yaml --substitutions "_BASE=$IMAGE,_IMAGE=$DEMO" \
-            --service-account "projects/$PROJECT/serviceAccounts/$BUILDER" \
-            --gcs-source-staging-dir "gs://run-sources-$PROJECT-$REGION/multipaas"
+          docker push "$DEMO"
           NUMBER="$(cut -d/ -f2 <<< "${{ vars.GCP_WIF_PROVIDER }}")"
           URL="https://$SERVICE-$NUMBER.$REGION.run.app"
           gcloud run deploy "$SERVICE" --image "$DEMO" --project "$PROJECT" --region "$REGION" \
-            --service-account "$DEMO_SA" --no-invoker-iam-check --min-instances 0 --max-instances 1 --concurrency 40 --timeout 120 --cpu 1 --memory 512Mi \
+            --service-account "$DEMO_SA" --min-instances 0 --max-instances 1 --concurrency 40 --timeout 120 --cpu 1 --memory 512Mi \
             --set-env-vars "AGENTS_CLIENT=demo-shop,AGENTS_DASHBOARD_URL=$URL,AGENTS_DASHBOARD_NOTE=Demo with made-up data,AGENTS_USD_PER_DAY=0.05,AGENTS_USD_PER_DAY_PER_COMPANY=0.05,AGENTS_DASHBOARD_SHOWS=all" \
             --set-secrets "AGENTS_DATABASE_URL=$SERVICE-database-url:latest,AGENTS_APP_KEY=$SERVICE-app-key:latest,AGENTS_PASS_KEY=$SERVICE-pass-key:latest" --quiet
           curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$URL/api/health"

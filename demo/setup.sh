@@ -7,7 +7,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 P=portfolio-demos-517703 REPO=joeflack4/MultiPaaS NAME=multipaas-demo
-SA="$NAME-runtime@$P.iam.gserviceaccount.com"
+SA="$NAME-runtime@$P.iam.gserviceaccount.com" DEPLOYER="$NAME-deployer@$P.iam.gserviceaccount.com"
+REGION=us-central1 PROVIDER=multipaas-github
 DRY=""; [ "${1:-}" = "--dry-run" ] && DRY=1
 
 run() { if [ -n "$DRY" ]; then echo "would run: $*"; else "$@" > /dev/null; fi; }
@@ -34,8 +35,37 @@ if ! gcloud iam service-accounts describe "$SA" --project "$P" > /dev/null 2>&1;
   run gcloud iam service-accounts create "$NAME-runtime" --display-name "MultiPaaS demo" --project "$P"
   [ -n "$DRY" ] || sleep 10
 fi
-run gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$P" \
-  --member "serviceAccount:demo-deployer@$P.iam.gserviceaccount.com" --role roles/iam.serviceAccountUser
+
+# The deploy account: the demo's own. It may act as the demo and as nothing else, change this one service, and push images.
+# The registry is shared, and has no rights for one image name only
+if ! gcloud iam service-accounts describe "$DEPLOYER" --project "$P" > /dev/null 2>&1; then
+  run gcloud iam service-accounts create "$NAME-deployer" --display-name "MultiPaaS deploys from GitHub" --project "$P"
+  [ -n "$DRY" ] || sleep 20
+fi
+if ! gcloud run services describe "$NAME" --region "$REGION" --project "$P" > /dev/null 2>&1; then
+  # Google's "hello" page until the first deploy. Made here, so that the deployer never needs the right to make services
+  run gcloud run deploy "$NAME" --image us-docker.pkg.dev/cloudrun/container/hello --service-account "$SA" --no-invoker-iam-check \
+    --min-instances 0 --max-instances 1 --region "$REGION" --project "$P" --quiet
+fi
+MEMBER="serviceAccount:$DEPLOYER"
+run gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$P" --member "$MEMBER" --role roles/iam.serviceAccountUser
+run gcloud run services add-iam-policy-binding "$NAME" --region "$REGION" --project "$P" --member "$MEMBER" --role roles/run.developer
+run gcloud artifacts repositories add-iam-policy-binding cloud-run-source-deploy --location "$REGION" --project "$P" --member "$MEMBER" --role roles/artifactregistry.writer
+
+# GitHub signs in without a key: only this repo (by its number), only main, and only the workflow that publishes. The number goes
+# into a claim of this provider's own name, because the pool is shared: another repo's sign-in can't match the grant below
+NUMBER="$(gcloud projects describe "$P" --format='value(projectNumber)')" REPO_ID="$(gh api "repos/$REPO" --jq .id)"
+POOL="projects/$NUMBER/locations/global/workloadIdentityPools/github"
+CONDITION="assertion.repository_id == '$REPO_ID' && assertion.ref == 'refs/heads/main' && assertion.event_name in ['push', 'workflow_dispatch'] && assertion.workflow_ref == '$REPO/.github/workflows/image.yml@refs/heads/main'"
+FOUND="$(gcloud iam workload-identity-pools providers describe "$PROVIDER" --workload-identity-pool github --location global --project "$P" --format='value(attributeCondition)' 2>/dev/null || true)"
+if [ -z "$FOUND" ]; then
+  run gcloud iam workload-identity-pools providers create-oidc "$PROVIDER" --workload-identity-pool github --location global --project "$P" \
+    --issuer-uri https://token.actions.githubusercontent.com/ --attribute-condition "$CONDITION" \
+    --attribute-mapping "google.subject=assertion.sub,attribute.multipaas_repository_id=assertion.repository_id"
+elif [ "$FOUND" != "$CONDITION" ]; then echo "The sign-in rule $PROVIDER isn't as expected. Look at it first: $FOUND" >&2; exit 1; fi
+run gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER" --project "$P" --role roles/iam.workloadIdentityUser \
+  --member "principalSet://iam.googleapis.com/$POOL/attribute.multipaas_repository_id/$REPO_ID"
+
 for secret in database-url app-key pass-key; do # Not the people's passwords: the service only needs their hashes, which are in its database
   run gcloud secrets add-iam-policy-binding "$NAME-$secret" --project "$P" --member "serviceAccount:$SA" --role roles/secretmanager.secretAccessor
 done
@@ -53,4 +83,6 @@ for person in vera:viewer otto:operator olga:owner; do
   unset password
 done
 run gh variable set DEMO_RUNTIME_SA --repo "$REPO" --body "$SA"
+run gh variable set GCP_DEPLOYER_SA --repo "$REPO" --body "$DEPLOYER"
+run gh variable set GCP_WIF_PROVIDER --repo "$REPO" --body "$POOL/providers/$PROVIDER"
 if [ -n "$DRY" ]; then echo "Nothing was changed"; else echo "Done. To deploy: gh workflow run image.yml --repo $REPO"; fi
