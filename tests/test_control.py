@@ -339,6 +339,7 @@ class Point(Exact):
     refused: int
     handed_over: int
     unconfirmed: Optional[int] = None
+    refused_claims: Optional[int] = None
     failed: int
     stopped: int
     cost_usd: float
@@ -611,6 +612,7 @@ def test_hand_overs_and_a_week_that_was_cut(postgres, monkeypatch):
             Metrics.model_validate(found)
             assert [point["handed_over"] for point in found["points"][-4:]] == [1, 0, 1, 1] and "complete_from" not in found
             assert {point["unconfirmed"] for point in found["points"]} == {0}
+            assert [point["refused_claims"] for point in found["points"][-4:]] == [1, 0, 0, 0]
             monkeypatch.setattr(views, "MOST_RUNS", 4)
             assert "complete_from" not in await n.get("metrics")
             monkeypatch.setattr(views, "MOST_RUNS", 2)
@@ -620,7 +622,7 @@ def test_hand_overs_and_a_week_that_was_cut(postgres, monkeypatch):
             assert [point["done"] for point in found["points"][-4:]] == [0, 0, 1, 1]
             agents = n.client.service.agents
             n.client.service.agents = {name: spec.model_copy(update={"check": False}) for name, spec in agents.items()}
-            assert all("unconfirmed" not in point for point in (await n.get("metrics"))["points"])
+            assert all(not {"unconfirmed", "refused_claims"} & set(point) for point in (await n.get("metrics"))["points"])
     asyncio.run(go())
 
 
