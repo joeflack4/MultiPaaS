@@ -152,7 +152,7 @@ AGENTS_ALERT_TOKEN=...
   check go in one message.
 - **Also what the dashboard hides:** the alert about the cost limit says how much of it is used, also if `AGENTS_DASHBOARD_SHOWS` hides the limit.
 - **Once.** An alert is sent when it begins. It's over only when a check misses it and none has seen it for an hour: one that goes and comes back
-  sooner isn't sent again. If it gets more urgent meanwhile, that isn't sent either. Nothing is sent when it's over. An agent that gets worse counts
+  sooner isn't sent again. One that turns critical is, as when today's cost limit is reached. Nothing is sent when it's over. An agent that gets worse counts
   for itself. With several copies of the service and a database, one of them sends it. In memory, a restart forgets what was sent.
 - **If it can't be sent,** that's any answer but 2xx, or none. It's tried 5 times at most, after 1, 5, 15 and 60 minutes, while the alert holds.
   Meanwhile the dashboard and the report show **Alerts couldn't be sent**, and the log says why in a word (`http_404`, `no_answer`).
