@@ -25,6 +25,7 @@ jobs:
       - run: pip install -q -r requirements-dev.txt
       - run: pip check
       - run: python -m pytest -q -W ignore tests
+      - run: python -m multipaas.engine.evals run evals/shop-mock.json --agents examples/shop/agents.json # The mock model, so it costs nothing
       - run: node --check examples/shop/app.mjs
   image:
     runs-on: ubuntu-latest
