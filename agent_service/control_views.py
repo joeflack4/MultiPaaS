@@ -27,7 +27,7 @@ CODES = {"limit_model_calls": "too_many_steps", "limit_run_cost": "cost_limit_ru
          "paused": "paused", "service_error": "other", "agent_gone": "other"}
 ReasonCode = Literal["cost_limit_run", "cost_limit_day", "cost_limit_company", "too_many_steps", "model_unreachable", "model_error", "tool_failed",
                      "tool_unsure", "check_failed", "cut_off", "stopped_by_person", "paused", "refused", "other"]
-HIDDEN = ["sign-in", "joined", "password.change", "run.read"]  # What the client's people do for themselves isn't a change
+HIDDEN = ["sign-in", "joined", "password.change", "run.read", "person.link"]  # What the client's people do for themselves isn't a change
 MOST_POINTS, PAGE = 800, 100
 
 
@@ -373,8 +373,7 @@ def _recorded(line: Json) -> Json:
         kind, what = "text" if action == "run.text" else "run", f"{words.get(action, 'Changed')} run {target}"
     elif action.startswith("person."):
         what = {"person.add": "Added a person to the dashboard", "person.change": "Changed a person of the dashboard",
-                "person.invite": "Invited a person to the dashboard again",
-                "person.link": "Let a person in from the client's app"}.get(action, "Changed the dashboard's people")
+                "person.invite": "Invited a person to the dashboard again"}.get(action, "Changed the dashboard's people")
     return _change(f"r{line['n']:012d}", line["at"], kind, by, via, what, before, after, detail.get("reason"))
 
 

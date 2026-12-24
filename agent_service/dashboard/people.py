@@ -59,8 +59,8 @@ END $$;
 
 def app_name(user: str) -> str:
     """Readable, never the same for two users, and never the name of somebody who was added by hand. Only what is before an @ is kept."""
-    plain = re.sub(r"[^a-z0-9_.-]+", "-", user.partition("@")[0].lower()).strip("-")[:24] or "user"
-    return f"{FROM_APP}{plain}-{hashlib.sha256(user.encode()).hexdigest()[:10]}"
+    plain = re.sub(r"[^a-z0-9_.-]+", "-", user.partition("@")[0].lower()).strip("-")[:19] or "user"
+    return f"{FROM_APP}{plain}-{hashlib.sha256(user.encode()).hexdigest()[:16]}"
 
 
 class Wrong(Exception):
@@ -205,11 +205,12 @@ class People:
     # ---- From the client's own app
 
     async def app_link(self, user: str, role: str) -> str:
-        """The app has checked who this is. Returns what their browser shows once, within a minute. The role counts at once, also for open sign-ins."""
+        """The app has checked who this is. Returns what their browser shows once, within a minute.
+        The role counts at once, also for open sign-ins. A new role brings its own right to read text, or none. With the same one, an owner's choice stays."""
         name, secret = app_name(user), secrets.token_urlsafe(32)
         async with self._pool.acquire() as connection, connection.transaction():
             row = await connection.fetchrow("INSERT INTO dash_people (name, role, see_text) VALUES ($1, $2, $3) ON CONFLICT (name) "
-                                            "DO UPDATE SET role = $2 RETURNING active", name, role, TEXT_AT_FIRST[role])
+                                            "DO UPDATE SET role = $2, see_text = CASE WHEN dash_people.role = $2 THEN dash_people.see_text ELSE $3 END RETURNING active", name, role, TEXT_AT_FIRST[role])
             if not row["active"]:
                 raise Wrong("An owner of the dashboard switched this person off")
             await connection.execute("DELETE FROM dash_enter WHERE until < now()")
@@ -256,8 +257,8 @@ class People:
             await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
             if name.startswith(FROM_APP) and role != await connection.fetchval("SELECT role FROM dash_people WHERE name = $1", name):
                 raise Wrong("The app says which role this person has")
-            if not await connection.fetchval("UPDATE dash_people SET role = $2, see_text = $3, active = $4 WHERE name = $1 RETURNING name",
-                                             name, role, see_text, active):
+            if not await connection.fetchval("UPDATE dash_people SET role = CASE WHEN starts_with(name, $5) THEN role ELSE $2 END, see_text = $3, active = $4 "
+                                             "WHERE name = $1 RETURNING name", name, role, see_text, active, FROM_APP):
                 raise Wrong("There is nobody with this name")
             if not await connection.fetchval("SELECT count(*) FROM dash_people WHERE role = $1 AND active AND password IS NOT NULL", OWNER):
                 raise Wrong("There has to be at least one owner")
@@ -362,6 +363,8 @@ def main() -> None:
     given = parser.parse_args()
     if (given.what == "add") != bool(given.role) or (given.what == "invite" and (given.no_text or given.with_password)):
         parser.error("add needs --role, and invite takes only a name")
+    if given.no_text and given.role == OWNER:
+        parser.error("an owner could give themselves the right to read text. Choose operator or viewer")
     address = os.environ.get("AGENTS_DASHBOARD_URL", "").rstrip("/")
     password = None
     if given.with_password:

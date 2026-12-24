@@ -16,7 +16,7 @@ MODEL, USD, TOKENS = "zebra-model-7", 0.0317, 48151
 EVALUATION = {
     "name": "shop", "version": 1, "agent": "support", "build": "b", "model": MODEL, "backup_models": MODEL, "started": "2026-12-01T00:00:00+00:00",
     "seconds": 1.0, "usd": USD, "repeats": 1, "complete": True, "passed": True, "metrics": {"cost_per_success": {"value": USD}, "task_success": {"value": 1.0}},
-    "judge": {"model": MODEL, "usd": USD}, "notes": [f"The cost limit of ${USD} was reached", "Fine"], "cases": [{"id": "c1", "usd": USD, "seconds": 1.0}]}
+    "judge": {"model": MODEL, "usd": USD}, "comparison": {"metrics": {"cost_per_success": {"old": USD, "new": USD}}}, "notes": [f"The cost limit of ${USD} was reached", "Fine"], "cases": [{"id": "c1", "usd": USD, "seconds": 1.0}]}
 
 
 async def _prepare(client):
@@ -92,6 +92,7 @@ def test_each_part_alone(postgres):
         async with dashboard(postgres) as client:
             run, olga = await _prepare(client), client.who["olga"]
             whole = {path for path, _ in _keys(await _everything(olga, run))}
+            whole = {path for path in whole if "changes.parts" not in path}
             taken = {}
             for part in PARTS:
                 await client.people.set("view", {"parts": {part: False}, "at": None, "by": None})
@@ -99,8 +100,25 @@ def test_each_part_alone(postgres):
                 assert taken[part], part
             for one in PARTS:
                 for other in PARTS:  # The table of models goes with their names, and its cost and tokens with it
-                    if one < other and "models" not in (one, other):
-                        assert not taken[one] & taken[other] - {"./report?days=7.values.cost_confirmed.spent"}, (one, other)
+                    both = {path.rsplit(".", 1)[-1] for path in taken[one] & taken[other]}
+                    if one < other and "models" not in (one, other):  # Each of these would tell what the other one hides
+                        assert both <= {"spent", "usd_limit", "usd_confirmed"}, (one, other, both)
+    asyncio.run(go())
+
+
+def test_what_is_hidden_doesnt_follow_from_the_rest(postgres):
+    async def go():
+        async with dashboard(postgres, dashboard_shows="cost_total,limit") as client:
+            await _prepare(client)
+            olga = client.who["olga"]
+            for asked in ("agent=support", f"build={client.service.watch.builds['support']['build']}"):
+                one = (await olga.get(f"/report?days=7&{asked}")).json()
+                assert "cost" not in one["values"] and "usd" not in one["daily"][0] and "usd_today" in one
+            assert all(isinstance(value, int) for build in one["changes"] for value in build["parts"].values())  # No hash to compare guesses with
+        async with dashboard(postgres, dashboard_shows="limit") as client:
+            await client.people._pool.execute("INSERT INTO agent_spend (day, org_id, usd) VALUES ((now() AT TIME ZONE 'UTC')::date, 'x', $1)", 0.0317)
+            seen = (await client.who["olga"].get("/report")).json()
+            assert not _money(seen) and round(seen["values"]["today"]["value"] * 20, 6).is_integer()
     asyncio.run(go())
 
 
@@ -183,6 +201,21 @@ def test_a_link_from_the_app(postgres):
             await client.people._pool.execute("UPDATE dash_enter SET until = now() - interval '1 second'")
             assert (await Browser(client.web).post("/enter", {"link": late})).status_code == 400
             assert [line["who"] for line in await client.people.record() if line["action"] == "person.link"] == ["app:server"] * 2
+            # The right to read text goes with the role
+            assert "text" not in (await pat.get("/me")).json()["rights"]
+            await _link(client, role="operator")
+            assert {"text", "decide"} <= set((await pat.get("/me")).json()["rights"])
+            name = me["name"]
+            assert (await client.who["olga"].post(f"/people/{name}", {"role": "operator", "see_text": False, "active": True})).status_code == 200
+            await _link(client, role="operator")
+            assert "text" not in (await pat.get("/me")).json()["rights"]  # The owner's choice stays
+            await client.people.change(name, "operator", True, True)
+            unused = (await _link(client, role="operator")).json()["url"].split("#enter=")[1]
+            client.service.settings.dashboard_from_app = "viewer"
+            now = (await pat.get("/me")).json()
+            assert now["role"] == "viewer" and not {"text", "decide"} & set(now["rights"])
+            client.service.settings.dashboard_from_app = "off"
+            assert (await pat.get("/me")).status_code == 401 and (await Browser(client.web).post("/enter", {"link": unused})).status_code == 403
     asyncio.run(go())
 
 
@@ -236,4 +269,5 @@ def test_only_the_first_owner_knows_their_password(postgres):
             typed = await asyncio.to_thread(_command, postgres, "add", "dora", "--role", "viewer", "--with-password", typed=PASSWORD + "\n")
             assert typed.returncode == 0 and "#join" not in typed.stdout
             assert (await asyncio.to_thread(_command, postgres, "add", "x1")).returncode == 2
+            assert (await asyncio.to_thread(_command, postgres, "add", "x1", "--role", "owner", "--no-text")).returncode == 2
     asyncio.run(go())
