@@ -15,7 +15,8 @@ app can run inside itself ([packages](packages.md)). The rest is a plan.
 | **CarePath is the first app** | It has working agents and 21 test cases to compare with |
 | **Pydantic AI runs the loop, with our own rules on top** | It did as well as CarePath's loop: 105 of 105 cases right, at about the same cost and speed ([trial](../trials/pydantic_ai_loop/README.md)) |
 | **Real client data has its own setup:** project, database plan, model provider and time limits | Decided by Joe ([below](#real-client-data)) |
-| **Mission Control gets a short summary of each run** | [Full details are a later question](https://github.com/joeflack4/mission-control-center/issues/62) |
+| **Each client gets a dashboard,** served by their own copy, for them and for Joe | One address and one sign-in, about $0 a month extra (an estimate), and full details never leave the client's copy ([below](#what-a-client-sees)) |
+| **What leaves a client's copy has no free text:** a fixed result such as `done`, not the agent's own words | The words can hold names or other private details. Joe reads them only if the client agrees |
 
 ## Each client has one file
 
@@ -105,6 +106,24 @@ Decided by Joe ([#18](https://github.com/joeflack4/MultiPaaS/issues/18), [#14](h
 
 **For a lawyer, before the first client:** the contract with each client (who is responsible, which companies see the data, how long it's kept, who reports a leak), whether Neon's and Fireworks' standard terms cover this use, and which rules apply to the client.
 
+## What a client sees
+
+Decided by Joe, 2026-12-23 ([#12](https://github.com/joeflack4/MultiPaaS/issues/12)). The other options were a copy of Mission Control for each client, small or full. The full one can run commands, and has no page for an app's agents.
+
+| | The client | Joe |
+|---|---|---|
+| **Where** | The dashboard of their own copy | MultiPaaS Control, for all clients |
+| **Runs, results, model** | Yes | Yes |
+| **Messages and tool steps** | Yes, for people who have that right | Only if the client agrees. Each look has a reason and is recorded |
+| **Cost** | What Joe allows, part by part | Always |
+| **Approve or refuse** | Yes, by role | Only if the client agrees |
+| **Stop a run, pause agents** | Yes, by role | Yes, unless the client switched that off |
+
+- **Joe chooses in Control what a client sees.** What he hides disappears for the client. The server leaves it out, so it isn't only hidden on the page. Not built yet: [#62](https://github.com/joeflack4/MultiPaaS/issues/62).
+- **We have no account of our own in a client's dashboard.** Not enforced yet: [#63](https://github.com/joeflack4/MultiPaaS/issues/63).
+- **Opening it from the client's own app,** already signed in, comes later: [#64](https://github.com/joeflack4/MultiPaaS/issues/64).
+- **A summary for Joe's Mission Control too** ([#9](https://github.com/joeflack4/MultiPaaS/issues/9)) isn't needed for this, because Control asks each copy itself.
+
 ## Managing clients
 
 A management page will list clients, set up new ones and do routine work. Setting up a client is a script first, and the page then uses that script.
@@ -126,5 +145,4 @@ A part is built only when CarePath or a client app will use it.
 
 ## Open
 
-- How each client gets their own Mission Control, and how it fits with our frontend. Joe decides from options: [#12](https://github.com/joeflack4/MultiPaaS/issues/12).
 - Which Postgres to use on AWS.
