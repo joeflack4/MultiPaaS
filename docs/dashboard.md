@@ -18,8 +18,8 @@ changed. One address and one database for each client. **Off unless it's switche
 5. The owner adds the others in the dashboard. Each gets such a link.
 
 **We have no account of our own in a client's dashboard.** An owner may read what people wrote, and we look at that only through
-[MultiPaaS Control](control.md), if the client allows it. If we need an account for a while, add it with `--no-text`: it can't read text or approve, and
-the client sees it on the record. `invite` also works for an owner who forgot the password. It ends the old one, and is on the record too.
+[MultiPaaS Control](control.md), if the client allows it. If we need an account for a while, add it as `viewer` or `operator` with `--no-text`: it can't read text
+or approve, and the client sees it on the record. `invite` also works for an owner who forgot the password. It ends the old one, and is on the record too.
 
 `AGENTS_DASHBOARD_NOTE` shows a line on top of every page, such as "Demo with made-up data".
 
@@ -67,6 +67,8 @@ included. What is hidden never leaves the server, and the page has no empty plac
 - **At first the client sees only `models`.** `AGENTS_DASHBOARD_SHOWS` changes that: `all`, `none`, or some of the ids with commas between them.
 - **A choice in Control counts before the setting, at once,** and stays when the client switches the connection off.
 - **The record says that something was changed,** when and by whom. It doesn't say what is hidden.
+- **Numbers can be added up.** Who sees the cost of each run can work out totals, and who sees it by agent can too. Hide all three to hide cost. If only the
+  limit shows, the client gets the used share in steps of 5 %, without amounts.
 - **Two ways around it:** the app's own API still gives cost, tokens and the model of each run to the client's developers. And a client who runs the
   service themselves can change anything.
 - **A new part** is one entry in [view.py](../agent_service/dashboard/view.py).
@@ -86,9 +88,11 @@ most that the app may give. It never gives `owner`.
 2. It sends their browser to the `url` in the answer, at once. The link works one time, for a minute.
 
 - **Only for the client's own staff.** The dashboard shows the runs of all companies that the app serves, not only the person's own.
-- **The app says the role, each time.** A new role counts at once. An owner can switch the person off, and say whether they may read text.
+- **The app says the role, each time.** A new role counts at once, and brings its own right to read text: operators have it, viewers don't. An owner can change that right until
+  the next new role, and can switch the person off.
 - **They show up as `app:...`** under People and on the record. Without a password, they can come in only from the app.
-- **Taking the right away in the app** doesn't end an open sign-in. That lasts 12 hours at most. An owner can end it at once.
+- **Taking the right away in the app** doesn't end an open sign-in. That lasts 12 hours at most. An owner can end it at once, and so does switching this
+  setting off.
 
 ## Pausing and stricter tools
 

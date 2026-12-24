@@ -19,8 +19,21 @@ def _drop(rows: Any, *keys: str) -> None:
                 row.pop(key, None)
 
 
+def _drop_deep(value: Any, *keys: str) -> None:
+    """Wherever they are, also in what is added later."""
+    if isinstance(value, dict):
+        _drop(value, *keys)
+        value = list(value.values())
+    if isinstance(value, list):
+        for one in value:
+            _drop_deep(one, *keys)
+
+
 def _cost_total(kind: str, data: Json) -> None:
     if kind == "report":
+        _drop(data, "usd_limit")  # The limit and the exact share of it would give today's cost
+        if (today := data["values"].get("today")) and today["value"] is not None:
+            today["value"] = round(today["value"] * 20) / 20
         _drop(data, "usd_today")
         _drop(data["values"], "cost")
         _drop(data["values"].get("cost_confirmed"), "spent")
@@ -40,7 +53,10 @@ def _cost_run(kind: str, data: Json) -> None:
 
 def _cost_parts(kind: str, data: Json) -> None:
     if kind == "report":
-        _drop([*data["tables"]["agents"], *data["tables"]["builds"], *data["tables"].get("models", [])], "usd")
+        _drop([*data["tables"]["agents"], *data["tables"]["builds"], *data["tables"].get("models", [])], "usd", "usd_confirmed")
+        if data["agent"] or data["build"]:  # A report about one of them says the same in its totals
+            _drop(data["values"], "cost", "cost_confirmed")
+            _drop(data["daily"], "usd")
 
 
 def _tokens(kind: str, data: Json) -> None:
@@ -59,8 +75,7 @@ def _limit(kind: str, data: Json) -> None:
 
 def _cost_evals(kind: str, data: Json) -> None:
     if kind == "evaluation":
-        _drop([data, *data.get("cases", []), data.get("judge")], "usd")
-        _drop(data.get("metrics"), "cost_per_success")
+        _drop_deep(data, "usd", "cost_per_success")
         data["notes"] = [note for note in data.get("notes") or [] if "$" not in note]
 
 
@@ -71,9 +86,16 @@ def _models(kind: str, data: Json) -> None:
     elif kind == "run":
         _drop([data, *data["steps"], *data["tries"]], "model")
     elif kind == "evaluation":
-        _drop([data, data.get("judge")], "model", "backup_models")
+        _drop_deep(data, "model", "backup_models")
     elif kind == "me":
         _drop(data, "model")
+
+
+def _plain_builds(builds: List[Json]) -> None:
+    """The page only asks whether a part of a build changed. A hash of it could be compared with guesses, such as the names of models."""
+    seen: Dict[Any, int] = {}
+    for one in builds:
+        one["parts"] = {name: seen.setdefault((name, value), len(seen)) for name, value in one["parts"].items()}
 
 
 class Part(NamedTuple):
@@ -140,9 +162,13 @@ class View:
 
     async def trim_all(self, kind: str, rows: List[Json]) -> List[Json]:
         now = await self.shown()
-        for id, part in PARTS.items():
-            if not now[id]:
-                for data in rows:
+        for data in rows:
+            if kind == "report":
+                _plain_builds(data["changes"])
+            elif kind == "evaluation":
+                data.pop("comparison", None)  # The page makes its own, from two evaluations
+            for id, part in PARTS.items():
+                if not now[id]:
                     part.hide(kind, data)
         return rows
 

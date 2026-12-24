@@ -1171,7 +1171,9 @@ async function takeLink() {
   const token = location.hash.slice('#enter='.length);
   history.replaceState(null, '', `${location.pathname}${location.search}`);
   try {
-    await api('enter', { link: token });
+    // A link that was used already is no harm to somebody who is in
+    const failed = await api('enter', { link: token }).then(() => null, (error) => error);
+    if (failed && !(await fetch('api/me')).ok) throw failed;
     await start();
   } catch (error) {
     if (!(error instanceof SignedOut)) entrance('This link didn\u2019t work', h('p', { class: 'error', role: 'alert' }, icon('bad'), error.message), button('Sign in with a password', () => { app.replaceChildren(); showSignIn(); }, { class: 'quiet' }));

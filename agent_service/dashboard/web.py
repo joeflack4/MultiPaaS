@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from agent_service.control import Control
 from agent_service.dashboard import roles
-from agent_service.dashboard.people import IDLE, WHOLE, People, Person, TooMany, Wrong
+from agent_service.dashboard.people import FROM_APP, IDLE, WHOLE, People, Person, TooMany, Wrong
 from agent_service.dashboard.redact import run_shown
 from agent_service.dashboard.switching import NotAllowed, change_switch
 from agent_service.dashboard.view import SETTING as VIEW_SETTING, View
@@ -161,6 +161,10 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         secret = request.cookies.get(cookie)
         # A page that refreshes by itself isn't somebody using it, so it doesn't keep the sign-in alive
         person = await people().who(secret, request.headers.get("x-refresh") != "1") if secret else None
+        if person and person["name"].startswith(FROM_APP):  # The setting counts for people who are in already, too
+            most = service().settings.dashboard_from_app
+            person = None if most == "off" else {**person, "role": roles.VIEWER, "see_text": person["see_text"] and person["role"] == roles.VIEWER} \
+                if most == roles.VIEWER else person
         if not person:
             raise HTTPException(401, "Sign in first")
         return {**person, "rights": roles.rights(person)}
@@ -222,6 +226,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     @app.post("/api/enter")
     async def enter(body: Enter, response: Response) -> Dict[str, Any]:
         """From the client's own app, with a link that is good once."""
+        if service().settings.dashboard_from_app == "off":
+            raise HTTPException(403, "The dashboard doesn't take people from the app")
         give(response, await people().enter(body.link))
         return {"ok": True}
 
