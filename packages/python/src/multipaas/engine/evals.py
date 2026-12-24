@@ -296,6 +296,7 @@ def _arguments(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     earlier = run.add_mutually_exclusive_group()
     earlier.add_argument("--against", type=Path, help="an earlier result file")
     earlier.add_argument("--base", help="an earlier result's id in the database")
+    run.add_argument("--fail-if-worse", action="store_true", help="fail too if it got worse than the earlier result")
     run.add_argument("--out", type=Path, help="write the result here")
     run.add_argument("--with-text", type=Path, help="write the messages and answers here")
     run.add_argument("--database-url-env", help="the name of a variable with a database's address, to keep the result there")
@@ -311,6 +312,8 @@ async def _run(args: argparse.Namespace) -> int:
     labels = load_labels(args.labels) if args.labels else None
     old = json.loads(args.against.read_text(encoding="utf-8")) if args.against else None
     store: Optional[PostgresStore] = None
+    if args.fail_if_worse and not (args.against or args.base):
+        raise ValueError("--fail-if-worse needs --against or --base")
     if args.base and not args.database_url_env:
         raise ValueError("--base needs --database-url-env")
     if args.database_url_env:
@@ -350,7 +353,10 @@ async def _run(args: argparse.Namespace) -> int:
     finally:
         if store:
             await store.close()
-    return 0 if result["passed"] else 1
+    worse = args.fail_if_worse and result["comparison"]["got_worse"]
+    if worse:
+        print("FAILED: it got worse")
+    return 0 if result["passed"] and not worse else 1
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

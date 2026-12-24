@@ -18,6 +18,7 @@ AGENTS_MODEL_API_KEY=... python -m multipaas.engine.evals run evals/shop.json --
 | `--repeats`, `--concurrency` (4) | How often each case runs, and how many at a time |
 | `--out`, `--with-text` | Write the result, and in a separate file the messages and answers. The result itself holds no text |
 | `--against result.json` | Compare with an earlier result |
+| `--fail-if-worse` | Fail also if it got worse than that result |
 | `--database-url-env NAME`, `--base ID` | Keep the result in the database whose address is in `NAME`, and compare with a kept one |
 | `--judge-model`, `--labels` | Ask a model the `judge` questions (see below) |
 
@@ -72,7 +73,7 @@ the tested one is better, and the result says when they are the same.
 
 Keep the result of what runs now. Run the set on the new version with `--against` (or `--base`), and release only on exit code 0. Also read
 the comparison: "got worse" means that more cases got worse than better, and more than chance would explain (a sign test over cases,
-p < 0.1: at least 4 worse and none better). It doesn't change the exit code. CI runs the mock set, which shows that the engine and the
+p < 0.1: at least 4 worse and none better). With `--fail-if-worse` that fails too. CI runs the mock set, which shows that the engine and the
 checks work, not how good a model is.
 
 ## Limits

@@ -293,7 +293,8 @@ def run(*args):
     return evals.main(["run", *map(str, args), "--agents", str(SHOP)])
 
 
-def test_exit_codes(tmp_path, capsys):
+def test_exit_codes(tmp_path, capsys, monkeypatch):
+    compare = evals.compare
     out, text = tmp_path / "out.json", tmp_path / "text.json"
     assert run(MOCK, "--out", out, "--with-text", text) == 0
     assert "PASSED" in capsys.readouterr().out
@@ -305,6 +306,12 @@ def test_exit_codes(tmp_path, capsys):
     assert run(failing, "--against", out) == 1
     shown = capsys.readouterr().out
     assert "FAILED" in shown and "refund-ok: passed 0 of 2: outcome" in shown and "Worse cases: refund-ok" in shown
+
+    assert run(MOCK, "--against", out, "--fail-if-worse") == 0 and run(MOCK, "--fail-if-worse") == 2
+    with monkeypatch.context() as patched:
+        patched.setattr(evals, "compare", lambda new, old: {**compare(new, old), "got_worse": True})
+        assert run(MOCK, "--against", out, "--fail-if-worse") == 1
+    capsys.readouterr()
 
     (tmp_path / "broken.json").write_text('{"name": "Zebra"}')
     (tmp_path / "other.json").write_text(json.dumps({"name": "other"}))
