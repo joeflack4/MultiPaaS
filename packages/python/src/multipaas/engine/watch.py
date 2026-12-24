@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 from collections import Counter
+from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Tuple
 
 from multipaas.engine import facts
@@ -15,6 +16,8 @@ logger = logging.getLogger(__name__)
 BATCH = 200
 EVERY = 60.0  # Seconds, if nothing ends in between
 NAMES = 200  # Different counts at a time, so that nobody can fill the memory with them
+WAITING_TO_EXPORT = 10  # Batches, of at most BATCH runs each. What comes on top is dropped
+STOPPING = 2.0  # Seconds that a stop takes at most for the last facts, and for exporting them
 Exporter = Callable[[List[Dict[str, Any]]], Awaitable[None]]
 
 
@@ -46,6 +49,9 @@ class Watch:
         self._task: Optional[asyncio.Task[None]] = None
         self._one = asyncio.Lock()
         self._everything = True  # The first time, also look at old runs
+        self._began = datetime.now(timezone.utc).replace(microsecond=0)
+        self._outbox: asyncio.Queue[List[Dict[str, Any]]] = asyncio.Queue(WAITING_TO_EXPORT)
+        self._sender: Optional[asyncio.Task[None]] = None
         self.failures = 0
 
     # ---- Called by runs and requests. These never wait and never fail
@@ -67,11 +73,21 @@ class Watch:
         if self._task:
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
+        until = asyncio.get_running_loop().time() + STOPPING
+        if self._task:
             try:
-                async with asyncio.timeout(2):
+                async with asyncio.timeout(STOPPING):
                     await self.catch_up()
             except Exception as error:
                 logger.warning("The last metrics weren't saved: %s", type(error).__name__)
+        if self._sender:
+            try:
+                async with asyncio.timeout_at(until):
+                    await self._outbox.join()
+            except TimeoutError:
+                logger.warning("The stop came before all metrics were exported")
+            self._sender.cancel()
+            await asyncio.gather(self._sender, return_exceptions=True)
 
     async def _loop(self) -> None:
         kept = False
@@ -110,8 +126,10 @@ class Watch:
                 made = [(run["id"], run["org_id"], self._derive(run)) for run in runs]
                 if made:
                     await self.records.keep_facts(made)
-                    if self.export and not self._everything:  # Not years of old runs at the first start
-                        await self._send([{**doc, "id": id, "org": org} for id, org, doc in made])
+                    if self.export:
+                        # Not years of old runs at the first start
+                        self._queue([{**doc, "id": id, "org": org} for id, org, doc in made
+                                     if not self._everything or datetime.fromisoformat(doc["ended_at"]) >= self._began])
                 if len(runs) < BATCH:
                     self._everything = False
                     return
@@ -125,10 +143,25 @@ class Watch:
             self.count("facts_failed")
             return facts.derive({**run, "steps": [], "tries": []}, (), False)
 
-    async def _send(self, made: List[Dict[str, Any]]) -> None:
-        assert self.export
-        try:
-            await self.export(made)
-        except Exception as error:
-            self.count("export_failed")
-            logger.warning("Metrics weren't exported: %s", type(error).__name__)
+    def _queue(self, made: List[Dict[str, Any]]) -> None:
+        """Never waits, so that a slow or dead receiver holds up nothing."""
+        if not made:
+            return
+        if self._outbox.full():
+            self.count("export_dropped", n=len(made))
+            return
+        self._outbox.put_nowait(made)
+        if not self._sender or self._sender.done():
+            self._sender = asyncio.create_task(self._send())
+
+    async def _send(self) -> None:
+        while True:
+            made = await self._outbox.get()
+            try:
+                assert self.export
+                await self.export(made)
+            except Exception as error:
+                self.count("export_failed")
+                logger.warning("Metrics weren't exported: %s", type(error).__name__)
+            finally:
+                self._outbox.task_done()
