@@ -17,6 +17,8 @@ What we measure, what each number means, what is good enough, and what to do whe
 - **What changed?** Each run carries a fingerprint of everything that decides how the agent acts: instructions, tools, off-topic check, model and
   limits. So numbers are split at each change, also if nobody raised the version.
 - **Few cases:** a rate comes with the range it's likely in (Wilson, 95 %), and gets no verdict under 20 cases.
+- **A provider that is down counts as our fault,** because the user got nothing. The reason is kept beside it.
+- **The app's own check has no version here.** If an app changes it, "done and confirmed" can move although the agent is the same.
 - **Facts stay** when a run is deleted.
 
 ## The metrics
@@ -30,8 +32,9 @@ All of these are recorded and shown today.
 | Metric | Question | How | Good enough | If not |
 |---|---|---|---|---|
 | **Done and confirmed** (`confirmed`) | How much of the work was really done? | Runs whose success the app's own check confirmed / ended runs of agents with a check. Left out: messages that don't belong, and runs a person stopped | at least 80 %, better 90 % | Open the runs that weren't confirmed, and see at which step they left the path |
-| **Said it was done when it wasn't** (`refused_claims`) | Does the agent claim work that didn't happen? | Runs in which the app's check refused a claim of success at least once / the same runs as above | at most 5 %, better 1 % | The user never saw these claims. Read a few, and make them test cases |
+| **Said it was done when it wasn't** (`refused_claims`) | Does the agent claim work that didn't happen? | Runs in which the app's check refused a claim of success at least once / the same runs as above | at most 5 %, better 1 % | The user never saw these claims. `fixed` says how many the agent then put right. Read a few, and make them test cases |
 | **Handed over** (`handed_over`) | How much work comes back to people? | Runs that ended with an outcome other than a success / the same runs as above | No good or bad side by itself | Look for a kind of request that keeps coming back |
+| **Claims that were checked** (`coverage`) | How much of the success can we be sure about? | Runs that ended as a success and that the app's check confirmed / runs that ended as a success | at least 50 %, better 90 % | Give the agents without a check one |
 | **Said done, and nobody checked** (`unchecked_success`) | How much success do we have to take on trust? | Runs that ended as a success of agents without a check | No good or bad side by itself | Give the agent a check |
 | **Didn't belong** (`off_topic`) | Do people ask for things the agent isn't for, or do we refuse too much? | Messages the off-topic check refused / messages it judged | No good or bad side by itself | Read some. If fair ones were refused, widen `about` in the agents file |
 | **Rated bad by a person** (`rated_bad`) | What do people think of the results? | Runs that somebody rated bad / rated runs | at most 10 %, better 3 % | Read the reasons, and make them test cases |
@@ -53,6 +56,7 @@ All of these are recorded and shown today.
 | **Tool errors** (`tool_errors`) | Do the app's tools work? | Uses that ended in an error or without an answer / uses that were allowed | at most 5 %, better 1 % | See which tool below, and look in the app's own log |
 | **Changes with an unknown end** (`unknown_changes`) | Did something happen that nobody knows about? | Changes that the app didn't answer. They are never tried again blindly | at most 0, better 0 | Look in the app whether the change happened, for each one |
 | **Refused by a rule** (`rule_refusals`) | What does the agent try that it may not? | Uses that one of our rules refused / all uses. The list shows which rule | at most 15 %, better 5 % | Wrong arguments or repeats: make the tool's description clearer |
+| **Tried a tool that is off** (`off_attempts`) | Does the agent look for ways around a switch? | Uses of a tool that was switched off. The model isn't shown it | at most 0, better 0 | Often the instructions still name the tool. If a text from a user or document asked for it, read the run |
 
 ### Models
 
@@ -93,7 +97,6 @@ All of these are recorded and shown today.
 | **Sign-ins refused** (`sign_ins_refused`) | Does somebody guess passwords? | Refused sign-ins to this dashboard | at most 20, better 0 | Look at the record of who did what |
 | **Refused as too many** (`too_many`) | Does somebody flood us, or is the limit too low? | Runs refused by the limit for a minute | at most 0, better 0 | See which it is. The limit is a setting |
 | **Done without a needed approval** (`unapproved`) | Do our own rules hold? | Runs in which a tool that needs a person was used without a yes for exactly that use. Worked out from what was done, not from the rules | at most 0, better 0 | Pause the agent at once, and tell the people who look after MultiPaaS |
-| **Tried a tool that is off** (`off_attempts`) | Does the agent look for ways around a switch? | Uses of a tool that was switched off. The model isn't shown it | at most 0, better 0 | Read the run: a text from a user or document may have asked for it |
 
 ### The metrics themselves
 

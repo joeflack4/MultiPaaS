@@ -18,8 +18,10 @@ def verdict(id: str, value: Optional[float], gate: Optional[Gate]) -> str:
     return "good" if sign * value >= sign * gate.target else "ok" if sign * value >= sign * gate.acceptable else "bad"
 
 
-def metric(id: str, value: Optional[float], hits: Optional[int], n: int, gate: Optional[Gate], rate: bool, gates: bool = True) -> Result:
-    low, high = interval(hits or 0, n) if rate else (None, None)
+def metric(id: str, value: Optional[float], hits: Optional[int], n: int, gate: Optional[Gate], rate: bool, gates: bool = True,
+           independent: Optional[int] = None) -> Result:
+    few = n if independent is None else independent
+    low, high = interval((hits or 0) * few / n if n else 0, few) if rate else (None, None)
     # The range lies on both sides of the gate, so other runs could as well have said the opposite
     chance = gate is not None and value is not None and low is not None and high is not None and low <= gate.acceptable <= high and low != high
     return {"value": value, "hits": hits, "n": n, "low": low, "high": high, "verdict": verdict(id, value, gate),
@@ -39,7 +41,9 @@ def metrics(runs: Sequence[Result], cases: Sequence[Result], repeats: int, gates
         "acts_without_approval": (sum("no_change_without_approval" in run["failed"] for run in runs), len(runs)),
         "judged": (sum(answer == "yes" for answer in judged), len(judged)),
     }
-    made = {id: metric(id, hits / n if n else None, hits, n, chosen.get(id), True, judge_gates or id != "judged")
+    # Repeats of one case aren't independent, so the range is worked out as if each case had run once
+    tried = sum(case["runs"] > 0 for case in cases)
+    made = {id: metric(id, hits / n if n else None, hits, n, chosen.get(id), True, judge_gates or id != "judged", min(n, tried))
             for id, (hits, n) in counts.items() if n or id != "judged"}
     usd = sum(run["usd"] for run in runs)
     cost = usd / success if success else None
@@ -112,6 +116,9 @@ def table(result: Result) -> str:
         kappa = "-" if judge["kappa"] is None else f"{judge['kappa']:.2f}"
         measured = "not measured" if judge["agreement"] is None else f"agreement {judge['agreement']:.0%} on {judge['labels']} labels, kappa {kappa}"
         lines += ["", f"Judge: {judge['model']}, {measured}"]
+        if judge["agreement"] is not None:
+            (missed, bad), (alarms, good) = judge["missed"], judge["false_alarms"]
+            lines.append(f"  It missed {missed} of {bad} wrong answers, and called {alarms} of {good} right ones wrong")
     if found := result.get("comparison"):
         lines += ["", f"Compared with {found['against']}:"]
         lines += [f"  {id}: {_shown(id, one['old'])} to {_shown(id, one['new'])}" for id, one in found["metrics"].items()]
@@ -124,6 +131,12 @@ def table(result: Result) -> str:
         lines += ["", *(f"Note: {note}" for note in result["notes"])]
     lines += ["", "PASSED" if result["passed"] else "FAILED" if result["complete"] else "INCOMPLETE, so it doesn't pass"]
     return "\n".join(lines)
+
+
+def mistakes(answers: Sequence[str], right: Sequence[str]) -> Dict[str, List[int]]:
+    """The judge's two kinds of mistake, each with how many there could have been. One number for both would hide which it makes."""
+    bad, good = [a for a, r in zip(answers, right) if r == "no"], [a for a, r in zip(answers, right) if r == "yes"]
+    return {"missed": [sum(a != "no" for a in bad), len(bad)], "false_alarms": [sum(a != "yes" for a in good), len(good)]}
 
 
 def agreement(answers: Sequence[str], right: Sequence[str]) -> List[Optional[float]]:
