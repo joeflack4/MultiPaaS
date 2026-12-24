@@ -27,7 +27,7 @@ Take the first one that does the job.
 VizPilot's chart library, `vizkit`, is the model case. It knows charts and nothing about agents, so the same code runs in the server, in the browser and in tests. The node has none of it: `agents.json` lists tools such as `change_chart`, and the node calls the app with a signed pass.
 
 - **Is `vizkit` an MCP server?** No, it's an ordinary library. MCP is a way to offer tools to other agents. One could be put in front of `vizkit` in a thin layer, if agents outside VizPilot should make charts. Inside, the signed tool call does more: it carries the company, the user and the run.
-- **npm, pip or its own repo?** First a package inside the app's repo, with its own `package.json` and a clear edge. It moves to its own repo and to npm when a second app needs it. Moving early costs a release for each small change, and brings nothing.
+- **npm, pip or its own repo?** First a package inside the app's repo, with its own `package.json` and a clear edge. `vizkit` is one now, and VizPilot's CI checks that edge, and that `agents.json` is up to date. It moves to its own repo and to npm when a second app needs it. Moving early costs a release for each small change, and brings nothing.
 - **A git submodule?** No. People forget to update it, and it pins a commit without saying which version works.
 - **When would a library belong on the node?** If a tool can't be reached over the network fast enough, or has to work while the app is down. Nobody needs that today. Then use level 4 or 5.
 
@@ -55,13 +55,30 @@ EXTENSION = {"rules": [no_large_refunds]}
 
 ## How a client's version ships
 
-1. Copy `template/node` into the client's repo as `agents/`, and pin MultiPaaS by commit and digest.
+1. Copy `template/node` into the client's repo as `agents/`. [Keep a copy](#keep-a-copy-of-the-pinned-version) of the MultiPaaS version it uses, and pin that copy by its digest.
 2. In CI, build it and run `python -m agent_service.check` in the image. It needs no keys, and lists the agents, tools and rules.
 3. Run the client's [evaluations](evaluations.md) against it.
 4. Merge. The client's workflow builds the image and deploys it.
-5. **To update,** change the pinned version, and do steps 2 to 4 again.
+5. **To update,** keep a copy of the new version, pin it, and do steps 2 to 4 again.
 
 CarePath, VizPilot and a client's app already do it this way, except for step 2.
+
+### Keep a copy of the pinned version
+
+**The registry deletes images after a day,** except the newest two of each name. MultiPaaS publishes one for each change, so a pinned `multipaas:COMMIT` is soon gone, and the client's next build fails with "manifest unknown". A node that is already running isn't affected.
+
+So copy the version to a name that only this client uses, on the day it's published:
+
+```bash
+R=us-central1-docker.pkg.dev/PROJECT/cloud-run-source-deploy
+docker pull --platform linux/amd64 $R/multipaas:COMMIT
+docker tag $R/multipaas:COMMIT $R/APP-agents-base:multipaas-COMMIT
+docker push $R/APP-agents-base:multipaas-COMMIT
+```
+
+The last line prints the digest for the `Dockerfile`. Under that name the newest two stay: the version in use and the one before it. Push nothing else there.
+
+If the version is already gone, take a newer one, or copy the client's own node image that was built on it. A rule in the registry that keeps pinned versions would make this step unnecessary ([#76](https://github.com/joeflack4/MultiPaaS/issues/76)).
 
 ## Thought about, and left out
 
