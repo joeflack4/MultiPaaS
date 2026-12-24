@@ -96,7 +96,8 @@ async def fill(pool: Any, settings: EngineSettings, now: Optional[datetime] = No
                     "INSERT INTO agent_runs (id, org_id, request_id, status, worker, doc, created_at, seen_at) VALUES ($1, $2, $3, $4, '', $5, $6, now())",
                     run["id"], run["org_id"], run["request_id"], run["status"], run, datetime.fromisoformat(run["created_at"]))
             for build in service.watch.builds.values():
-                await connection.execute("INSERT INTO agent_builds (agent, build, release, doc, first_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
+                await connection.execute("INSERT INTO agent_builds (agent, build, release, doc, first_at) VALUES ($1, $2, $3, $4, $5) "
+                                         "ON CONFLICT (agent, build, release) DO UPDATE SET first_at = LEAST(agent_builds.first_at, $5)",
                                          build["agent"], build["build"], build["release"], build, day + timedelta(hours=8))
         total += len(runs)
         day += timedelta(days=1)

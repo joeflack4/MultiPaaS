@@ -228,6 +228,10 @@ def test_sign_ins_end(postgres):
             assert (await vera.get("/me")).status_code == 401
             await pool.execute("UPDATE dash_sessions SET made_at = now() - interval '13 hours' WHERE name = 'otto'")
             assert (await client.who["otto"].get("/me")).status_code == 401
+            await pool.execute("UPDATE dash_sessions SET seen_at = now() - interval '50 minutes' WHERE name = 'olga'")
+            old = "SELECT count(*) FROM dash_sessions WHERE name = 'olga' AND seen_at < now() - interval '40 minutes'"
+            assert (await olga.http.get("/dashboard/api/me", headers={"X-Refresh": "1"})).status_code == 200 and await pool.fetchval(old) == 1
+            assert (await olga.get("/me")).status_code == 200 and await pool.fetchval(old) == 0  # Only a person's own request counts as use
             cookies = dict(olga.http.cookies)
             assert (await olga.post("/sign-out")).status_code == 200
             olga.http.cookies.update(cookies)
