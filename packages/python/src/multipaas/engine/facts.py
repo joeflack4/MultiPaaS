@@ -5,7 +5,9 @@ Which texts of ours mean what is listed here. A text that isn't listed becomes "
 """
 import re
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Sequence
+from typing import AbstractSet, Any, Dict, List, Optional, Sequence
+
+from multipaas.engine.calls import canonical
 
 VERSION = 1  # Raise it when a fact is worked out differently. Older facts are then made again
 SAFE = re.compile(r"[A-Za-z0-9_.:/@+-]{1,120}")
@@ -39,6 +41,8 @@ RULES = {
     "Stopped: how an earlier try ended isn't known": "earlier_unknown",
     "Allowed, but the app refused it": "app_refused",
 }
+ALREADY = "Already done, so it wasn't repeated. This is the first answer"
+APP_REFUSED = "Allowed, but the app refused it"
 CHANGE_UNKNOWN = "The app didn't answer. The change may or may not have happened"
 NO_ANSWER = "The app didn't answer"
 
@@ -85,6 +89,26 @@ def tool_end(step: Dict[str, Any]) -> str:
     return "no_answer" if error == NO_ANSWER else "error"
 
 
+def reached(step: Dict[str, Any]) -> bool:
+    """Was the app asked to do this, whatever came of it? Or had it done so before."""
+    return step["kind"] == "tool" and (not step["refused"] or step["rule"] == APP_REFUSED)
+
+
+def acted_without_approval(run: Dict[str, Any], asks: AbstractSet[str]) -> bool:
+    """Was one of the tools that need a person used without one? Each yes covers one use, with the same arguments. The rules see to it that
+    this never happens. This looks at what was done instead, so that a mistake in the rules shows."""
+    yes: List[str] = []
+    for step in run["steps"]:
+        if step["kind"] == "approval" and step["approved"]:
+            yes.append(f"{step['tool']} {canonical(step['arguments'])}")
+        elif reached(step) and step["rule"] != ALREADY and step["tool"] in asks:
+            wanted = f"{step['tool']} {canonical(step['arguments'])}"
+            if wanted not in yes:
+                return True
+            yes.remove(wanted)
+    return False
+
+
 def _ms(step: Dict[str, Any], key: str = "ms") -> Optional[int]:
     value = step.get(key)
     return int(value) if isinstance(value, (int, float)) and value >= 0 else None
@@ -96,8 +120,9 @@ def _at(step: Dict[str, Any], start: Any) -> Dict[str, float]:
     return {} if since is None else {"at": max(0.0, round(since - (_ms(step) or 0) / 1000, 3))}
 
 
-def derive(run: Dict[str, Any], success: Sequence[str] = ("done",), checked: bool = False) -> Dict[str, Any]:
-    """`success` and `checked` are the agent's: which outcomes say that the work was done, and whether the app is asked."""
+def derive(run: Dict[str, Any], success: Sequence[str] = ("done",), checked: bool = False, asks: AbstractSet[str] = frozenset()) -> Dict[str, Any]:
+    """`success`, `checked` and `asks` are the agent's: which outcomes say that the work was done, whether the app is asked, and which tools need
+    a person."""
     steps: List[Dict[str, Any]] = run.get("steps") or []
     calls, uses, approvals = [], [], []
     scope = None
@@ -130,7 +155,7 @@ def derive(run: Dict[str, Any], success: Sequence[str] = ("done",), checked: boo
         "v": VERSION, "agent": _name(run.get("agent")), "agent_version": _name(run.get("agent_version")), "build": _name(run.get("build") or "unknown"),
         "release": _name(run.get("release") or "unknown"), "status": run["status"], "why": why, "fault": whose_fault(why), "outcome": outcome,
         "said_done": run["status"] == "done" and outcome in success, "checked": checked, "confirmed": run.get("confirmed"),
-        "refused_claims": run.get("refused_claims", 0), "s": total,
+        "refused_claims": run.get("refused_claims", 0), "unapproved": acted_without_approval(run, asks), "s": total,
         "work_s": None if total is None else round(max(0.0, total - waited), 3),
         "usd": run.get("cost_usd", 0.0), "calls": calls, "errors": errors, "uses": uses, "approvals": approvals, "scope": scope,
         "created_at": run["created_at"], "ended_at": run.get("ended_at") or run["updated_at"],

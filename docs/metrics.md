@@ -92,6 +92,7 @@ All of these are recorded and shown today.
 | **Passes the app refused** (`refused_passes`) | Do the app and the service still trust each other? | Tool calls that the app answered with 401 or 403 | at most 0, better 0 | Compare the pass keys, the client's name and the clocks |
 | **Sign-ins refused** (`sign_ins_refused`) | Does somebody guess passwords? | Refused sign-ins to this dashboard | at most 20, better 0 | Look at the record of who did what |
 | **Refused as too many** (`too_many`) | Does somebody flood us, or is the limit too low? | Runs refused by the limit for a minute | at most 0, better 0 | See which it is. The limit is a setting |
+| **Done without a needed approval** (`unapproved`) | Do our own rules hold? | Runs in which a tool that needs a person was used without a yes for exactly that use. Worked out from what was done, not from the rules | at most 0, better 0 | Pause the agent at once, and tell the people who look after MultiPaaS |
 | **Tried a tool that is off** (`off_attempts`) | Does the agent look for ways around a switch? | Uses of a tool that was switched off. The model isn't shown it | at most 0, better 0 | Read the run: a text from a user or document may have asked for it |
 
 ### The metrics themselves
@@ -106,6 +107,8 @@ All of these are recorded and shown today.
 |---|---|
 | One overall quality score | It hides which part got worse |
 | Scores for hallucination, tone or toxicity on live runs | A model's opinion, paid for with each run, and wrong too often to act on. The app's own check says more |
+| Results that turned out wrong later | Worth having, but only the app can know. It needs a way to tell us first (an issue) |
+| Handed over although it could have been done | No code can tell. People see it in the review list, and evaluations have cases for it |
 | Exact order of tool calls | A right result by another way is still right. Evaluations check the result, and only tools that must or mustn't be used |
 | Tokens per second, time to the first token | Answers aren't streamed yet |
 | Drift measured by embeddings | The fingerprint of each version, and results before and after it, say more at our volume |
@@ -116,7 +119,7 @@ All of these are recorded and shown today.
 
 ## Where the choice comes from
 
-- **Our own research** on agents in production (2026-12-21), and CarePath's agreed metrics.
+- **Our own research** on agents in production (2026-12-21), a review of this list by the agent that did it, and CarePath's agreed metrics.
 - **[OpenTelemetry's conventions for generative AI](https://github.com/open-telemetry/semantic-conventions-genai)** (v0.1.0, still in development):
   duration, tokens, calls and tools for each run. They have nothing for cost, approvals or confirmed results. We add those.
 - **[Google's advice on alerts](https://sre.google/workbook/alerting-on-slos/):** a budget of errors over 30 days. Its fast alerts need many

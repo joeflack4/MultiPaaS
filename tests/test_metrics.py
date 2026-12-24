@@ -245,6 +245,18 @@ def _fact(n, build, confirmed):
             "calls": [], "errors": [], "uses": [], "approvals": [], "scope": None, "created_at": at, "ended_at": at}
 
 
+def test_an_act_without_a_needed_approval_shows():
+    """The rules prevent it, so the run is made up."""
+    use = {"kind": "tool", "tool": "refund_order", "arguments": {"order": "1", "amount": 5}, "rule": "Allowed: this tool is on", "refused": False, "result": {}}
+    yes = {"kind": "approval", "tool": "refund_order", "arguments": {"order": "1", "amount": 5.0}, "approved": True}
+    for steps, wrong in (([use], True), ([yes, use], False), ([yes, use, use], True), ([{**yes, "approved": False}, use], True),
+                         ([{**yes, "arguments": {"order": "1", "amount": 9}}, use], True)):
+        assert facts.acted_without_approval({"steps": steps}, {"refund_order"}) == wrong
+        assert not facts.acted_without_approval({"steps": steps}, set())
+    fact = {**_fact(1, "one", True), "unapproved": True, "ended_at": datetime.now(timezone.utc).isoformat()}
+    assert report.alerts([fact], [], {}, 0, 1, datetime.now(timezone.utc), 0)[0]["id"] == "unapproved"
+
+
 def test_an_alert_when_a_change_makes_an_agent_worse():
     now = datetime.now(timezone.utc)
     good = [_fact(n, "one", True) for n in range(30)]

@@ -126,6 +126,7 @@ def values(facts: Sequence[Fact], opened: Sequence[Fact], counts: Dict[str, int]
         "refused_passes": _number("refused_passes", sum(use.get("denied", False) for use in uses)),
         "sign_ins_refused": _number("sign_ins_refused", counts.get("sign_in_refused", 0)),
         "too_many": _number("too_many", counts.get("too_many_runs", 0)),
+        "unapproved": _number("unapproved", sum(fact.get("unapproved", False) for fact in facts)),
         "off_attempts": _number("off_attempts", sum(use["end"] == "switched_off" for use in uses)),
         "behind": _number("behind", failures + counts.get("facts_failed", 0)),
     }
@@ -205,6 +206,9 @@ def alerts(month: Sequence[Fact], opened: Sequence[Fact], day_counts: Dict[str, 
     unknown = [fact for fact in day if any(use["end"] == "unknown" for use in fact["uses"])]
     if unknown:
         add("unknown_changes", "critical", "A change may or may not have happened", f"{len(unknown)} runs in the last day", "unknown_changes", unknown)
+    unapproved = [fact for fact in day if fact.get("unapproved")]
+    if unapproved:
+        add("unapproved", "critical", "Something was done without the approval it needs", f"{len(unapproved)} runs in the last day", "unapproved", unapproved)
     if v["refused_passes"]["value"]:
         add("refused_passes", "critical", "The app refuses our passes", f"{v['refused_passes']['value']} times in the last day", "refused_passes",
             [fact for fact in day if any(use.get("denied") for use in fact["uses"])])
