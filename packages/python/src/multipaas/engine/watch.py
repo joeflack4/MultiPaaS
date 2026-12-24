@@ -137,7 +137,9 @@ class Watch:
     def _derive(self, run: Dict[str, Any]) -> Dict[str, Any]:
         spec = self._agents.get(run["agent"])
         try:
-            return facts.derive(run, spec.success if spec else ("done",), bool(spec and spec.check))
+            # An older run may have had other rules for its tools
+            asks = {tool.name for tool in spec.tools if tool.mode == "ask"} if spec and run.get("build") == self.builds[run["agent"]]["build"] else set()
+            return facts.derive(run, spec.success if spec else ("done",), bool(spec and spec.check), asks)
         except Exception as error:  # One odd run mustn't stop the others
             logger.warning("Run %s: no facts: %s", run["id"], type(error).__name__)
             self.count("facts_failed")

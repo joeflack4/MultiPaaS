@@ -17,7 +17,7 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, Syst
 from multipaas.engine import models, scope
 from multipaas.engine.agents import CHECK, EVIDENCE, FINISH, REFUSED, AgentSpec, ToolSpec
 from multipaas.engine.export import Exporter
-from multipaas.engine.facts import seconds
+from multipaas.engine.facts import ALREADY, seconds
 from multipaas.engine.calls import NOT_TEXT, ToolCaller, Unknown, action_key, clean
 from multipaas.engine.rules import ASK, Rule, judge
 from multipaas.engine.settings import EngineSettings
@@ -31,7 +31,6 @@ KEPT_FOR_FINISH = 2  # Model calls at the end that can only finish, so that the 
 CHECK_FIRST = "A change may have been made, so check before you start again."
 CUT_OFF = f"The service stopped while it worked on this. {CHECK_FIRST}"
 REPEATED = "Refused: the same question again"
-ALREADY = "Already done, so it wasn't repeated. This is the first answer"
 STRICTNESS = ("on", "ask", "off")
 PAUSED = "Paused by a person"
 SWITCHES_SECONDS = 2.0  # How old the switches may be. They are read before each step

@@ -102,6 +102,9 @@ _ALL = (
            "Look at the record of who did what", unit="count", better="lower", acceptable=20, target=0, least=0),
     Metric("too_many", "security", "Refused as too many", "Does somebody flood us, or is the limit too low?", "Runs refused by the limit for a minute",
            "See which it is. The limit is a setting", unit="count", better="lower", acceptable=0, target=0, least=0),
+    Metric("unapproved", "security", "Done without a needed approval", "Do our own rules hold?",
+           "Runs in which a tool that needs a person was used without a yes for exactly that use. Worked out from what was done, not from the rules",
+           "Pause the agent at once, and tell the people who look after MultiPaaS", unit="count", better="lower", acceptable=0, target=0, least=0),
     Metric("off_attempts", "security", "Tried a tool that is off", "Does the agent look for ways around a switch?",
            "Uses of a tool that was switched off. The model isn't shown it", "Read the run: a text from a user or document may have asked for it",
            unit="count", better="lower", acceptable=0, target=0, least=0),
@@ -117,6 +120,8 @@ GROUPS = {"outcome": "Is it doing its job?", "people": "What needs a person?", "
 LEFT_OUT: Tuple[Tuple[str, str], ...] = (
     ("One overall quality score", "It hides which part got worse"),
     ("Scores for hallucination, tone or toxicity on live runs", "A model's opinion, paid for with each run, and wrong too often to act on. The app's own check says more"),
+    ("Results that turned out wrong later", "Worth having, but only the app can know. It needs a way to tell us first (an issue)"),
+    ("Handed over although it could have been done", "No code can tell. People see it in the review list, and evaluations have cases for it"),
     ("Exact order of tool calls", "A right result by another way is still right. Evaluations check the result, and only tools that must or mustn't be used"),
     ("Tokens per second, time to the first token", "Answers aren't streamed yet"),
     ("Drift measured by embeddings", "The fingerprint of each version, and results before and after it, say more at our volume"),
