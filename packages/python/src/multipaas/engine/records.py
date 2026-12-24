@@ -22,10 +22,10 @@ def hour(at: datetime) -> datetime:
 @runtime_checkable
 class Records(Protocol):
     async def without_facts(self, version: int, everything: bool, limit: int) -> List[Json]:
-        """Ended runs that have no facts of this version yet. Not `everything`: only runs of the last two days."""
+        """Ended runs that have no facts of this version yet, and still have their text. Not `everything`: only runs of the last two days."""
 
     async def keep_facts(self, facts: List[Tuple[str, str, Json]]) -> None:
-        """(run id, company, facts). Doing it twice changes nothing."""
+        """(run id, company, facts). Doing it twice changes nothing. Facts of a run whose text is deleted are never replaced."""
 
     async def facts(self, since: datetime, until: datetime, limit: int = MAX_ROWS) -> List[Json]:
         """The newest first, each with "id" and "org"."""
@@ -100,10 +100,10 @@ class MemoryRecords:
 
     async def without_facts(self, version: int, everything: bool, limit: int) -> List[Json]:
         docs = (json.loads(row["doc"]) for id, row in self._runs.items() if id not in self._facts or self._facts[id][1]["v"] < version)
-        return [doc for doc in docs if doc["ended_at"]][:limit]
+        return [doc for doc in docs if doc["ended_at"] and "text_deleted_at" not in doc][:limit]
 
     async def keep_facts(self, facts: List[Tuple[str, str, Json]]) -> None:
-        self._facts.update({id: (org, doc) for id, org, doc in facts})
+        self._facts.update({id: (org, doc) for id, org, doc in facts if "text_deleted" not in self._facts.get(id, ("", {}))[1]})
 
     async def facts(self, since: datetime, until: datetime, limit: int = MAX_ROWS) -> List[Json]:
         found = [{**doc, "id": id, "org": org} for id, (org, doc) in self._facts.items()
@@ -149,6 +149,9 @@ class MemoryRecords:
         return list(self._switches.values())
 
     async def rate(self, run: str, by: str, good: bool, why: str) -> None:
+        row = self._runs.get(run)
+        if row and "text_deleted_at" in json.loads(row["doc"]):
+            return
         self._ratings[run, by] = {"run": run, "by": by, "good": good, "why": why, "at": _now().isoformat()}
 
     async def ratings(self, since: datetime) -> List[Json]:
@@ -172,14 +175,14 @@ class PostgresRecords:
     async def without_facts(self, version: int, everything: bool, limit: int) -> List[Json]:
         rows = await self._pool.fetch(
             "SELECT r.doc FROM agent_runs r LEFT JOIN agent_facts f ON f.run_id = r.id AND f.version >= $1 "
-            "WHERE f.run_id IS NULL AND r.status IN ('done', 'failed', 'stopped') AND ($2 OR r.seen_at > now() - interval '2 days') LIMIT $3",
+            "WHERE f.run_id IS NULL AND NOT r.doc ? 'text_deleted_at' AND r.status IN ('done', 'failed', 'stopped') AND ($2 OR r.seen_at > now() - interval '2 days') LIMIT $3",
             version, everything, limit)
         return [row["doc"] for row in rows]
 
     async def keep_facts(self, facts: List[Tuple[str, str, Json]]) -> None:
         await self._pool.executemany(
             "INSERT INTO agent_facts (run_id, org_id, version, ended_at, doc) VALUES ($1, $2, $3, $4, $5) "
-            "ON CONFLICT (run_id) DO UPDATE SET version = $3, ended_at = $4, doc = $5",
+            "ON CONFLICT (run_id) DO UPDATE SET version = $3, ended_at = $4, doc = $5 WHERE NOT agent_facts.doc ? 'text_deleted'",
             [(id, org, doc["v"], datetime.fromisoformat(doc["ended_at"]), doc) for id, org, doc in facts])
 
     async def facts(self, since: datetime, until: datetime, limit: int = MAX_ROWS) -> List[Json]:
@@ -236,7 +239,9 @@ class PostgresRecords:
                 for row in rows]
 
     async def rate(self, run: str, by: str, good: bool, why: str) -> None:
-        await self._pool.execute("INSERT INTO agent_ratings (run_id, by_whom, good, why) VALUES ($1, $2, $3, $4) "
+        # Not on a run whose text is deleted. FOR SHARE: a deletion at the same time waits for this, or this for it
+        await self._pool.execute("INSERT INTO agent_ratings (run_id, by_whom, good, why) SELECT $1::text, $2::text, $3::boolean, $4::text "
+                                 "WHERE NOT EXISTS (SELECT 1 FROM (SELECT doc FROM agent_runs WHERE id = $1 FOR SHARE) r WHERE r.doc ? 'text_deleted_at') "
                                  "ON CONFLICT (run_id, by_whom) DO UPDATE SET good = $3, why = $4, at = now()", run, by, good, why)
 
     async def ratings(self, since: datetime) -> List[Json]:

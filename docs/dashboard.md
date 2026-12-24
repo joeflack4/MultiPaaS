@@ -49,6 +49,9 @@ or approve, and the client sees it on the record. `invite` also works for an own
 - **Nobody can make a tool looser than the agents file.**
 - **An owner is both super user and admin.** With one client in each copy, two roles would mean the same. There is always at least one owner.
 
+**A run whose text is deleted** ([when](api.md#deleting-runs)) says so, with its status, times, cost and numbers. It has no steps, can't be rated and isn't listed for review.
+Earlier ratings stay as right or wrong, without who gave them or why.
+
 ## What the client sees
 
 **We choose which parts of cost, tokens and models the client sees,** in MultiPaaS Control or with a setting. Nobody at the client can, owners

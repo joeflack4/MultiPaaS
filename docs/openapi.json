@@ -367,6 +367,58 @@
     }
    }
   },
+  "/v1/runs/delete": {
+   "post": {
+    "summary": "Delete the text of one user's runs, or of all the company's",
+    "operationId": "delete_v1_runs_delete_post",
+    "parameters": [
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteRuns"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleted"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/dashboard-links": {
    "post": {
     "summary": "Let one person into the dashboard, without a second sign-in",
@@ -602,6 +654,54 @@
      "by"
     ],
     "title": "Decide"
+   },
+   "DeleteRuns": {
+    "properties": {
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.:@-]{1,120}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Id",
+      "description": "Delete this user's runs"
+     },
+     "all": {
+      "anyOf": [
+       {
+        "type": "boolean",
+        "const": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "All",
+      "description": "Delete all of the company's runs"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "DeleteRuns",
+    "description": "One of the two."
+   },
+   "Deleted": {
+    "properties": {
+     "deleted": {
+      "type": "integer",
+      "title": "Deleted",
+      "description": "How many runs had their text deleted now"
+     }
+    },
+    "type": "object",
+    "required": [
+     "deleted"
+    ],
+    "title": "Deleted"
    },
    "Fact": {
     "properties": {
@@ -848,6 +948,18 @@
        }
       ],
       "title": "Ended At"
+     },
+     "text_deleted_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Text Deleted At",
+      "description": "When its text was deleted. Then user_id and message are empty, answer and approval null and steps none"
      }
     },
     "type": "object",

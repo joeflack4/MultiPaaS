@@ -298,7 +298,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         run, own = await _run(id), service()
         assert own.records
         text = roles.TEXT in me["rights"]
-        if text:
+        if text and not run.get("text_deleted_at"):  # Without text there is nothing to read
             await people().note(me["name"], "run.read", id)
         ratings = [one for one in await own.records.ratings(datetime(2020, 1, 1, tzinfo=timezone.utc)) if one["run"] == id]
         ended = report.ending(own.watch._derive(run)) if run["status"] in facts.ENDED else None
@@ -329,6 +329,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         assert own.records
         if run["status"] not in facts.ENDED:
             raise HTTPException(409, "It hasn't ended yet")
+        if run.get("text_deleted_at"):
+            raise HTTPException(409, "Its text is deleted, so there is nothing to judge")
         await people().note(me["name"], "run.rate", id, good=body.good, why=body.why)
         await own.records.rate(id, me["name"], body.good, body.why)
         return {"ok": True}
@@ -342,7 +344,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         rows = []
         for fact in await _ended(days):
             why = _worth(fact)
-            if fact["id"] in rated:
+            if fact["id"] in rated or fact.get("text_deleted"):  # Nothing left to read
                 continue
             if not why:
                 lot = int(hashlib.sha256(fact["id"].encode()).hexdigest(), 16)  # The same runs each time

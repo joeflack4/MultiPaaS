@@ -14,7 +14,7 @@ from pydantic_ai.capabilities import Hooks
 from pydantic_ai.exceptions import AgentRunError, FallbackExceptionGroup, ModelAPIError
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, SystemPromptPart, TextPart, UserPromptPart
 
-from multipaas.engine import models, scope
+from multipaas.engine import models, retention, scope
 from multipaas.engine.agents import CHECK, EVIDENCE, FINISH, REFUSED, AgentSpec, ToolSpec
 from multipaas.engine.export import Exporter
 from multipaas.engine.facts import ALREADY, seconds
@@ -34,6 +34,7 @@ REPEATED = "Refused: the same question again"
 STRICTNESS = ("on", "ask", "off")
 PAUSED = "Paused by a person"
 SWITCHES_SECONDS = 2.0  # How old the switches may be. They are read before each step
+DELETE_EVERY = 600.0  # Seconds between two looks for runs whose time is over
 
 
 class Stop(Exception):
@@ -166,6 +167,9 @@ class Service:
         self.settings, self.agents, self.store, self.tools = settings, agents, store, tools
         self.rules = tuple(rules)
         self._sweeping: Optional[asyncio.Task] = None
+        self._deleting: Optional[asyncio.Task] = None
+        if settings.keep_text_days and not isinstance(store, retention.Deletes):
+            raise ValueError("This store can't delete, so keep_text_days can't be used with it")
         self._model = model
         self._tasks: Dict[str, asyncio.Task] = {}
         self._built = {name: build(spec) for name, spec in agents.items()}
@@ -219,12 +223,17 @@ class Service:
         if self.settings.otel_endpoint:
             self.watch.export = Exporter(self.settings, own_model=self._model is not None)
         self._sweeping = asyncio.create_task(self._sweep())
+        if self.settings.keep_text_days:  # At once too, so that a copy that slept catches up
+            self._deleting = asyncio.create_task(self._delete_old())
         self.watch.start()
 
     async def shutdown(self) -> None:
         """Wait for the runs that are about to end, then close what was opened."""
         if self._sweeping:
             self._sweeping.cancel()
+        if self._deleting:
+            self._deleting.cancel()
+            await asyncio.gather(self._deleting, return_exceptions=True)
         await self.close()
         await self.watch.stop()
         await self.tools.close()
@@ -241,6 +250,46 @@ class Service:
             except Exception as error:
                 logger.warning("Looking for cut-off runs failed: %s", type(error).__name__)
             await asyncio.sleep(self.settings.stale_seconds / 2)
+
+    async def _delete_old(self) -> None:
+        while True:
+            try:
+                await self.delete_due()
+            except Exception as error:  # Only the kind: the text could hold a client's data
+                logger.warning("Deleting old runs failed: %s", type(error).__name__)
+            await asyncio.sleep(DELETE_EVERY)
+
+    async def delete_due(self) -> None:
+        """Delete what is past its time, a few at a time, so that requests aren't held up."""
+        text, facts = self.settings.keep_text_days, self.settings.keep_facts_days
+        if not text or not isinstance(self.store, retention.Deletes):
+            return
+        while True:
+            ids = await self.store.text_due(text, retention.BATCH)
+            gone = await self._delete_text(ids, stop=False) if ids else 0
+            if gone < retention.BATCH:  # Fewer also if another copy of the service is at them
+                break
+            await asyncio.sleep(0.1)
+        while facts and await self.store.delete_due(facts, retention.BATCH) >= retention.BATCH:
+            await asyncio.sleep(0.1)
+
+    async def delete_runs(self, org: str, user: Optional[str]) -> int:
+        """Delete the text of one user's runs, or of all the company's, at once. Runs that work or wait are stopped."""
+        if not isinstance(self.store, retention.Deletes):
+            raise ValueError("This store can't delete")
+        ids, gone = await self.store.with_text(org, user), 0
+        for start in range(0, len(ids), retention.BATCH):
+            gone += await self._delete_text(ids[start:start + retention.BATCH], stop=True)
+        self.watch.ended()
+        return gone
+
+    async def _delete_text(self, ids: List[str], stop: bool) -> int:
+        assert isinstance(self.store, retention.Deletes)
+        gone, made = await self.store.delete_text(ids, self.watch._derive, stop)
+        if gone:
+            logger.info("The text of %s runs was deleted", gone)
+        self.watch.export_made(made)
+        return gone
 
     async def close(self) -> None:
         tasks = list(self._tasks.values())

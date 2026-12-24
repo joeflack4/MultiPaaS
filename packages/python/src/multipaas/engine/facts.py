@@ -9,7 +9,9 @@ from typing import AbstractSet, Any, Dict, List, Optional, Sequence
 
 from multipaas.engine.calls import canonical
 
-VERSION = 2  # Raise it when a fact is worked out differently. Older facts are then made again
+# Raise it when a fact is worked out differently. Older facts are then made again, except for runs whose text is deleted (retention.py):
+# those keep their version, so whoever reads facts has to cope with older ones
+VERSION = 2
 SAFE = re.compile(r"[A-Za-z0-9_.:/@+-]{1,120}")
 ENDED = ("done", "failed", "stopped")
 

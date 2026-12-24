@@ -100,6 +100,8 @@ Set at the node by the client: `connection` is `full`, `read` or `off`, and two 
 | `GET /view` | What the client sees in the node's dashboard: `parts`, each with `id`, `name`, `shown` (what holds now) and `file_shown` (what the node's settings say). And `changed_at`, `by` and `via`, or `null` if nobody changed it. Show each part by its `name`, so that a new one needs no change at Control |
 | `GET /check` | The node tests itself: database, model provider (without a paid call), the app's tools address, clock |
 
+**A run whose text is deleted** has `text_deleted_at` in `GET /runs`, `GET /runs/{id}` and its text. Missing means it isn't. Its `user_id` is `deleted`, its texts are empty and it has no steps.
+
 **Without text** means: `message`, `answer`, the model's words, tool arguments and results, evidence details, and a run's own `reason` are left out. The reason that a person writes for a pause or a change isn't text in this sense, and is shown. In their place is their length, such as `"message_chars": 212`. What stays: ids, tool names, statuses, rules, times, tokens, cost and `reason_code`.
 
 - **Who:** `by` is a name to show. A person of Control is `control:<name>` in the node's switches, steps and record, with the name from the pass cleaned (letters, digits, `_.@-`, at most 60). `via` says from where: `client`, `control` or `node`. The node also keeps the person's id from the pass.

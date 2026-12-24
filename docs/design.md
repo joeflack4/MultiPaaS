@@ -79,7 +79,7 @@ of it, reads the settings, and calls the app over HTTP with a pass. An app with 
 
 ## Real client data
 
-Decided by Joe ([#18](https://github.com/joeflack4/MultiPaaS/issues/18), [#14](https://github.com/joeflack4/MultiPaaS/issues/14)), from the companies' own pages as they were on 2026-12-23. **None of it is built yet.** Demos with made-up data don't need it.
+Decided by Joe ([#18](https://github.com/joeflack4/MultiPaaS/issues/18), [#14](https://github.com/joeflack4/MultiPaaS/issues/14)), from the companies' own pages as they were on 2026-12-23. **Built so far:** [deleting runs](#deleting-runs). Demos with made-up data don't need any of it.
 
 | | Choice | Why |
 |---|---|---|
@@ -95,12 +95,17 @@ Decided by Joe ([#18](https://github.com/joeflack4/MultiPaaS/issues/18), [#14](h
 - **Health data** needs signed agreements first: with Google, Neon (Scale) and Fireworks. Google's version of the model was a preview, which Google says not to use for health data.
 - **At Fireworks,** don't use the Batch API, or the Responses API with storage on. Both keep data.
 
-**Deleting runs**
+### Deleting runs
+
+Both are off unless set, so a copy that is updated keeps everything as before ([how to use them](api.md#deleting-runs)). Recommended: `AGENTS_KEEP_TEXT_DAYS=30` and `AGENTS_KEEP_FACTS_DAYS=365`.
+
 - Text means messages, answers, steps, what tools returned, evidence, user ids and the reasons people give with a rating.
 - A run that waits for a person isn't deleted. Its time starts when it ends.
 - The request id stays as long as the facts. Otherwise a repeated request could start the same work again.
 - Daily cost totals stay for good.
 - A client can agree on another time, set in its file. An app can also have one user's or one company's runs deleted at once.
+- The row of a deleted run stays until its facts go, without text. What an already made change needs stays too.
+- The dashboard's record of who did what is never changed, so it keeps staff names and the reasons that they typed. Evaluations and switches are kept too.
 - Backups hold deleted text until they expire. With 30-day backups, it's all gone after about 60 days. Clients are told this number.
 - The app keeps the business record, such as who approved a refund. The service isn't an archive.
 

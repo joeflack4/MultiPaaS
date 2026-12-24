@@ -1,9 +1,9 @@
 """What the engine itself needs to know: its limits and its model. The service adds its keys and addresses."""
 import re
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 from urllib.parse import unquote, urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
 LOCAL = ("localhost", "127.0.0.1", "::1")
 CLIENT = r"^[a-z][a-z0-9-]{1,40}$"
@@ -48,6 +48,20 @@ class Limits(BaseModel):
     runs_per_minute: int = Field(20, ge=1)  # For each company
     tool_seconds: float = Field(20, gt=0, le=120)
     stale_seconds: float = Field(60, gt=1)  # A run without a sign of life for this long was cut off
+    # Days after a run ends (docs/design.md, "Deleting runs"). Without them nothing is ever deleted
+    keep_text_days: Optional[int] = Field(None, ge=1, le=36_500)
+    keep_facts_days: Optional[int] = Field(None, ge=1, le=36_500)
+
+    @field_validator("keep_text_days", "keep_facts_days", mode="before")
+    @classmethod
+    def _unset(cls, value: Any) -> Any:
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def _text_first(self) -> "Limits":
+        if self.keep_facts_days and not (self.keep_text_days and self.keep_text_days <= self.keep_facts_days):
+            raise ValueError("keep_facts_days needs keep_text_days, and can't be shorter than it")
+        return self
 
 
 class EngineSettings(Limits):
