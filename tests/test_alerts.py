@@ -240,6 +240,7 @@ def test_no_answer_and_a_slow_receiver(database, server, held, monkeypatch, capl
         async with running(database, alert_url=server.url) as client:
             assert [n.why for n in (await of(client).check(at(0))).not_sent] == ["no_answer"]
             server.wait = 0
+            monkeypatch.setattr(alerts, "SEND_SECONDS", 10.0)  # A busy computer needs more than the 0.1 above
             made = await of(client).check(at(1))
             assert [a.id for a in made.sent] == ["waiting"] and not made.not_sent
         async with running(database, alert_url=f"http://127.0.0.1:1/{PATH}?key={KEY}") as client:
