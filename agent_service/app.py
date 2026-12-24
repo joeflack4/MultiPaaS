@@ -137,7 +137,7 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
 
     if settings.dashboard_url:
         app.mount("/dashboard", create_dashboard(settings.dashboard_url, lambda: app.state.service, lambda: app.state.people,
-                                                 lambda: getattr(app.state, "node", None)))
+                                                 lambda: getattr(app.state, "node", None), settings.dashboard_note))
     if settings.node_url:
         app.mount("/node", create_node_api(lambda: app.state.node))
     return app
