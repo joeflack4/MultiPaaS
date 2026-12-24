@@ -1,0 +1,66 @@
+# The dashboard
+
+Pages for people, served by each copy of the service itself: is it healthy, is it doing its job, what needs a person, what does it cost, and what
+changed. One address and one database for each client. **Off unless it's switched on.**
+
+## Switch it on
+
+1. The copy needs a database (`AGENTS_DATABASE_URL`).
+2. Set `AGENTS_DASHBOARD_URL` to the service's own address, such as `https://agents.example.com`. Browsers may only change something from there.
+3. Add the first owner, on a computer that can reach the database. It asks for the password without showing it:
+
+   ```bash
+   AGENTS_DATABASE_URL=... python -m agent_service.dashboard.people add NAME --role owner
+   ```
+
+4. Open `https://agents.example.com/dashboard/`. The owner adds the others there. Each gets a link, good for two days and for one use, to choose a password.
+
+`AGENTS_DASHBOARD_NOTE` shows a line on top of every page, such as "Demo with made-up data".
+
+**For a copy that is online already:**
+- **Use a newer image,** and set the address above. Without the address, a newer image changes nothing that people or apps can see.
+- **The database only gets new tables,** and one new index. A test goes from the version before to this one and back, on the same database, with a
+  run that waits for approval.
+- **Runs from before are counted too,** without what wasn't recorded then, such as the time of each step.
+- **To go back:** use the older image. It ignores the new tables, and **also any pause or stricter tool set in the dashboard**. Undo it by hand first, or stop the app.
+- **To switch it off:** remove the address.
+
+## Roles
+
+| | Viewer | Operator | Owner |
+|---|---|---|---|
+| Numbers, how runs went, switches, evaluations | yes | yes | yes |
+| Rate a run, stop a run | | yes | yes |
+| Approve or refuse | | if they may read text | if they may read text |
+| Pause agents, make a tool stricter, and undo what they set themselves | | yes | yes |
+| See who did what | | yes | yes |
+| Undo what somebody else set | | | yes |
+| People, roles, and the connection to MultiPaaS Control | | | yes |
+
+- **Reading text is a right of its own:** messages, answers, and what tools got and gave. At first viewers don't have it, and operators and owners do.
+  An owner can change it for each person. Without it, nobody approves either, since they couldn't see what they approve.
+- **The server checks each request.** What the page hides is only for convenience. A changed role counts at once.
+- **Nobody can make a tool looser than the agents file.**
+- **An owner is both super user and admin.** With one client in each copy, two roles would mean the same. There is always at least one owner.
+
+## Pausing and stricter tools
+
+- **Paused:** working runs stop before their next step. New runs are made, and end at once as `stopped` with the reason "Paused by a person", so an
+  app needs no new code. Runs that wait for a decision keep waiting, and can be decided when the agent runs again.
+- **A tool set to `ask` or `off`** counts for the next step of every run, also for one that waits for approval.
+- It takes up to 2 seconds to reach a second instance of the service.
+
+## How it's protected
+
+- **Passwords** have 12 characters or more, and are kept only as scrypt hashes. After 5 wrong ones, that name has to wait 15 minutes at that address.
+- **A sign-in** ends after an hour without use, and after 12 hours anyway. Only its hash is in the database.
+- **The cookie** can't be read by scripts, and isn't sent from other sites. Each change also needs the right origin and a header that other sites can't send.
+- **The app's key never opens the dashboard,** and no dashboard page or answer holds a key.
+- **The record of who did what** is written before each action. If it can't be written, the action doesn't happen. The database refuses to change or
+  delete a line, and each line holds a hash of the one before, so a change made with the database's own password shows. It can't show that the
+  last lines were cut off.
+- **Not there yet:** a second factor, and signing in with Google or Microsoft. Both are issues.
+
+## Try it
+
+`AGENTS_DATABASE_URL=... DEMO_PASSWORD=... demo/run.sh` starts a copy with a made-up shop and three weeks of made-up runs.

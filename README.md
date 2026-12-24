@@ -31,6 +31,8 @@ They run twice: with runs kept in memory, and in Postgres if it's installed. The
 ## More
 
 - [Using it from an app](docs/api.md)
+- [The dashboard](docs/dashboard.md): sign-in, roles, pausing agents
+- [Metrics](docs/metrics.md), and [evaluations](docs/evaluations.md)
 - [Design](docs/design.md)
 - [As a package, for Python and Node](docs/packages.md)
 - [Issues](https://github.com/users/joeflack4/projects/23)

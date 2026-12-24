@@ -55,7 +55,7 @@ Google's trust setup accepts deployments only from `main`. So the deploy workflo
 | Model calls, with a backup provider | Users, sign-in and permissions |
 | The loop, tool rules, approvals, no action twice | Business data, and the tools that read or change it |
 | Limits on cost and use | Prompts, wording and test cases |
-| Run history, test engine | The check that work was really done |
+| Run history, [metrics](metrics.md), [evaluations](evaluations.md), a [dashboard](dashboard.md) for people | The check that work was really done |
 
 1. The app's server asks for a run. The browser never calls the service.
 2. The service asks the model, and checks each tool call: on, ask or off.
@@ -138,7 +138,7 @@ A management page will list clients, set up new ones and do routine work. Settin
 4. **Done.** CarePath's clinic service agent: 110 of 110 test runs right, as with its own loop ([#6](https://github.com/joeflack4/MultiPaaS/issues/6)).
 5. Chat features: several turns, live streaming, document search.
 6. The next client app.
-7. The management page.
+7. **Done.** Metrics, evaluations and a [dashboard](dashboard.md) in each copy. A page for all clients together is a separate service, MultiPaaS Control.
 8. AWS, when a client needs it.
 
 A part is built only when CarePath or a client app will use it.
