@@ -29,6 +29,7 @@ ReasonCode = Literal["cost_limit_run", "cost_limit_day", "cost_limit_company", "
                      "tool_unsure", "check_failed", "cut_off", "stopped_by_person", "paused", "refused", "other"]
 HIDDEN = ["sign-in", "joined", "password.change", "run.read", "person.link"]  # What the client's people do for themselves isn't a change
 MOST_POINTS, PAGE = 800, 100
+MOST_RUNS = 20_000  # In one answer about metrics. The oldest are left out, and the answer says so
 
 
 class Refusal(Exception):
@@ -333,7 +334,12 @@ async def metrics(service: Service, wanted: MetricsQuery) -> Json:
     found: List[List[Json]] = []
     while start + step * len(found) < until:
         found.append([])
-    for fact in await service.records.facts(since, until):
+    facts = await service.records.facts(since, until, MOST_RUNS + 1)  # The newest first
+    whole = 0  # The first point that has all its runs
+    if len(facts) > MOST_RUNS:
+        whole = int((datetime.fromisoformat(facts[-1]["ended_at"]) - start) / step) + 1
+    checks = any(spec.check for spec in service.agents.values())
+    for fact in facts[:MOST_RUNS]:
         found[int((datetime.fromisoformat(fact["ended_at"]) - start) / step)].append(fact)
     points = []
     for n, own in enumerate(found):
@@ -342,12 +348,15 @@ async def metrics(service: Service, wanted: MetricsQuery) -> Json:
         points.append({
             "at": (start + step * n).isoformat(), **{end: sum(fact["status"] == end for fact in own) for end in ("done", "failed", "stopped")},
             "refused": sum(fact["status"] == "done" and fact["outcome"] == "refused" for fact in own),
+            "handed_over": sum(report.ending(fact) == "handed_over" for fact in own),
+            # Always 0 here: a run can't end as a success that the app's check refused. Without a check nobody knows, so it isn't said
+            **({"unconfirmed": sum(fact["status"] == "done" and fact["confirmed"] is False for fact in own)} if checks else {}),
             "cost_usd": sum(fact["usd"] for fact in own), "tokens_in": sum(call["in"] for fact in own for call in fact["calls"]),
             "tokens_out": sum(call["out"] for fact in own for call in fact["calls"]), "seconds_p50": report.percentile(times, 0.5),
             "seconds_p95": report.percentile(times, 0.95), "tool_calls": len(uses),
             "tool_failures": sum(use["end"] in report.FAILED_USE for use in uses),
         })
-    return {"bucket": wanted.bucket, "points": points}
+    return {"bucket": wanted.bucket, "points": points, **({"complete_from": (start + step * whole).isoformat()} if whole else {})}
 
 
 def _change(id: str, at: str, kind: str, by: str, via: str, what: str, before: Optional[str] = None, after: Optional[str] = None,

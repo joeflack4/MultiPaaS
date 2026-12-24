@@ -17,10 +17,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from agent_service import control as control_module
+from agent_service import control_views as views
 from agent_service.control import who
 from agent_service.control_link import CONTROL, Events, _batches, check_pass
 from agent_service.control_views import plain
-from tests.helpers import APP_KEY, DONE, FIND, PASS_KEY, REFUND, running, says, settings
+from tests.helpers import APP_KEY, DONE, FIND, GIVE_UP, PASS_KEY, REFUND, running, says, settings
 from tests.test_dashboard import HOME, dashboard
 
 NODE = "shop-main"
@@ -336,6 +337,8 @@ class Point(Exact):
     at: At
     done: int
     refused: int
+    handed_over: int
+    unconfirmed: Optional[int] = None
     failed: int
     stopped: int
     cost_usd: float
@@ -350,6 +353,7 @@ class Point(Exact):
 class Metrics(Exact):
     bucket: Literal["hour", "day"]
     points: List[Point]
+    complete_from: Optional[At] = None
 
 
 class Change(Exact):
@@ -588,6 +592,35 @@ def test_reading(postgres):
             assert found == {"database": True, "clock": True, "model": None, "app_tools": False}
             n.control.http = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(401)))
             assert {one["name"]: one["ok"] for one in (await n.get("check"))["checks"]}["app_tools"] is True
+    asyncio.run(go())
+
+
+def test_hand_overs_and_a_week_that_was_cut(postgres, monkeypatch):
+    async def go():
+        async with node(postgres, says([GIVE_UP], [GIVE_UP], [GIVE_UP], [DONE], [GIVE_UP])) as n:  # The app's check refuses the one that says done
+            runs = [await n.client.start(f"r{number}") for number in range(4)]
+            assert {run["outcome"] for run in runs} == {"handed_over"} and runs[3]["refused_claims"] == 1
+            await n.client.service.watch.catch_up()
+            today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+            for days, run in enumerate(runs):  # One each day, the newest first
+                at = min(today - timedelta(days=days) + timedelta(hours=1), datetime.now(timezone.utc))
+                await n.control.pool.execute("UPDATE agent_facts SET ended_at = $2, doc = jsonb_set(doc, '{ended_at}', to_jsonb($3::text)) WHERE run_id = $1",
+                                             run["id"], at, at.isoformat())
+            await n.control.pool.execute("UPDATE agent_facts SET doc = jsonb_set(doc, '{outcome}', '\"refused\"') WHERE run_id = $1", runs[2]["id"])
+            found = await n.get("metrics")
+            Metrics.model_validate(found)
+            assert [point["handed_over"] for point in found["points"][-4:]] == [1, 0, 1, 1] and "complete_from" not in found
+            assert {point["unconfirmed"] for point in found["points"]} == {0}
+            monkeypatch.setattr(views, "MOST_RUNS", 4)
+            assert "complete_from" not in await n.get("metrics")
+            monkeypatch.setattr(views, "MOST_RUNS", 2)
+            found = await n.get("metrics")
+            Metrics.model_validate(found)
+            assert datetime.fromisoformat(found["complete_from"]) == today - timedelta(days=1)
+            assert [point["done"] for point in found["points"][-4:]] == [0, 0, 1, 1]
+            agents = n.client.service.agents
+            n.client.service.agents = {name: spec.model_copy(update={"check": False}) for name, spec in agents.items()}
+            assert all("unconfirmed" not in point for point in (await n.get("metrics"))["points"])
     asyncio.run(go())
 
 
