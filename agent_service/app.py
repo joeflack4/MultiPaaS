@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from agent_service import BEGAN
+from agent_service import BEGAN, extension
 from agent_service.config import Settings
 from agent_service.control import Control, create_control_api
 from agent_service.dashboard.people import ENTER, People, Wrong
@@ -48,10 +48,14 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        added = extension.load(settings.extension)
         own = service or Service(
             settings, agent_files.load(settings.agents_file),
             make_store(settings.database_url.get_secret_value() if settings.database_url else None),
-            AppTools(settings.client, settings.tools_url, settings.pass_key.get_secret_value(), settings.tool_seconds))
+            AppTools(settings.client, settings.tools_url, settings.pass_key.get_secret_value(), settings.tool_seconds),
+            rules=added.rules, rules_mark=added.mark)
+        if added.rules:
+            logger.info("The client's own rules are on: %s, from %s (%s)", len(added.rules), settings.extension.name, added.mark)
         await own.open()
         app.state.service = own
         if settings.dashboard_url:

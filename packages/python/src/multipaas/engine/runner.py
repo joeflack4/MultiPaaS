@@ -162,7 +162,7 @@ class Work:
 
 class Service:
     def __init__(self, settings: EngineSettings, agents: Dict[str, AgentSpec], store: Store, tools: ToolCaller, model: Any = None,
-                 rules: Sequence[Rule] = ()):
+                 rules: Sequence[Rule] = (), rules_mark: str = ""):
         self.settings, self.agents, self.store, self.tools = settings, agents, store, tools
         self.rules = tuple(rules)
         self._sweeping: Optional[asyncio.Task] = None
@@ -172,7 +172,7 @@ class Service:
         self._hosted = None if settings.model == "mock" or model else models.hosted(settings)
         self._mocks = {name: models.mock(spec) for name, spec in agents.items()} if settings.model == "mock" and not model else {}
         self.records: Optional[Records] = store if isinstance(store, Records) else None
-        self.watch = Watch(self.records, agents, settings, len(self.rules))
+        self.watch = Watch(self.records, agents, settings, f"{len(self.rules)}:{rules_mark}" if rules_mark else len(self.rules))
         self._switches: Tuple[float, Dict[str, str]] = (0.0, {})
 
     async def switches(self, fresh: bool = False) -> Dict[str, str]:
