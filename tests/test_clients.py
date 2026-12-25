@@ -446,7 +446,7 @@ def test_one_clients_fault_never_blocks_switching_off_another(tmp_path, capsys, 
         assert not failed and [one["client"] for one in found[key]] == [just]
     assert clients.main(["plan", "clients", *AT, "--only", "acme"]) == 0  # Only the named file is read
     assert clients.main(["check", "clients"]) == 1  # And CI reads them all
-    for just in ("other", "dune other"):
+    for just in ("other", "dune other", " ", ","):
         assert clients.main(["matrix", "clients", *AT, "--only", "acme dune", "--just", just, "--scripts", "plans"]) == 1
         assert "CLIENTS_DEPLOY" in capsys.readouterr().err
 

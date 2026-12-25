@@ -76,7 +76,7 @@ gh workflow run clients.yml -f apply=true -f only=acme    # Just some of CLIENTS
 - **A client that's closed** gets the new revision first, is then opened, and is closed again if a check fails. It doesn't open with its old revision.
 - **Each apply deploys every client in the list,** or in `only`. So one on `main` moves to the newest.
 - **Anything wrong with a client in the run** (its file, a branch that's gone) stops all deploys. Switching off still happens, and the run ends red. `only` leaves the others out.
-- **A run that was begun before `main` moved changes nothing,** also when it's started again. Start a new one.
+- **A run that was begun before `main` moved deploys nothing,** also when it's started again. Start a new one. Switching off is the exception, so that closing a client is never held up: an old run that's started again can close a client that was on again since.
 - **Runs that apply wait their turn.** At most 4 different versions in one run.
 - **The plan shown is what runs:** the deploy takes the same script, and installs nothing.
 
