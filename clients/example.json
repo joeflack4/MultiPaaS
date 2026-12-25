@@ -4,12 +4,14 @@
   "host": "cloudrun",
   "database": "neon",
   "version": "main",
-  "model": { "name": "set-per-client", "backup_providers": [] },
+  "tools_url": "https://app.example/agents/tools",
+  "model": { "name": "set-per-client", "backups": [] },
   "dashboard": { "shows": ["models"], "from_app": "off" },
-  "limits": { "usd_per_day": 1, "runs_per_minute": 10 },
+  "limits": { "usd_per_day": 1, "runs_per_minute": 10, "keep_text_days": 30, "keep_facts_days": 365 },
   "secrets": {
+    "APP_KEY": "example-agents-app-key:latest",
+    "PASS_KEY": "example-agents-pass-key:latest",
     "DATABASE_URL": "example-agents-database-url:latest",
-    "MODEL_API_KEY": "example-agents-model-key:latest",
-    "APP_KEY": "example-agents-app-key:latest"
+    "MODEL_API_KEY": "example-agents-model-key:latest"
   }
 }

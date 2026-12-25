@@ -1,7 +1,10 @@
 name: CI
 on:
   pull_request:
-  workflow_call: # From image.yml, for main
+  workflow_call: # From image.yml for main, and from clients.yml for the version that a client's file names
+    inputs:
+      ref: { type: string, default: "" } # What to test. Empty: what started the run
+      keep-image: { type: boolean, default: false } # Keep the tested image for the run's deploys
 permissions:
   contents: read
 jobs:
@@ -19,7 +22,7 @@ jobs:
       TEST_DATABASE_URL: postgresql://postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false, fetch-depth: 0 } # One test runs an older version
+        with: { persist-credentials: false, fetch-depth: 0, ref: "${{ inputs.ref }}" } # One test runs an older version
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.11", cache: pip, cache-dependency-path: "requirements*.txt" }
       - run: pip install -q -r requirements-dev.txt
@@ -27,11 +30,20 @@ jobs:
       - run: python -m pytest -q -W ignore tests
       - run: python -m multipaas.engine.evals run evals/shop-mock.json --agents examples/shop/agents.json # The mock model, so it costs nothing
       - run: node --check examples/shop/app.mjs
+      - if: hashFiles('agent_service/clients.py') != ''
+        run: python -m agent_service.clients check clients examples/clients
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - run: docker build -q --tag multipaas .
+        with: { persist-credentials: false, ref: "${{ inputs.ref }}" }
+      - run: docker build -q --build-arg "RELEASE=$(git rev-parse --short=12 HEAD)" --tag multipaas .
       - run: scripts/try_image.sh multipaas
+      - if: hashFiles('scripts/try_clients.sh') != '' # A version from before it has none
+        run: scripts/try_clients.sh multipaas
+      - if: inputs.keep-image
+        run: docker save multipaas | gzip > image.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.keep-image
+        with: { name: "image-${{ inputs.ref }}", path: image.tar.gz, retention-days: 1, compression-level: 0 }

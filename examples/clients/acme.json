@@ -1,0 +1,16 @@
+{
+  "client": "acme",
+  "enabled": true,
+  "host": "cloudrun",
+  "database": "neon",
+  "version": "main",
+  "tools_url": "https://acme.example/agents/tools",
+  "model": { "name": "mock" },
+  "dashboard": { "url": "https://agents.acme.example", "note": "Made-up data", "shows": "all" },
+  "limits": { "usd_per_day": 2, "runs_per_minute": 30, "keep_text_days": 30, "keep_facts_days": 365 },
+  "secrets": {
+    "APP_KEY": "acme-agents-app-key:latest",
+    "PASS_KEY": "acme-agents-pass-key:latest",
+    "DATABASE_URL": "acme-agents-database-url:latest"
+  }
+}

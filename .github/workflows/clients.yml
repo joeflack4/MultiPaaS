@@ -1,0 +1,99 @@
+# Deploys the clients' files (clients/, docs/clients.md). Started by hand, on main only, and does nothing unless the repo variable
+# CLIENTS_DEPLOY names the clients that are set up in Google Cloud. Without "apply" it only shows what it would run.
+# The first name there is tried first: the others follow only if it works
+name: Clients
+on:
+  workflow_dispatch:
+    inputs:
+      apply: { description: "Apply it. Without this, only the plan is shown", type: boolean, default: false }
+permissions:
+  contents: read
+concurrency:
+  group: clients
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && vars.CLIENTS_DEPLOY != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      off: ${{ steps.matrix.outputs.off }}
+      first: ${{ steps.matrix.outputs.first }}
+      rest: ${{ steps.matrix.outputs.rest }}
+      commits: ${{ steps.matrix.outputs.commits }}
+    env:
+      CLIENTS: ${{ vars.CLIENTS_DEPLOY }}
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 } # For the branches and commits that files name
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.11" }
+      - run: pip install -q -r requirements.txt ./packages/python
+      - name: What would run
+        id: matrix
+        run: |
+          set -euo pipefail
+          python -m agent_service.clients matrix clients --only "$CLIENTS" --project "$PROJECT" --region "$REGION" | tee -a "$GITHUB_OUTPUT"
+          { echo '```bash'; python -m agent_service.clients plan clients --only "$CLIENTS" --project "$PROJECT" --region "$REGION" --built multipaas; echo '```'; } |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+  # One image for each version, tested by that version's own tests. It has no sign-in of Google's
+  test:
+    needs: plan
+    if: inputs.apply && needs.plan.outputs.commits != '[]'
+    strategy:
+      matrix:
+        commit: ${{ fromJSON(needs.plan.outputs.commits) }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ matrix.commit }}
+      keep-image: true
+
+  # Switching off waits for nothing
+  off:
+    needs: plan
+    if: inputs.apply && needs.plan.outputs.off != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.off) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/deploy-client
+        with: { client: "${{ matrix.client }}", project: "${{ matrix.project }}", region: "${{ matrix.region }}", provider: "${{ vars.CLIENTS_WIF_PROVIDER }}" }
+
+  first:
+    needs: [plan, test]
+    if: "!cancelled() && inputs.apply && needs.plan.result == 'success' && contains(fromJSON('[\"success\", \"skipped\"]'), needs.test.result) && needs.plan.outputs.first != '[]'"
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.first) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/deploy-client
+        with: { client: "${{ matrix.client }}", project: "${{ matrix.project }}", region: "${{ matrix.region }}", commit: "${{ matrix.commit }}", provider: "${{ vars.CLIENTS_WIF_PROVIDER }}" }
+
+  rest:
+    needs: [plan, first]
+    if: "!cancelled() && needs.first.result == 'success' && needs.plan.outputs.rest != '[]'"
+    strategy:
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.rest) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/deploy-client
+        with: { client: "${{ matrix.client }}", project: "${{ matrix.project }}", region: "${{ matrix.region }}", commit: "${{ matrix.commit }}", provider: "${{ vars.CLIENTS_WIF_PROVIDER }}" }

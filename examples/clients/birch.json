@@ -1,0 +1,15 @@
+{
+  "client": "birch",
+  "enabled": true,
+  "host": "cloudrun",
+  "database": "neon",
+  "version": "main",
+  "tools_url": "https://birch.example/agents/tools",
+  "model": { "name": "mock" },
+  "limits": { "usd_per_day": 0.5, "runs_per_minute": 1 },
+  "secrets": {
+    "APP_KEY": "birch-agents-app-key:latest",
+    "PASS_KEY": "birch-agents-pass-key:latest",
+    "DATABASE_URL": "birch-agents-database-url:latest"
+  }
+}

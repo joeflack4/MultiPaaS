@@ -1,0 +1,11 @@
+{
+  "agents": {
+    "assistant": {
+      "version": "1",
+      "instructions": "You are the assistant of Birch, a made-up company. When you're done, call finish.",
+      "outcomes": ["answered", "handed_over"],
+      "success": ["answered"],
+      "mock": { "outcome": "answered", "answer": "This is Birch's assistant." }
+    }
+  }
+}
