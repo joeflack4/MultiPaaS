@@ -8,8 +8,8 @@
   "model": { "name": "mock" },
   "limits": { "usd_per_day": 0.5, "runs_per_minute": 1 },
   "secrets": {
-    "APP_KEY": "birch-agents-app-key:latest",
-    "PASS_KEY": "birch-agents-pass-key:latest",
-    "DATABASE_URL": "birch-agents-database-url:latest"
+    "APP_KEY": "birch-agents-app-key:1",
+    "PASS_KEY": "birch-agents-pass-key:1",
+    "DATABASE_URL": "birch-agents-database-url:1"
   }
 }

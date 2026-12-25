@@ -9,9 +9,9 @@
   "dashboard": { "shows": ["models"], "from_app": "off" },
   "limits": { "usd_per_day": 1, "runs_per_minute": 10, "keep_text_days": 30, "keep_facts_days": 365 },
   "secrets": {
-    "APP_KEY": "example-agents-app-key:latest",
-    "PASS_KEY": "example-agents-pass-key:latest",
-    "DATABASE_URL": "example-agents-database-url:latest",
-    "MODEL_API_KEY": "example-agents-model-key:latest"
+    "APP_KEY": "example-agents-app-key:1",
+    "PASS_KEY": "example-agents-pass-key:1",
+    "DATABASE_URL": "example-agents-database-url:1",
+    "MODEL_API_KEY": "example-agents-model-key:1"
   }
 }

@@ -17,10 +17,10 @@ One file for each client says whether it's on, which version it runs, and with w
   "model": { "name": "accounts/fireworks/models/some-model", "url": "https://api.fireworks.ai/inference/v1" },
   "limits": { "usd_per_day": 2, "keep_text_days": 30, "keep_facts_days": 365 },
   "secrets": {
-    "APP_KEY": "acme-agents-app-key:latest",
-    "PASS_KEY": "acme-agents-pass-key:latest",
-    "DATABASE_URL": "acme-agents-database-url:latest",
-    "MODEL_API_KEY": "acme-agents-model-key:latest"
+    "APP_KEY": "acme-agents-app-key:1",
+    "PASS_KEY": "acme-agents-pass-key:1",
+    "DATABASE_URL": "acme-agents-database-url:1",
+    "MODEL_API_KEY": "acme-agents-model-key:1"
   }
 }
 ```
@@ -67,18 +67,26 @@ The workflow [Clients](../.github/workflows/clients.yml) is started by hand, on 
 ```bash
 gh workflow run clients.yml                  # Shows what would run, client by client
 gh workflow run clients.yml -f apply=true    # Does it
+gh workflow run clients.yml -f apply=true -f only=acme    # Just some of CLIENTS_DEPLOY
 ```
 
 - **One image for each version,** built once, tested by that version's own tests, and used for every client on it. Each client's image is that one with its files added.
 - **Order:** clients that are off are closed. Then the first client that's on, and only if that works, the others, one at a time. The first failure stops the rest.
-- **A new revision gets no traffic until it answers** `/api/health`. If it doesn't, the old one keeps serving.
-- **Each apply deploys every client in the list,** so one on `main` moves to the newest.
+- **A client that's open** gets the new revision's traffic only after that revision answers on its own address, and refuses a caller without a key. If the check after the switch fails, the new revision **keeps the traffic**: set the version back.
+- **A client that's closed** gets the new revision first, is then opened, and is closed again if a check fails. It doesn't open with its old revision.
+- **Each apply deploys every client in the list,** or in `only`. So one on `main` moves to the newest.
+- **Anything wrong with a client in the run** (its file, a branch that's gone) stops all deploys. Switching off still happens, and the run ends red. `only` leaves the others out.
+- **A run that was begun before `main` moved changes nothing,** also when it's started again. Start a new one.
+- **Runs that apply wait their turn.** At most 4 different versions in one run.
+- **The plan shown is what runs:** the deploy takes the same script, and installs nothing.
 
 A service on Cloud Run gets little processor time when no request is open. So an app keeps one open with [`?wait=`](api.md#the-app-asks) while a run goes on, and nobody pays for the processor to be always on.
 
 ## Change a client
 
-Change its file, merge, and deploy. A secret's value is changed in Secret Manager, and picked up at the next deploy.
+Change its file, merge, and deploy.
+
+**A secret's new value:** add a version in Secret Manager, put its number in the file, and deploy. With `:latest` instead of a number, a new value is picked up whenever an instance next starts, not at a deploy, and no version of a client says which it uses.
 
 ## Versions
 
@@ -91,11 +99,11 @@ Change its file, merge, and deploy. A secret's value is changed in Secret Manage
 
 The workflow itself always runs from `main`.
 
-**Undo a bad release for one client:** set its `version` back to the commit or digest it had, merge, and deploy. The others stay as they are. A commit id is in each run of the workflow. To go back at once, without a build, the owner can give the traffic to the revision before: `gcloud run services update-traffic <name>-agents --to-revisions REVISION=100`.
+**Undo a bad release for one client:** set its `version` back to the commit or digest it had, merge, and deploy with `only`. The others stay as they are. A commit id is in the plan of each run. Each deploy also keeps a copy of the image that it built as `<name>-agents/base`, and the log of that step shows its `digest: sha256:...` where it's pushed. To go back at once, without a build, the owner can give the traffic to the revision before: `gcloud run services update-traffic <name>-agents --to-revisions REVISION=100`.
 
 ## Switch a client off
 
-Set `"enabled": false`, merge, and deploy. The workflow runs one command:
+Set `"enabled": false`, merge, and deploy. Deploy with `only` set to its name. The workflow runs one command:
 
 ```bash
 gcloud run services update <name>-agents --ingress internal
@@ -105,7 +113,7 @@ gcloud run services update <name>-agents --ingress internal
 - **Nothing is deleted or changed otherwise:** the service, its revisions, its database and its secrets stay. It needs no change of anybody's rights.
 - **Not closed to:** callers inside the same Google project's network, or Google's own services there, such as a scheduler. They still need the app's key.
 - **While it's off,** old text isn't [deleted](api.md#deleting-runs), as the service doesn't run. Neon and stored images still count.
-- **On again:** `"enabled": true` and deploy, which opens it (`--ingress all`).
+- **On again:** `"enabled": true` and deploy, which opens it once the new revision is in place.
 
 Deleting a file or a name in `CLIENTS_DEPLOY` closes nothing. Switch the client off first.
 
@@ -115,14 +123,14 @@ Made once by the owner of the accounts, as [demo/setup.sh](../demo/setup.sh) doe
 
 | What | Named | Rights |
 |---|---|---|
-| Registry (Artifact Registry, Docker) | `NAME-agents` | Its own, so that no client can change another's images |
+| Registry (Artifact Registry, Docker) | `NAME-agents` | Its own, so that no client can change another's images. No policy that deletes images, or an undo by digest may find nothing |
 | Account that the service runs as | `NAME-agents` | `secretmanager.secretAccessor` on each of its secrets, and nothing else |
 | Account that deploys | `NAME-deploy` | `run.developer` on its service, `iam.serviceAccountUser` on the account above, `artifactregistry.writer` on its registry |
 | Secrets | as in its file | |
 | Cloud Run service | `NAME-agents` | Made with Google's "hello" image, the account above and `--no-invoker-iam-check`: the app calls it with its own key |
 | Database | A Neon project of its own | |
 
-The demo's deploy account isn't used. Then, once for all clients:
+The demo's deploy account isn't used. **All these deploy accounts trust one identity,** the workflow: separate accounts limit what a mistake in one client's script can reach, not what a changed workflow on `main` can. Then, once for all clients:
 
 - A sign-in provider of its own in the `github` pool. Its condition: this repo's id, `refs/heads/main`, the event `workflow_dispatch`, and the workflow `.github/workflows/clients.yml@refs/heads/main`.
   Map the repo's id to `attribute.multipaas_clients_repository_id`: **not** the demo's attribute, or this workflow could act as the demo's deployer.
@@ -141,7 +149,7 @@ tool plan clients --project PROJECT --region us-central1 --image main=$M > plan.
 bash plan.sh                                                                         # Applies it
 ```
 
-`version` then picks the image: `main` or a branch is what `--image` says for it, a commit id is `base:multipaas-COMMIT` in the client's registry, and a digest is that image there. `--only "a b"` takes some clients, in that order. `plan.sh` needs `docker`, `gcloud` and `curl`, signed in as the deploy account.
+`version` then picks the image: `main` or a branch is what `--image` says for it, a commit id is `base:multipaas-COMMIT` in the client's registry, and a digest is that image there. Here you fill `base` yourself, by keeping the copy. `--only "a b"` takes some clients, in that order. `plan.sh` needs `docker`, `gcloud` and `curl`, signed in as the deploy account.
 
 ## Try it on one computer
 
