@@ -981,7 +981,7 @@ function personCard(one) {
   const text = h('input', { type: 'checkbox', checked: one.see_text, key: `text-${one.name}`, onchange: dirty });
   const active = h('input', { type: 'checkbox', checked: one.active, key: `active-${one.name}`, onchange: dirty });
   const save = button('Save', (event) => attempt(event.target, async () => {
-    await api(`people/${encodeURIComponent(one.name)}`, { role: role.value, see_text: text.checked, active: active.checked });
+    await api('people/change', { name: one.name, role: role.value, see_text: text.checked, active: active.checked });
     notify(`Saved ${one.name}.`);
     await render({ quiet: true });
   }), { key: `save-${one.name}` });
@@ -995,7 +995,7 @@ function personCard(one) {
       h('label', { class: 'check' }, text, 'May read text'),
       h('label', { class: 'check' }, active, 'Can sign in'),
       save,
-      fromApp ? null : confirmButton('New invitation', `End ${one.name}\u2019s password?`, async () => invited(one.name, await api(`people/${encodeURIComponent(one.name)}/invite`, {})), '', `invite-${one.name}`)));
+      fromApp ? null : confirmButton('New invitation', `End ${one.name}\u2019s password?`, async () => invited(one.name, await api('people/invite', { name: one.name })), '', `invite-${one.name}`)));
 }
 
 async function peoplePage() {

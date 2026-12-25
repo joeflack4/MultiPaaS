@@ -74,7 +74,8 @@ def _requests(run, other):
         ("POST", "/switch", {"scope": "agent:support", "mode": "pause"}, roles.SWITCH), ("POST", "/switch", {"scope": "agent:support", "mode": None}, roles.SWITCH),
         ("GET", "/record", None, roles.RECORD), ("GET", "/node", None, roles.RECORD),
         ("GET", "/people", None, roles.PEOPLE), ("POST", "/people", {"name": "new.one", "role": "viewer"}, roles.PEOPLE),
-        ("POST", "/people/nobody", {"role": "viewer", "see_text": False, "active": True}, roles.PEOPLE), ("POST", "/people/nobody/invite", {}, roles.PEOPLE),
+        ("POST", "/people/change", {"name": "nobody", "role": "viewer", "see_text": False, "active": True}, roles.PEOPLE),
+        ("POST", "/people/invite", {"name": "nobody"}, roles.PEOPLE),
         ("POST", "/node", {"connection": "off", "text": False, "decisions": False}, roles.SETTINGS), ("POST", "/node/test", {}, roles.SETTINGS),
     ]
 
@@ -109,7 +110,7 @@ def test_text_is_a_right_of_its_own(postgres):
             assert SECRET not in seen.text and "24.5" not in seen.text and '"u1"' not in seen.text and seen.json()["approval"] == {"tool": "refund_order", "title": "Refund an order"}
             assert SECRET in (await client.who["otto"].get(f"/runs/{run['id']}")).text
             # Without it nobody approves
-            await client.who["olga"].post("/people/otto", {"role": "operator", "see_text": False, "active": True})
+            await client.who["olga"].post("/people/change", {"name": "otto", "role": "operator", "see_text": False, "active": True})
             assert SECRET not in (await client.who["otto"].get(f"/runs/{run['id']}")).text
             assert (await client.who["otto"].post(f"/runs/{run['id']}/decision", {"approval_id": run["approval"]["id"], "approve": True})).status_code == 403
             for path in ("/report?days=1", "/runs", "/review", "/agents"):
@@ -242,13 +243,13 @@ def test_roles_count_at_once_and_one_owner_stays(postgres):
     async def go():
         async with dashboard(postgres) as client:
             olga, otto = client.who["olga"], client.who["otto"]
-            await olga.post("/people/otto", {"role": "viewer", "see_text": False, "active": True})
+            await olga.post("/people/change", {"name": "otto", "role": "viewer", "see_text": False, "active": True})
             assert (await otto.post("/switch", {"scope": "all", "mode": "pause"})).status_code == 403
-            await olga.post("/people/otto", {"role": "operator", "see_text": False, "active": False})
+            await olga.post("/people/change", {"name": "otto", "role": "operator", "see_text": False, "active": False})
             assert (await otto.get("/me")).status_code == 401
             for body in ({"role": "viewer", "see_text": True, "active": True}, {"role": "owner", "see_text": True, "active": False}):
-                assert (await olga.post("/people/olga", body)).status_code == 400
-            assert (await olga.post("/people/olga/invite")).status_code == 400
+                assert (await olga.post("/people/change", {"name": "olga", **body})).status_code == 400
+            assert (await olga.post("/people/invite", {"name": "olga"})).status_code == 400
             assert (await olga.get("/me")).json()["role"] == "owner"
     asyncio.run(go())
 
@@ -267,7 +268,7 @@ def test_invitations_work_once(postgres):
             assert invite not in json.dumps(await client.people.record())
             changed = await nina.post("/password", {"old": PASSWORD, "new": "another long password"})
             assert changed.status_code == 200 and (await nina.get("/me")).status_code == 200
-            await client.who["olga"].post("/people/nina/invite")
+            await client.who["olga"].post("/people/invite", {"name": "nina"})
             assert (await nina.get("/me")).status_code == 401
     asyncio.run(go())
 
