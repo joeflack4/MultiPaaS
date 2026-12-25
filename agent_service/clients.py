@@ -3,7 +3,7 @@
     python -m agent_service.clients check clients                       # Is each file right?
     python -m agent_service.clients plan clients --image main=IMAGE     # The commands, as a script. Giving it to bash applies it
     python -m agent_service.clients env clients/NAME.json               # One client's settings, with the names of its secrets
-    python -m agent_service.clients matrix clients --only "a b"         # For .github/workflows/clients.yml
+    python -m agent_service.clients matrix clients --only "a b" --scripts DIR    # For .github/workflows/clients.yml
 
 A message about a wrong file never holds what was in it, because that could be a key.
 """
@@ -26,6 +26,8 @@ from multipaas.engine import agents
 from multipaas.engine.settings import Limits
 
 MOST_BYTES = 256 * 1024
+INGRESS = 'value(metadata.annotations."run.googleapis.com/ingress")'  # Who the service takes requests from
+SLOTS = 4  # Versions in one run: ci.yml has an output for each
 # No "agents" in a client's name: then no name of a secret or service can belong to two clients
 CLIENT = r"[a-z][a-z0-9]*(-[a-z0-9]+)*"
 SECRET = r"^[a-z][a-z0-9-]{0,200}:(latest|[1-9][0-9]{0,8})$"
@@ -276,7 +278,7 @@ def _check_folder(folder: Path, client: Client) -> None:
             raise ValueError
     except Wrong as error:
         raise Wrong(f"agents.json: {error}") from None
-    except (OSError, ValueError):
+    except Exception:  # Whatever it is, its words may hold the file's
         raise Wrong("agents.json is wrong. To see why: python -m agent_service.check") from None
 
 
@@ -307,9 +309,10 @@ def _shown(path: Path) -> str:
     return str(path) if re.fullmatch(r"[A-Za-z0-9._ /-]+", str(path)) and not looks_secret(path.name) else "a file with an unusual name"
 
 
-def load_all(places: List[str]) -> List[Found]:
-    """Every file, or an error with all that is wrong."""
-    files = [one for place in map(Path, places) for one in (sorted(place.glob("*.json")) if place.is_dir() else [place])]
+def load_all(places: List[str], only: Optional[List[str]] = None) -> List[Found]:
+    """Every file, or an error with all that is wrong. `only`: just these clients' files, so that another's can't be in the way."""
+    files = [one for place in map(Path, places) for one in (sorted(place.glob("*.json")) if place.is_dir() else [place])
+             if only is None or one.stem in only]
     found, wrong, names, nodes = [], [], set(), set()
     for path in files:
         try:
@@ -323,16 +326,19 @@ def load_all(places: List[str]) -> List[Found]:
             found.append(Found(client, path.parent / client.client))
         except (Wrong, OSError, RecursionError) as error:
             wrong.append(f"{_shown(path)}: {error if isinstance(error, Wrong) else 'it could not be read'}")
-    if wrong or not files:
+    if wrong or (only is None and not files):
         raise Wrong("\n".join(wrong) or "No client files")
     return found
 
 
-def chosen(found: List[Found], only: Optional[str]) -> List[Found]:
+def split(names: str) -> List[str]:
+    return list(dict.fromkeys(one for one in re.split(r"[\s,]+", names) if one))
+
+
+def chosen(found: List[Found], names: Optional[List[str]]) -> List[Found]:
     """In the order that they're named: the first is the one that's tried first."""
-    if only is None:
+    if names is None:
         return sorted(found, key=lambda one: one.client.client)
-    names = list(dict.fromkeys(re.split(r"[\s,]+", only.strip()))) if only.strip() else []
     by = {one.client.client: one for one in found}
     if not set(names) <= set(by):
         raise Wrong("A client was named that has no file")
@@ -356,12 +362,15 @@ def _close(client: Client, project: str, region: str) -> List[str]:
                      "--project", project, "--region", region, "--quiet")]
 
 
-def _deploy(one: Found, project: str, region: str, base: str) -> List[str]:
+def _deploy(one: Found, project: str, region: str, base: str, keep: bool) -> List[str]:
+    """`keep`: the base was built just now. A copy of it stays in the client's registry, where its digest can name it later."""
     client, folder = one.client, one.folder
     name, service = client.client, f"{client.client}-agents"
     host = f"{region}-docker.pkg.dev"
+    repo = f"{host}/{project}/{service}"
     content = base.encode() + b"".join(p.read_bytes() for p in (folder / "agents.json", folder / "extension.py") if p.exists())
-    image = f"{host}/{project}/{service}/node:{hashlib.sha256(content).hexdigest()[:12]}"
+    tag = hashlib.sha256(content).hexdigest()[:12]
+    image = f"{repo}/node:{tag}"
     dockerfile = [f"FROM {base}", "COPY agents.json /app/agents.json"]
     if (folder / "extension.py").exists():
         dockerfile += ["COPY extension.py /app/extension.py", "ENV AGENTS_EXTENSION=/app/extension.py"]
@@ -369,30 +378,46 @@ def _deploy(one: Found, project: str, region: str, base: str) -> List[str]:
     settings = json.dumps(client.env(), sort_keys=True)
     secrets = ",".join(f"{key}={value}" for key, value in client.secret_env().items())
     file = f'"$WORK/{name}.env.json"'  # `name` has only small letters, digits and dashes
-    healthy = "curl -fsS --retry 10 --retry-delay 3 --retry-all-errors"
+    update = ["gcloud", "run", "services", "update", service]
+    describe = ["gcloud", "run", "services", "describe", service, *at, "--format"]
+    traffic = _command("gcloud", "run", "services", "update-traffic", service, "--to-latest", *at, "--quiet")
+    shut = f'{_close(client, project, region)[0]} || echo "{name} MAY BE OPEN: close it by hand" >&2; rm -rf "$WORK"'
     return [
+        _command("gcloud", "auth", "configure-docker", host, "--quiet"),  # First: the base may be in the client's registry
         f"printf '%s\\n' {_command(*dockerfile)} | {_command('docker', 'build', '-q', '--platform', 'linux/amd64', '-t', image, '-f', '-', str(folder))}",
         _command("docker", "run", "--rm", "--platform", "linux/amd64", "--network", "none", image, "python", "-m", "agent_service.check"),
-        _command("gcloud", "auth", "configure-docker", host, "--quiet"),
         _command("docker", "push", image),
+        *([_command("docker", "tag", base, f"{repo}/base:{tag}"), _command("docker", "push", f"{repo}/base:{tag}")] if keep else []),
         f"printf '%s\\n' {shlex.quote(settings)} > {file}",
+        f"INGRESS=\"$({_command(*describe, INGRESS)})\"",
+        # No --ingress here: it counts for the whole service at once, and would open the old revision of a closed one
         _command("gcloud", "run", "deploy", service, "--image", image, *at, "--service-account", f"{service}@{project}.iam.gserviceaccount.com",
-                 "--set-secrets", secrets, "--ingress", "all", "--min-instances", "0", "--max-instances", "1", "--concurrency", "40",
+                 "--set-secrets", secrets, "--min-instances", "0", "--max-instances", "1", "--concurrency", "40",
                  "--timeout", "180", "--cpu", "1", "--memory", "512Mi", "--no-traffic", "--tag", "candidate", "--quiet")
         + f" --env-vars-file {file}",
-        "# It gets the traffic only if it answers",
-        f"URL=\"$({_command('gcloud', 'run', 'services', 'describe', service, *at, '--format', 'value(status.url)')})\"",
-        f'{healthy} "https://candidate---${{URL#https://}}/api/health"',
-        _command("gcloud", "run", "services", "update-traffic", service, "--to-latest", *at, "--quiet"),
-        f'{healthy} "$URL/api/health"',
-        '[ "$(curl -s -o /dev/null -w \'%{http_code}\' "$URL/v1/runs")" = 401 ]',
+        f"URL=\"$({_command(*describe, 'value(status.url)')})\"",
+        'if [ "${INGRESS:-all}" = all ]; then  # It\'s open: the new revision gets the traffic only if it answers',
+        '  answers "https://candidate---${URL#https://}"',
+        f"  {traffic}",
+        f'  answers "$URL" || {{ echo "{name}: the new revision has the traffic and failed its last check. Set its version back" >&2; exit 1; }}',
+        "else  # It's closed: it opens only with the new revision in place, and closes again if anything fails",
+        f"  {traffic}",
+        f"  trap {shlex.quote(shut)} EXIT",
+        "  " + _command(*update, "--ingress", "all", *at, "--quiet"),
+        '  answers "$URL"',
+        "  trap 'rm -rf \"$WORK\"' EXIT",
+        "fi",
     ]
 
 
-def plan(found: List[Found], project: Optional[str], region: Optional[str], images: Dict[str, str], built: Optional[str]) -> str:
+def plan(found: List[Found], project: Optional[str], region: Optional[str], images: Dict[str, str], built: Optional[str] = None) -> str:
+    """`built`: the image made in this run for the version of the clients here."""
     lines = ["#!/usr/bin/env bash", "# What a deploy runs, client by client. Nothing has run yet: giving this to bash applies it.",
              "# It holds names of secrets, never values. It stops at the first thing that fails.",
-             "set -euo pipefail", 'WORK="$(mktemp -d)"', "trap 'rm -rf \"$WORK\"' EXIT"]
+             "set -euo pipefail", 'WORK="$(mktemp -d)"', "trap 'rm -rf \"$WORK\"' EXIT",
+             "# Is it up, and closed to a caller without a key?",
+             'answers() { curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$1/api/health" &&'
+             ' [ "$(curl -s -o /dev/null -w \'%{http_code}\' "$1/v1/runs")" = 401 ]; }']
     # Closing comes first, because it can't break anything. Then the first client that is on, and only then the others
     for one in sorted(found, key=lambda one: one.client.enabled):
         client = one.client
@@ -401,7 +426,7 @@ def plan(found: List[Found], project: Optional[str], region: Optional[str], imag
             lines += ["", f"# {client.client}: switched off. Closed to the internet, nothing deleted", *_close(client, *where)]
             continue
         version = client.version
-        base = images.get(version) or (built if not re.fullmatch(DIGEST, version) else None)
+        base = built or images.get(version)
         repo = f"{where[1]}-docker.pkg.dev/{where[0]}/{client.client}-agents/base"
         if not base and re.fullmatch(DIGEST, version):
             base = f"{repo}@{version}"
@@ -409,7 +434,7 @@ def plan(found: List[Found], project: Optional[str], region: Optional[str], imag
             base = f"{repo}:multipaas-{version}"
         if not base or not re.fullmatch(IMAGE, base):
             raise Wrong(f"{client.client}: say where the image for its version is, with --image VERSION=IMAGE")
-        lines += ["", f"# {client.client}: on, version {version}, from {base}", *_deploy(one, *where, base)]
+        lines += ["", f"# {client.client}: on, version {version}, from {base}", *_deploy(one, *where, base, bool(built))]
     return "\n".join(lines) + "\n"
 
 
@@ -424,17 +449,37 @@ def commit_of(version: str) -> str:
     return asked.stdout.strip()
 
 
-def matrix(found: List[Found], project: Optional[str], region: Optional[str]) -> Dict[str, List[Any]]:
-    off, on = [], []
-    for one in found:
-        client = one.client
-        where = dict(zip(("project", "region"), _place(client, project, region)))
+def matrix(places: List[str], names: List[str], project: Optional[str], region: Optional[str], scripts: Path) -> Tuple[Dict[str, Any], List[str]]:
+    """What the workflow does for these clients, with each one's script written to `scripts`. And what is wrong.
+
+    Each client is looked at by itself, so that switching one off never waits for another. While anything is wrong,
+    nothing is deployed.
+    """
+    off, on, wrong = [], [], []
+    scripts.mkdir(parents=True, exist_ok=True)
+    for name in names:
         try:
+            if not re.fullmatch(CLIENT, name):
+                raise Wrong("that isn't a client's name")
+            one, = chosen(load_all(places, [name]), [name])
+            client = one.client
             commit = commit_of(client.version) if client.enabled else ""
+            script = plan([one], project, region, {}, f"multipaas:{commit}" if commit else None)
         except Wrong as error:
-            raise Wrong(f"{client.client}: {error}") from None
-        (on if client.enabled else off).append({"client": client.client, **where, "version": client.version, "commit": commit})
-    return {"off": off, "first": on[:1], "rest": on[1:], "commits": sorted({one["commit"] for one in on if one["commit"]})}
+            wrong.append(f"{name if re.fullmatch(CLIENT, name) else 'a name'}: {error}")
+            continue
+        (scripts / f"{name}.sh").write_text(script)
+        (on if client.enabled else off).append({"client": name, "project": _place(client, project, region)[0], "commit": commit,
+                                                "plan": hashlib.sha256(script.encode()).hexdigest()})
+    commits = sorted({one["commit"] for one in on if one["commit"]})
+    if len(commits) > SLOTS:
+        wrong.append(f"More than {SLOTS} versions in one run. Deploy fewer at once, with `only`")
+    if wrong:
+        on, commits = [], []
+    for entry in on:
+        entry["slot"] = commits.index(entry["commit"]) if entry["commit"] else ""
+    found = {"off": off, "first": on[:1], "rest": on[1:], "commits": [{"commit": one, "slot": i} for i, one in enumerate(commits)]}
+    return found, wrong
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -444,11 +489,27 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--only", help="These clients, in this order, with spaces or commas between them")
     parser.add_argument("--project")
     parser.add_argument("--region")
+    parser.add_argument("--just", default="", help="matrix: of those in --only, just these")
+    parser.add_argument("--scripts", type=Path, help="matrix: the folder for each client's script")
     parser.add_argument("--image", action="append", default=[], metavar="VERSION=IMAGE", help="The image to build on for a version")
-    parser.add_argument("--built", metavar="IMAGE", help="The image to build on for any version that isn't a digest")
     args = parser.parse_args(argv)
     try:
-        found = chosen(load_all(args.paths), args.only)
+        names = None if args.only is None else split(args.only)
+        if args.what == "matrix":
+            if names is None or args.scripts is None:
+                raise Wrong("matrix needs --only and --scripts")
+            if just := split(args.just):
+                if not set(just) <= set(names):
+                    raise Wrong("`only` has a name that isn't in CLIENTS_DEPLOY")
+                names = [name for name in names if name in just]
+            found, wrong = matrix(args.paths, names, args.project, args.region, args.scripts)
+            for key, value in found.items():
+                print(f"{key}={json.dumps(value)}")
+            print(f"failed={'true' if wrong else ''}")
+            for one in wrong:  # The workflow ends red, after what could still be done
+                print(one, file=sys.stderr)
+            return 0
+        found = chosen(load_all(args.paths, names), names)
         if args.what == "check":
             print(f"{len(found)} client file(s) are right: {', '.join(one.client.client for one in found)}")
         elif args.what == "env":
@@ -461,10 +522,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             images = dict(one.split("=", 1) for one in args.image if "=" in one)
             if len(images) != len(args.image):
                 raise Wrong("--image needs VERSION=IMAGE")
-            print(plan(found, args.project, args.region, images, args.built), end="")
-        else:
-            for key, value in matrix(found, args.project, args.region).items():
-                print(f"{key}={json.dumps(value)}")
+            print(plan(found, args.project, args.region, images), end="")
     except Wrong as error:
         print(error, file=sys.stderr)
         return 1

@@ -1,22 +1,48 @@
-# Applies one client's file: what `python -m agent_service.clients plan` writes down, run by bash. For .github/workflows/clients.yml,
-# which has checked out the repo. Signs in as the client's own deploy account, which can reach this client only (docs/clients.md)
+# Applies one client's script, which the plan job of .github/workflows/clients.yml wrote. It has checked out the repo.
+# Signs in as the client's own deploy account, which can reach this client only (docs/clients.md). Installs no packages
 name: Deploy one client
+description: Applies one client's script, as that client's own deploy account
 inputs:
   client: { required: true }
   project: { required: true }
-  region: { required: true }
-  commit: { required: false, default: "" }  # The image built from it in this run. None for a digest, or to switch off
+  plan: { required: true } # The script's checksum
+  commit: { required: false, default: "" } # The image built from it in this run. None for a digest, or to switch off
+  sum: { required: false, default: "" } # That image's checksum
   provider: { required: true }
 runs:
   using: composite
   steps:
-    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with: { python-version: "3.11" }
-    - run: pip install -q -r requirements.txt ./packages/python
+    # A run that is started again keeps its old commit and files, and could undo what was changed since, such as a switch off
+    - name: Is this still main?
       shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        NOW="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+        if [ "$NOW" != "$GITHUB_SHA" ]; then echo "::error::main has moved since this run began. Nothing was changed: start a new run"; exit 1; fi
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with: { name: plans, path: "${{ runner.temp }}/plans" }
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       if: inputs.commit != ''
       with: { name: "image-${{ inputs.commit }}", path: "${{ runner.temp }}/image" }
+    # Tests of other versions ran in this run. What is used has to be what the plan and the image's own job made
+    - name: Check what was handed over
+      shell: bash
+      env:
+        CLIENT: ${{ inputs.client }}
+        PLAN: ${{ inputs.plan }}
+        COMMIT: ${{ inputs.commit }}
+        SUM: ${{ inputs.sum }}
+      run: |
+        set -euo pipefail
+        same() { [ "$(sha256sum < "$1" | cut -d' ' -f1)" = "$2" ] || { echo "::error::$1 isn't what was made for this run"; exit 1; }; }
+        same "$RUNNER_TEMP/plans/$CLIENT.sh" "$PLAN"
+        if [ -n "$COMMIT" ]; then
+          same "$RUNNER_TEMP/image/image.tar.gz" "$SUM"
+          docker load < "$RUNNER_TEMP/image/image.tar.gz"
+          docker tag multipaas "multipaas:$COMMIT"
+        fi
     - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
       with:
         workload_identity_provider: ${{ inputs.provider }}
@@ -26,17 +52,4 @@ runs:
       shell: bash
       env:
         CLIENT: ${{ inputs.client }}
-        PROJECT: ${{ inputs.project }}
-        REGION: ${{ inputs.region }}
-        COMMIT: ${{ inputs.commit }}
-      run: |
-        set -euo pipefail
-        from=()
-        if [ -n "$COMMIT" ]; then
-          docker load < "$RUNNER_TEMP/image/image.tar.gz"
-          docker tag multipaas "multipaas:$COMMIT"
-          from=(--built "multipaas:$COMMIT")
-        fi
-        python -m agent_service.clients plan clients --only "$CLIENT" --project "$PROJECT" --region "$REGION" "${from[@]}" > "$RUNNER_TEMP/plan.sh"
-        { echo '```bash'; cat "$RUNNER_TEMP/plan.sh"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-        bash "$RUNNER_TEMP/plan.sh"
+      run: bash "$RUNNER_TEMP/plans/$CLIENT.sh"

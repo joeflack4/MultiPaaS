@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, SchemaError
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 FINISH = "finish"
@@ -28,7 +28,10 @@ class ToolSpec(_Strict):
     @field_validator("parameters")
     @classmethod
     def _schema(cls, value: Dict[str, Any]) -> Dict[str, Any]:
-        Draft202012Validator.check_schema(value)
+        try:
+            Draft202012Validator.check_schema(value)
+        except SchemaError:  # Its own words hold the file's, and it isn't an error that the file's check catches
+            raise ValueError("isn't a JSON Schema") from None
         if value.get("type") != "object" or value.get("additionalProperties") is not False:
             raise ValueError('needs "type": "object" and "additionalProperties": false')
         if "$ref" in json.dumps(value):

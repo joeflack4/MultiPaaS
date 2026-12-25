@@ -46,10 +46,16 @@ done
 
 echo "== Both run, each with its own settings"
 for c in acme birch; do healthy $c; done
-for c in acme birch; do
-  echo "$c, first run:  $(ask $c r1 | grep -o '"answer":"[^"]*"\|HTTP [0-9]*' | tr '\n' ' ')"
-  echo "$c, second run: $(ask $c r2 | grep -o '"answer":"[^"]*"\|HTTP [0-9]*' | tr '\n' ' ')"
-done
+expect() { # client, request id, what the answer has to hold
+  local got
+  got="$(ask "$1" "$2")"
+  if ! grep -qF -- "$3" <<< "$got"; then echo "$1, $2: expected $3, got: $got"; exit 1; fi
+  echo "$1, $2: $3"
+}
+expect acme r1 "This is Acme's assistant."
+expect acme r2 "This is Acme's assistant."
+expect birch r1 "This is Birch's assistant."
+expect birch r2 "HTTP 429" # Its file allows one run a minute
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$BIRCH/v1/runs" -H "Authorization: Bearer $(key acme)" -H "X-Org-Id: o")" = 401 ]
 echo "acme's key doesn't open birch"
 before="$(sql acme 'SELECT count(*) FROM agent_runs')"
@@ -69,6 +75,6 @@ echo "Nothing of acme's was deleted: its service, its database ($before runs) an
 
 echo "== acme is switched on again"
 docker start "$RUN-acme" >/dev/null && healthy acme
-curl -fsS "http://127.0.0.1:$ACME/v1/runs" -H "Authorization: Bearer $(key acme)" -H "X-Org-Id: o" | grep -q '"request_id":"r1"'
+curl -fsS "http://127.0.0.1:$ACME/v1/runs" -H "Authorization: Bearer $(key acme)" -H "X-Org-Id: o" | grep '"request_id":"r1"' >/dev/null
 echo "It answers, with its earlier runs"
 echo "Two clients work"
