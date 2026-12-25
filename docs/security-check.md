@@ -5,7 +5,7 @@ The part of [issue 8](https://github.com/joeflack4/MultiPaaS/issues/8) that can 
 ## Run it again
 
 ```
-python -m pytest -q -W ignore tests/test_isolation.py tests/test_passes.py tests/test_logs.py tests/test_backup.py tests/test_who_can.py
+python -m pytest -q -W ignore tests/test_isolation.py tests/test_passes.py tests/test_logs.py tests/test_backup.py tests/test_who_can.py tests/test_factor.py
 python -m pytest -q -W ignore packages/python/tests/test_tools.py
 npm test --prefix packages/node
 ```
@@ -20,6 +20,7 @@ It needs Postgres with its programs (`initdb`, `pg_dump`). If they aren't found,
 | A tool pass can't be changed or used for something else | It's signed, and names the client, company, user, run, tool, a hash of the arguments and its end. Both packages refuse each wrong one in `contract/passes.json` | package tests |
 | A pass goes to the app only | Each call gets a new one, and a redirect isn't followed | `test_passes.py` |
 | No text or personal details in logs | The real service in its own process, every logger at DEBUG, with a mark in everything that goes in, on good and failing paths, and in wrong settings | `test_logs.py` |
+| The dashboard's second factor | RFC 6238's own examples, each code once also at two copies at once, guessing, every route without the factor, sign-ins from before, another's removed, a changed key, and the version before on the same database | `test_factor.py` |
 | A copy of the database can be restored | Made, restored into an empty database, counted, and the service is started on it | `test_backup.py` |
 | Who can reach a deployed service | A command that only reads | `test_who_can.py` |
 
@@ -39,7 +40,7 @@ The `key` in a pass is what `once` goes by. Whoever holds the pass key can sign 
 
 ## Logs
 
-- **Never logged:** messages, answers, history, what tools got and gave, evidence, reasons, user ids, company ids, people's names, keys and passwords.
+- **Never logged:** messages, answers, history, what tools got and gave, evidence, reasons, user ids, company ids, people's names, keys, passwords, codes and recovery codes.
 - **Logged on purpose:** a run's id (random, says nothing), tool names, status codes, the kind of an error and where it happened, and the addresses that the service calls (the app, the model, Control).
 - **The server's own log of requests is off,** because it writes each address as it was sent. Cloud Run keeps its own: each request's address and the caller's IP, in the client's Google project.
 - **At DEBUG,** which the service never turns on, the headers of each answer that it gets are written.
@@ -78,7 +79,7 @@ A restored database is as it was when the copy was made. Before the service uses
 
 - **Requests made since then are unknown to it.** If the app sends one again, a new run starts, with a new key, so `once` doesn't stop the change from being made twice. Look in the app's records before anything is sent again.
 - **Deletions that were asked for since then are undone.** Ask for them again. What is past its time goes when the service starts, if the settings are on.
-- **People** who were removed, or whose role or password changed since then, are as before. So are pauses, switches and what MultiPaaS Control may do. Look at them.
+- **People** who were removed, or whose role or password changed since then, are as before. So are second factors and recovery codes ([what that means](dashboard.md#a-second-factor)), pauses, switches and what MultiPaaS Control may do. Look at them.
 - **Approvals** decided since then wait again. The same decision gives the same key, so a lasting `once` returns the first answer.
 - **Today's cost totals** go back.
 
@@ -103,6 +104,7 @@ Our demo services turn Cloud Run's own check of callers off on purpose ([setup](
 ## What is left for a real client
 
 - A Google project of its own, with a spend cap, and `who_can` run on it.
+- A [second factor](dashboard.md#a-second-factor) `required` in the dashboard.
 - Neon's paid plan in an organization apart from the demos, with two-factor sign-in.
 - A spending limit at the model provider.
 - `AGENTS_KEEP_TEXT_DAYS` and `AGENTS_KEEP_FACTS_DAYS` switched on.

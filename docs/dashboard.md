@@ -20,6 +20,7 @@ changed. One address and one database for each client. **Off unless it's switche
 **We have no account of our own in a client's dashboard.** An owner may read what people wrote, and we look at that only through
 [MultiPaaS Control](control.md), if the client allows it. If we need an account for a while, add it as `viewer` or `operator` with `--no-text`: it can't read text
 or approve, and the client sees it on the record. `invite` also works for an owner who forgot the password. It ends the old one, and is on the record too.
+A [second factor](#a-second-factor) stays.
 
 `AGENTS_DASHBOARD_NOTE` shows a line on top of every page, such as "Demo with made-up data".
 
@@ -29,6 +30,7 @@ or approve, and the client sees it on the record. `invite` also works for an own
   run that waits for approval.
 - **Runs from before are counted too,** without what wasn't recorded then, such as the time of each step.
 - **To go back:** use the older image. It ignores the new tables, and **also any pause or stricter tool set in the dashboard**. Undo it by hand first, or stop the app.
+  An image from before the [second factor](#a-second-factor) also **asks for the password alone**.
 - **To switch it off:** remove the address.
 
 ## Roles
@@ -51,6 +53,52 @@ or approve, and the client sees it on the record. `invite` also works for an own
 
 **A run whose text is deleted** ([when](api.md#deleting-runs)) says so, with its status, times, cost and numbers. It has no steps, can't be rated and isn't listed for review.
 Earlier ratings stay as right or wrong, without who gave them or why.
+
+## A second factor
+
+Besides the password, a 6-digit code from an authenticator app (TOTP, [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238): SHA-1, 30 seconds, one step
+of difference between the clocks allowed). **Off unless there is a key.**
+
+| Setting | Value |
+|---|---|
+| `AGENTS_DASHBOARD_FACTOR_KEY` | 32 bytes as base64url. A secret. It encrypts what the apps and the service share. Make one with `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='` |
+| `AGENTS_DASHBOARD_FACTOR` | `optional` (if nothing is said): anybody with a password may set one up. `required`: owners and everybody who may read text have to. Without the key the service refuses to start |
+
+**Setting it up** (menu, then Second factor): the password, then a key to type into the app, or a link that opens the app on the same device, then a first
+code. There is no QR code. Then come **10 recovery codes**, shown once, for when the phone isn't there. Each works once, and only their hashes are kept.
+
+**Signing in** is then the name and password, and on the next page the code. In between, the browser holds a cookie for 5 minutes that opens nothing.
+
+- **With `required`, until it's set up** a person can do nothing but set it up: no data, no change, no new password. That holds at once, also for open
+  sign-ins, when the setting changes or somebody gets a role or the right to read text.
+- **A code works once.** After typing one, the next one may take half a minute to come.
+- **Tries count with those of passwords:** 5 wrong ones, and that name waits 15 minutes at that address. After 30 wrong codes in a row, from anywhere, codes
+  from the app stop working, and the record says so: **somebody has this password**. A recovery code still works.
+- **Changing it** (new recovery codes, removing it) needs the password and a code or recovery code. For a new phone, remove it and set it up again.
+- **A new invitation keeps it.** Whoever uses the link chooses a password, and is then asked for the code.
+- **Setting it up ends the person's other sign-ins,** and so does removing it.
+- **People from the [client's own app](#from-the-clients-own-app) aren't asked.** The app has checked them. They are other people than those with a password,
+  even with the same user id, so this is no way around anybody's code. It does mean that whoever may get in from the app gets in without one.
+- **MultiPaaS Control** has its own keys, and no sign-in here. Nothing changes for it.
+
+**A lost phone and no recovery codes:** an owner removes the person's factor under People, with their own password and code. That ends the person's sign-ins
+and any open invitation. If the last owner lost everything, on a computer that reaches the database:
+
+```bash
+AGENTS_DATABASE_URL=... python -m agent_service.dashboard.people remove-factor NAME
+```
+
+**An owner can become somebody else this way:** remove their factor, then make them a new invitation and use it. Nothing prevents it, since owners manage
+who gets in. It can't be done unseen: the record names the owner on both lines, and the person's password stops working. Look at the record if that happens
+to you.
+
+**The key:**
+
+- **Keep it** where the other secrets are, and apart from copies of the database.
+- **If it changes,** saved factors can't be opened: codes from apps are refused, and nobody gets in without one. Set the old key again. If it's gone,
+  recovery codes still work (then remove and set up again), an owner can remove the others, and the command above removes the owner's.
+- **If it's taken away** (with `optional`), only the password is asked, and the service says so in its log. Saved factors count again once the key is back.
+- **After a [restore](security-check.md#after-a-restore),** factors and recovery codes are as they were: used codes work again, and removed factors are back.
 
 ## What the client sees
 
@@ -107,13 +155,15 @@ most that the app may give. It never gives `owner`.
 ## How it's protected
 
 - **Passwords** have 12 characters or more, and are kept only as scrypt hashes. After 5 wrong ones, that name has to wait 15 minutes at that address. After 50 from anywhere, it waits everywhere.
+- **A [second factor](#a-second-factor)** can be asked for, or demanded.
+- **Every request** is checked for a sign-in in one place, so that a new one can't be forgotten.
 - **A sign-in** ends after an hour without use, and after 12 hours anyway. Only its hash is in the database.
 - **The cookie** can't be read by scripts, and isn't sent from other sites. Each change also needs the right origin and a header that other sites can't send.
 - **The app's key never opens the dashboard,** and no dashboard page or answer holds a key.
 - **The record of who did what** is written before each action, or together with it. If it can't be written, the action doesn't happen. The database refuses to change or
   delete a line, and each line holds a hash of the one before, so a change made with the database's own password shows. It can't show that the
   last lines were cut off.
-- **Not there yet:** a second factor, and signing in with Google or Microsoft. Both are issues.
+- **Not there yet:** passkeys, and signing in with Google or Microsoft.
 
 ## Try it
 
