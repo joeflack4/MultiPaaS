@@ -40,8 +40,8 @@ HEADERS = {
 Name = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[^\x00]+$")]  # Postgres can't keep the character 0
 Password = Annotated[str, Field(min_length=1, max_length=200)]
 Code = Annotated[str, Field(min_length=1, max_length=40)]  # Of the second factor, or a recovery code
-# The only requests of somebody who hasn't signed in. Every other route, also a new one, needs a sign-in (`gate`)
-OPEN = frozenset({"/", "/{file}", "/api/hello", "/api/sign-in", "/api/sign-in/code", "/api/join", "/api/enter", "/api/sign-out"})
+# The only paths, as they are asked for, that somebody may ask who hasn't signed in. Everything else needs a sign-in, whatever serves it
+OPEN = frozenset({*(f"/{file}" for file in FILES), "/api/hello", "/api/sign-in", "/api/sign-in/code", "/api/join", "/api/enter", "/api/sign-out"})
 SET_UP = frozenset({"/api/me", "/api/factor/setup", "/api/factor/confirm"})  # All that somebody may do who has to set up a second factor first
 RunId = Annotated[str, Field(pattern=api.RUN_ID)]
 Line = Annotated[Optional[int], Query(ge=1, le=2 ** 62)]
@@ -73,6 +73,7 @@ class RemoveFactor(_Body):
     name: Name
     password: Password
     code: str = Field("", max_length=40)
+    invite: StrictBool = True  # Also end their password, so that whoever knows it can't set up a phone of their own
 
 
 class Join(_Body):
@@ -126,8 +127,17 @@ class ControlSwitch(_Body):
     decisions: StrictBool = False
 
 
-class SetUpFirst(Exception):
-    """Nothing before a second factor is set up."""
+class NoSockets:
+    """There are none. One that was added would get past the check of who asks, which is for requests."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+        else:
+            await self.app(scope, receive, send)
 
 
 def create_dashboard(address: str, service: Callable[[], Service], people: Callable[[], People],
@@ -141,11 +151,12 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     # ---- Who asks
 
-    async def gate(request: Request) -> None:
-        """Before every route: who is this, and may they ask for this at all. What a role may do is checked by `may`."""
-        path = request.scope["route"].path
+    async def gate(request: Request) -> Optional[Response]:
+        """For every request, before anything looks for what serves it: who is this, and may they ask at all. So nothing that is added can be
+        forgotten. What a role may do is checked by `may`. Returns the refusal, if there is one."""
+        path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))  # As the router reads it
         if path in OPEN:
-            return
+            return None
         secret = request.cookies.get(cookie)
         # A page that refreshes by itself isn't somebody using it, so it doesn't keep the sign-in alive
         person = await people().who(secret, request.headers.get("x-refresh") != "1") if secret else None
@@ -154,18 +165,20 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             person = None if most == "off" else {**person, "role": roles.VIEWER, "see_text": person["see_text"] and person["role"] == roles.VIEWER} \
                 if most == roles.VIEWER else person
         if not person:
-            raise HTTPException(401, "Sign in first")
+            return JSONResponse({"error": "Sign in first"}, 401)
         if person["setup"] and path not in SET_UP:
-            raise SetUpFirst
+            return JSONResponse({"error": "Set up your second factor first", "setup": True}, 403)
         request.state.me = {**person, "rights": frozenset() if person["setup"] else roles.rights(person)}
+        return None
 
-    app = FastAPI(title="Dashboard", docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(gate)])
+    app = FastAPI(title="Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(NoSockets)
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         try:
             wrong = _forged(request)
-            response = JSONResponse({"error": wrong[1]}, wrong[0]) if wrong else await call_next(request)
+            response = JSONResponse({"error": wrong[1]}, wrong[0]) if wrong else await gate(request) or await call_next(request)
         except Exception as error:  # Only the kind is logged: the text could hold a client's data
             logger.error("Dashboard %s: %s", request.method, type(error).__name__)
             response = JSONResponse({"error": "Something went wrong in the service"}, 500)
@@ -192,10 +205,6 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     @app.exception_handler(HTTPException)
     async def said_no(_: Request, error: HTTPException) -> JSONResponse:
         return JSONResponse({"error": error.detail}, error.status_code)
-
-    @app.exception_handler(SetUpFirst)
-    async def set_up_first(_: Request, error: SetUpFirst) -> JSONResponse:
-        return JSONResponse({"error": "Set up your second factor first", "setup": True}, 403)
 
     @app.exception_handler(ServiceError)
     async def refused(_: Request, error: ServiceError) -> JSONResponse:
@@ -238,8 +247,14 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         response.set_cookie(half, secret, max_age=int(CODE.total_seconds()), path="/", secure=secure, httponly=True, samesite="strict")
         return {"ok": True, "code": True}
 
-    def factors() -> People:
-        if not people().factors:
+    def to_set_up() -> People:
+        if not people().can_set_up:
+            raise HTTPException(404, "There is no second factor here")
+        return people()
+
+    async def factors() -> People:
+        """Whoever has one can use it, also while there is no key to set up new ones."""
+        if not people().can_set_up and not await people().factors_saved():
             raise HTTPException(404, "There is no second factor here")
         return people()
 
@@ -280,7 +295,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.post("/api/sign-in/code")
     async def sign_in_code(body: SignInCode, request: Request, response: Response) -> Dict[str, Any]:
-        give(response, await _tried(factors().sign_in_code(request.cookies.get(half, ""), body.code, _address(request))))
+        give(response, await _tried((await factors()).sign_in_code(request.cookies.get(half, ""), body.code, _address(request))))
         take(response, half)
         return {"ok": True}
 
@@ -304,7 +319,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.post("/api/password")
     async def password(body: NewPassword, request: Request, response: Response, me: Me) -> Dict[str, Any]:
-        secret = await _tried(people().new_password(me["name"], body.old, body.new, _address(request), me["coded"]))
+        secret = await _tried(people().new_password(me["name"], body.old, body.new, _address(request), request.cookies[cookie]))
         give(response, secret)
         return {"ok": True}
 
@@ -312,8 +327,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     async def who(me: Me) -> Dict[str, Any]:
         own = service()
         found: Dict[str, Any] = {"name": me["name"], "role": me["role"], "rights": sorted(me["rights"]), "idle_minutes": int(IDLE.total_seconds() / 60)}
-        if people().factors and not me["name"].startswith(FROM_APP):
-            found["factor"] = {"on": me["factor"], "setup": me["setup"], "left": await people().codes_left(me["name"]) if me["factor"] else 0}
+        if (people().can_set_up or me["factor"]) and not me["name"].startswith(FROM_APP):
+            found["factor"] = {"on": me["factor"], "setup": me["setup"], **await people().factor_state(me["name"])}
         if me["setup"]:  # Nothing about the service before that
             return found
         return await view().trim("me", {**found, "client": own.settings.client, "model": own.settings.model, "release": own.watch.release})
@@ -322,21 +337,21 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.post("/api/factor/setup")
     async def factor_setup(body: OnlyPassword, request: Request, me: Me) -> Dict[str, str]:
-        return await _tried(factors().factor_setup(me["name"], body.password, request.cookies[cookie], _address(request)))
+        return await _tried(to_set_up().factor_setup(me["name"], body.password, request.cookies[cookie], _address(request)))
 
     @app.post("/api/factor/confirm")
     async def factor_confirm(body: SignInCode, request: Request, response: Response, me: Me) -> Dict[str, Any]:
-        secret, codes = await factors().factor_confirm(me["name"], body.code, request.cookies[cookie])
+        secret, codes = await to_set_up().factor_confirm(me["name"], body.code, request.cookies[cookie])
         give(response, secret)
         return {"codes": codes}
 
     @app.post("/api/factor/codes")
     async def factor_codes(body: Proof, request: Request, me: Me) -> Dict[str, Any]:
-        return {"codes": await _tried(factors().factor_codes(me["name"], body.password, body.code, _address(request)))}
+        return {"codes": await _tried((await factors()).factor_codes(me["name"], body.password, body.code, _address(request)))}
 
     @app.post("/api/factor/remove")
     async def factor_remove(body: Proof, request: Request, me: Me) -> Dict[str, Any]:
-        await _tried(factors().factor_remove_own(me["name"], body.password, body.code, request.cookies[cookie], _address(request)))
+        await _tried((await factors()).factor_remove_own(me["name"], body.password, body.code, request.cookies[cookie], _address(request)))
         return {"ok": True}
 
     # ---- Numbers
@@ -517,8 +532,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.post("/api/people/factor/remove")
     async def remove_factor(body: RemoveFactor, request: Request, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
-        await _tried(factors().factor_remove(body.name, me["name"], body.password, body.code, _address(request)))
-        return {"ok": True}
+        invite = await _tried((await factors()).factor_remove(body.name, me["name"], body.password, body.code, _address(request), body.invite))
+        return _invitation(invite) if invite else {"ok": True}
 
     @app.get("/api/record", dependencies=[may(roles.RECORD)])
     async def record(before: Line = None) -> Dict[str, Any]:

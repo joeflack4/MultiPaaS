@@ -62,8 +62,9 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
         if settings.dashboard_url:
             app.state.people = People(own.store._pool, settings.factor_key(), settings.dashboard_factor == "required", settings.client)
             await app.state.people.open()
-            if not app.state.people.factors and await app.state.people.factors_saved():
-                logger.warning("People have a second factor, but dashboard_factor_key isn't set: only the password is asked")
+            if not app.state.people.can_set_up and (enrolled := await app.state.people.factors_saved()):
+                logger.error("%s people have a second factor, but dashboard_factor_key isn't set: they are still asked for a code, and only "
+                             "their recovery codes work", enrolled)
         if settings.control_node:
             app.state.control = Control(settings, own, app.state.people)
             await app.state.control.open()

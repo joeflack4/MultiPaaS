@@ -27,7 +27,7 @@ CODES = {"limit_model_calls": "too_many_steps", "limit_run_cost": "cost_limit_ru
          "paused": "paused", "service_error": "other", "agent_gone": "other"}
 ReasonCode = Literal["cost_limit_run", "cost_limit_day", "cost_limit_company", "too_many_steps", "model_unreachable", "model_error", "tool_failed",
                      "tool_unsure", "check_failed", "cut_off", "stopped_by_person", "paused", "refused", "other"]
-HIDDEN = ["sign-in", "joined", "password.change", "run.read", "person.link", "factor.add", "factor.codes", "factor.recovery"]  # What the client's people do for themselves isn't a change
+HIDDEN = ["sign-in", "joined", "password.change", "run.read", "person.link", "factor.add", "factor.codes", "factor.recovery", "factor.wrong"]  # What the client's people do for themselves isn't a change
 MOST_POINTS, PAGE = 800, 100
 MOST_RUNS = 20_000  # In one answer about metrics. The oldest are left out, and the answer says so
 

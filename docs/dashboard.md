@@ -26,7 +26,7 @@ A [second factor](#a-second-factor) stays.
 
 **For a copy that is online already:**
 - **Use a newer image,** and set the address above. Without the address, a newer image changes nothing that people or apps can see.
-- **The database only gets new tables,** and two new indexes. A test goes from the version before to this one and back, on the same database, with a
+- **The database only gets new tables and columns,** and two new indexes. A test goes from the version before to this one and back, on the same database, with a
   run that waits for approval.
 - **Runs from before are counted too,** without what wasn't recorded then, such as the time of each step.
 - **To go back:** use the older image. It ignores the new tables, and **also any pause or stricter tool set in the dashboard**. Undo it by hand first, or stop the app.
@@ -57,7 +57,7 @@ Earlier ratings stay as right or wrong, without who gave them or why.
 ## A second factor
 
 Besides the password, a 6-digit code from an authenticator app (TOTP, [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238): SHA-1, 30 seconds, one step
-of difference between the clocks allowed). **Off unless there is a key.**
+of difference between the clocks allowed). **Off unless there is a key:** without one nobody can set it up.
 
 | Setting | Value |
 |---|---|
@@ -72,8 +72,13 @@ code. There is no QR code. Then come **10 recovery codes**, shown once, for when
 - **With `required`, until it's set up** a person can do nothing but set it up: no data, no change, no new password. That holds at once, also for open
   sign-ins, when the setting changes or somebody gets a role or the right to read text.
 - **A code works once.** After typing one, the next one may take half a minute to come.
-- **Tries count with those of passwords:** 5 wrong ones, and that name waits 15 minutes at that address. After 30 wrong codes in a row, from anywhere, codes
-  from the app stop working, and the record says so: **somebody has this password**. A recovery code still works.
+- **Codes have the same limits as passwords,** counted apart: 5 wrong ones, and that name waits 15 minutes at that address. So a stranger's wrong
+  passwords don't hold up somebody who is at the code.
+- **A wrong code means that somebody has the password.** The record says so (once in 15 minutes at most), and at their next sign-in the person is told how
+  many there were.
+- **Codes from the app stop working** after 30 wrong ones in a row, or 100 within 30 days, which signing in doesn't start over. The record says that too. A
+  recovery code still works, and a new password starts the counts over.
+- **10 wrong codes end a setup.** It starts again with the password.
 - **Changing it** (new recovery codes, removing it) needs the password and a code or recovery code. For a new phone, remove it and set it up again.
 - **A new invitation keeps it.** Whoever uses the link chooses a password, and is then asked for the code.
 - **Setting it up ends the person's other sign-ins,** and so does removing it.
@@ -81,24 +86,32 @@ code. There is no QR code. Then come **10 recovery codes**, shown once, for when
   even with the same user id, so this is no way around anybody's code. It does mean that whoever may get in from the app gets in without one.
 - **MultiPaaS Control** has its own keys, and no sign-in here. Nothing changes for it.
 
-**A lost phone and no recovery codes:** an owner removes the person's factor under People, with their own password and code. That ends the person's sign-ins
-and any open invitation. If the last owner lost everything, on a computer that reaches the database:
+**A lost phone and no recovery codes:** an owner removes the person's factor under People, with their own password and code, and **makes a new invitation in
+the same step** (ticked already). Their sign-ins and their password end, and they set up the new phone after choosing a new one. Without the new invitation,
+whoever knows the old password, such as a thief of the phone, could sign in first and set up their own. If the last owner lost everything, on a computer
+that reaches the database:
 
 ```bash
-AGENTS_DATABASE_URL=... python -m agent_service.dashboard.people remove-factor NAME
+AGENTS_DATABASE_URL=... AGENTS_DASHBOARD_URL=... python -m agent_service.dashboard.people remove-factor NAME
 ```
 
-**An owner can become somebody else this way:** remove their factor, then make them a new invitation and use it. Nothing prevents it, since owners manage
+It shows the new link. With `--keep-password` it only removes the factor.
+
+**An owner can become somebody else this way:** remove their factor, make the invitation and use it. Nothing prevents it, since owners manage
 who gets in. It can't be done unseen: the record names the owner on both lines, and the person's password stops working. Look at the record if that happens
 to you.
 
 **The key:**
 
 - **Keep it** where the other secrets are, and apart from copies of the database.
-- **If it changes,** saved factors can't be opened: codes from apps are refused, and nobody gets in without one. Set the old key again. If it's gone,
-  recovery codes still work (then remove and set up again), an owner can remove the others, and the command above removes the owner's.
-- **If it's taken away** (with `optional`), only the password is asked, and the service says so in its log. Saved factors count again once the key is back.
-- **After a [restore](security-check.md#after-a-restore),** factors and recovery codes are as they were: used codes work again, and removed factors are back.
+- **If it changes or is taken away,** saved factors can't be opened: codes from apps are refused with "the service has a problem", and count against
+  nobody. **Nobody who has a factor gets in with the password alone.** The service says in its log how many people that is. Set the old key again. If it's
+  gone, recovery codes still work (also without any key: sign in, remove the factor, and set it up again once there is a key), an owner can remove the
+  others, and the command above removes the owner's.
+- **To switch the whole thing off,** remove each person's factor, then the key. Removing the key alone switches nothing off.
+- **After a [restore](security-check.md#after-a-restore),** factors and recovery codes are as they were when the copy was made.
+- **Going back to an older image** ([above](#switch-it-on)) drops the check: it asks everybody for the password alone, and open code steps end. So first
+  make new invitations for owners and whoever may read text if a password of theirs may be known. The factors are kept, and count again with this version.
 
 ## What the client sees
 

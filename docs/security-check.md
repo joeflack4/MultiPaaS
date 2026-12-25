@@ -79,7 +79,11 @@ A restored database is as it was when the copy was made. Before the service uses
 
 - **Requests made since then are unknown to it.** If the app sends one again, a new run starts, with a new key, so `once` doesn't stop the change from being made twice. Look in the app's records before anything is sent again.
 - **Deletions that were asked for since then are undone.** Ask for them again. What is past its time goes when the service starts, if the settings are on.
-- **People** who were removed, or whose role or password changed since then, are as before. So are second factors and recovery codes ([what that means](dashboard.md#a-second-factor)), pauses, switches and what MultiPaaS Control may do. Look at them.
+- **People** who were removed, or whose role or password changed since then, are as before. So are pauses, switches and what MultiPaaS Control may do. Look at them.
+- **Second factors** are as they were too. Recovery codes that were used since work again, and factors that were removed are back. **A factor that was set up
+  after the copy is gone, so that person needs only the password** (with `required`, whoever types it first can set up their phone). Before anybody uses the
+  service, make a new invitation for each such person: look under People for who has no factor and should have one, and compare with what you know from
+  before the restore. Make new invitations too for whoever had removed a factor because a phone was stolen.
 - **Approvals** decided since then wait again. The same decision gives the same key, so a lasting `once` returns the first answer.
 - **Today's cost totals** go back.
 
