@@ -1,16 +1,20 @@
 # Deploys the clients' files (clients/, docs/clients.md). Started by hand, on main only, and does nothing unless the repo variable
 # CLIENTS_DEPLOY names the clients that are set up in Google Cloud. Without "apply" it only shows what it would run.
-# The first name there is tried first: the others follow only if it works
+# The first name there is tried first: the others follow only if it works. "only" takes some of the names
 name: Clients
 on:
   workflow_dispatch:
     inputs:
       apply: { description: "Apply it. Without this, only the plan is shown", type: boolean, default: false }
+      only: { description: "Just these of CLIENTS_DEPLOY, to undo or switch off one. Empty: all", type: string, default: "" }
 permissions:
   contents: read
+# Runs that apply wait their turn, all of them. One that only shows the plan waits for nothing, and takes nobody's place
 concurrency:
-  group: clients
+  group: ${{ inputs.apply && 'clients-apply' || format('clients-plan-{0}', github.run_id) }}
+  queue: max
 jobs:
+  # What would run: one script for each client, which is what runs later. No sign-in of Google's here
   plan:
     if: github.ref == 'refs/heads/main' && vars.CLIENTS_DEPLOY != ''
     runs-on: ubuntu-latest
@@ -20,8 +24,10 @@ jobs:
       first: ${{ steps.matrix.outputs.first }}
       rest: ${{ steps.matrix.outputs.rest }}
       commits: ${{ steps.matrix.outputs.commits }}
+      failed: ${{ steps.matrix.outputs.failed }}
     env:
       CLIENTS: ${{ vars.CLIENTS_DEPLOY }}
+      ONLY: ${{ inputs.only }}
       PROJECT: ${{ vars.GCP_PROJECT_ID }}
       REGION: ${{ vars.GCP_REGION }}
     steps:
@@ -34,9 +40,14 @@ jobs:
         id: matrix
         run: |
           set -euo pipefail
-          python -m agent_service.clients matrix clients --only "$CLIENTS" --project "$PROJECT" --region "$REGION" | tee -a "$GITHUB_OUTPUT"
-          { echo '```bash'; python -m agent_service.clients plan clients --only "$CLIENTS" --project "$PROJECT" --region "$REGION" --built multipaas; echo '```'; } |
-            tee -a "$GITHUB_STEP_SUMMARY"
+          python -m agent_service.clients matrix clients --only "$CLIENTS" --just "$ONLY" --project "$PROJECT" --region "$REGION" \
+            --scripts "$RUNNER_TEMP/plans" | tee -a "$GITHUB_OUTPUT"
+          for one in "$RUNNER_TEMP"/plans/*.sh; do
+            [ -e "$one" ] || continue
+            { echo '```bash'; cat "$one"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: plans, path: "${{ runner.temp }}/plans", retention-days: 7 }
 
   # One image for each version, tested by that version's own tests. It has no sign-in of Google's
   test:
@@ -44,10 +55,11 @@ jobs:
     if: inputs.apply && needs.plan.outputs.commits != '[]'
     strategy:
       matrix:
-        commit: ${{ fromJSON(needs.plan.outputs.commits) }}
+        include: ${{ fromJSON(needs.plan.outputs.commits) }}
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ matrix.commit }}
+      slot: ${{ matrix.slot }}
       keep-image: true
 
   # Switching off waits for nothing
@@ -65,7 +77,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: ./.github/actions/deploy-client
-        with: { client: "${{ matrix.client }}", project: "${{ matrix.project }}", region: "${{ matrix.region }}", provider: "${{ vars.CLIENTS_WIF_PROVIDER }}" }
+        with: { client: "${{ matrix.client }}", project: "${{ matrix.project }}", plan: "${{ matrix.plan }}", provider: "${{ vars.CLIENTS_WIF_PROVIDER }}" }
 
   first:
     needs: [plan, test]
@@ -80,10 +92,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: ./.github/actions/deploy-client
-        with: { client: "${{ matrix.client }}", project: "${{ matrix.project }}", region: "${{ matrix.region }}", commit: "${{ matrix.commit }}", provider: "${{ vars.CLIENTS_WIF_PROVIDER }}" }
+        with: { client: "${{ matrix.client }}", project: "${{ matrix.project }}", plan: "${{ matrix.plan }}", provider: "${{ vars.CLIENTS_WIF_PROVIDER }}", commit: "${{ matrix.commit }}", sum: "${{ needs.test.outputs[format('sum{0}', matrix.slot)] }}" }
 
   rest:
-    needs: [plan, first]
+    needs: [plan, test, first]
     if: "!cancelled() && needs.first.result == 'success' && needs.plan.outputs.rest != '[]'"
     strategy:
       max-parallel: 1
@@ -96,4 +108,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: ./.github/actions/deploy-client
-        with: { client: "${{ matrix.client }}", project: "${{ matrix.project }}", region: "${{ matrix.region }}", commit: "${{ matrix.commit }}", provider: "${{ vars.CLIENTS_WIF_PROVIDER }}" }
+        with: { client: "${{ matrix.client }}", project: "${{ matrix.project }}", plan: "${{ matrix.plan }}", provider: "${{ vars.CLIENTS_WIF_PROVIDER }}", commit: "${{ matrix.commit }}", sum: "${{ needs.test.outputs[format('sum{0}', matrix.slot)] }}" }
+
+  # Something was wrong with a client. Switching off still ran; nothing was deployed
+  wrong:
+    needs: plan
+    if: needs.plan.outputs.failed != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "::error::A client's file or version is wrong: see the plan job. Nothing was deployed"
+          exit 1
