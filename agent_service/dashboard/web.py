@@ -87,7 +87,11 @@ class NewPerson(_Body):
     see_text: Optional[StrictBool] = None
 
 
-class ChangedPerson(_Body):
+class OnePerson(_Body):
+    name: Name  # In the body, never in the address: addresses are logged, and a name is a personal detail
+
+
+class ChangedPerson(OnePerson):
     role: Literal["viewer", "operator", "owner"]
     see_text: StrictBool
     active: StrictBool
@@ -414,16 +418,16 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         await people().note(me["name"], "person.add", body.name, role=body.role, see_text=body.see_text)
         return _invitation(await people().add(body.name, body.role, body.see_text))
 
-    @app.post("/api/people/{name}")
-    async def change(name: Name, body: ChangedPerson, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
-        await people().note(me["name"], "person.change", name[:40], **body.model_dump())
-        await people().change(name, body.role, body.see_text, body.active)
+    @app.post("/api/people/change")
+    async def change(body: ChangedPerson, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
+        await people().note(me["name"], "person.change", body.name, **body.model_dump(exclude={"name"}))
+        await people().change(body.name, body.role, body.see_text, body.active)
         return {"ok": True}
 
-    @app.post("/api/people/{name}/invite")
-    async def invite(name: Name, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
-        await people().note(me["name"], "person.invite", name[:40])
-        return _invitation(await people().invite_again(name))
+    @app.post("/api/people/invite")
+    async def invite(body: OnePerson, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
+        await people().note(me["name"], "person.invite", body.name)
+        return _invitation(await people().invite_again(body.name))
 
     @app.get("/api/record", dependencies=[may(roles.RECORD)])
     async def record(before: Line = None) -> Dict[str, Any]:

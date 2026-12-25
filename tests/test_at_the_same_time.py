@@ -63,7 +63,7 @@ def test_a_reset_also_counts_for_a_password_that_is_being_checked(postgres, monk
             late = asyncio.create_task(otto.post("/sign-in", {"name": "otto", "password": PASSWORD}) if what == "sign-in"
                                        else otto.post("/password", {"old": PASSWORD, "new": NEW}))
             await checked.wait()
-            assert (await client.who["olga"].post("/people/otto/invite")).status_code == 200
+            assert (await client.who["olga"].post("/people/invite", {"name": "otto"})).status_code == 200
             on.set()
             assert (await late).status_code == 400
             assert (await otto.get("/me")).status_code == 401
@@ -116,7 +116,7 @@ def test_odd_input_is_refused_and_not_a_fault(postgres):
             for name in ("a\0b", "\ud800"):
                 assert (await Browser(client.web).post("/sign-in", {"name": name, "password": "x"})).status_code == 422
             assert (await Browser(client.web).post("/sign-in", {"name": "olga", "password": "\ud800\0"})).status_code in (400, 422)
-            assert (await olga.post("/people/a%00b/invite")).status_code == 422
+            assert (await olga.post("/people/invite", {"name": "a\0b"})).status_code == 422
             assert (await olga.get("/record?before=99999999999999999999999")).status_code == 422
             assert (await olga.get("/runs?agent=a%00b")).status_code in (200, 422)
     asyncio.run(go())

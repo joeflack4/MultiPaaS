@@ -208,7 +208,7 @@ def test_a_link_from_the_app(postgres):
             await _link(client, role="operator")
             assert {"text", "decide"} <= set((await pat.get("/me")).json()["rights"])
             name = me["name"]
-            assert (await client.who["olga"].post(f"/people/{name}", {"role": "operator", "see_text": False, "active": True})).status_code == 200
+            assert (await client.who["olga"].post("/people/change", {"name": name, "role": "operator", "see_text": False, "active": True})).status_code == 200
             await _link(client, role="operator")
             assert "text" not in (await pat.get("/me")).json()["rights"]  # The owner's choice stays
             await client.people.change(name, "operator", True, True)
@@ -231,9 +231,9 @@ def test_the_app_never_makes_an_owner(postgres):
             assert (await pat.post("/enter", {"link": made.json()["url"].split("#enter=")[1]})).status_code == 200
             name = (await pat.get("/me")).json()["name"]
             assert name != "olga" and (await olga.get("/me")).json()["role"] == "owner"
-            for path, body in ((f"/people/{name}", {"role": "owner", "see_text": True, "active": True}), (f"/people/{name}/invite", {})):
+            for path, body in (("/people/change", {"name": name, "role": "owner", "see_text": True, "active": True}), ("/people/invite", {"name": name})):
                 assert (await olga.post(path, body)).status_code == 400
-            assert (await olga.post(f"/people/{name}", {"role": "viewer", "see_text": False, "active": False})).status_code == 200
+            assert (await olga.post("/people/change", {"name": name, "role": "viewer", "see_text": False, "active": False})).status_code == 200
             assert (await pat.get("/me")).status_code == 401 and (await _link(client, "olga")).status_code == 403  # An owner switched them off
         async with dashboard(postgres) as client:
             assert (await _link(client)).status_code == 404

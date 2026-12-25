@@ -240,12 +240,15 @@ class PostgresStore(records.PostgresRecords):
         async def prepare(connection) -> None:
             await connection.set_type_codec("jsonb", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
 
-        # A pooled address, such as Neon's, can't keep prepared statements
-        self._pool = await asyncpg.create_pool(self._url, min_size=0, max_size=5, statement_cache_size=0, init=prepare, timeout=30)
-        async with self._pool.acquire() as connection, connection.transaction():
-            await connection.execute("SELECT pg_advisory_xact_lock(7241001)")  # Two copies may start at once
-            await connection.execute(SCHEMA)
-            await connection.execute(records.SCHEMA)
+        try:
+            # A pooled address, such as Neon's, can't keep prepared statements
+            self._pool = await asyncpg.create_pool(self._url, min_size=0, max_size=5, statement_cache_size=0, init=prepare, timeout=30)
+            async with self._pool.acquire() as connection, connection.transaction():
+                await connection.execute("SELECT pg_advisory_xact_lock(7241001)")  # Two copies may start at once
+                await connection.execute(SCHEMA)
+                await connection.execute(records.SCHEMA)
+        except Exception as error:  # Only the kind: asyncpg's words can hold a part of the address, such as the password
+            raise RuntimeError(f"The database can't be opened ({type(error).__name__})") from None
 
     async def close(self) -> None:
         await self._pool.close()

@@ -122,8 +122,8 @@ def parts_named(text: str) -> FrozenSet[str]:
         return frozenset(PARTS) if text.strip() == "all" else frozenset()
     found = {one.strip() for one in text.split(",")}
     if unknown := found - set(PARTS):
-        raise ValueError(f"dashboard_shows has unknown parts: {', '.join(sorted(repr(one) for one in unknown))}. "
-                         f"It can be all, none, or some of {', '.join(PARTS)}")
+        # Without what was given: a key that's pasted into the wrong setting mustn't end up in the log
+        raise ValueError(f"dashboard_shows has unknown parts. It can be all, none, or some of {', '.join(PARTS)}")
     return frozenset(found)
 
 
