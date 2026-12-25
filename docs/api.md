@@ -232,4 +232,6 @@ A separate service can look after this one, if the client allows it. It's off un
 
 ## Settings
 
+A client that is deployed from [its file](clients.md) has these written there, under other names. Otherwise:
+
 Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py), and the [limits and model](../packages/python/src/multipaas/engine/settings.py)). Needed: `CLIENT`, `AGENTS_FILE`, `TOOLS_URL`, `APP_KEY`, `PASS_KEY`. For a real model: `MODEL`, `MODEL_API_KEY`. To keep runs: `DATABASE_URL`. To delete them after a time: `KEEP_TEXT_DAYS`, `KEEP_FACTS_DAYS` ([above](#deleting-runs)). To have [alerts sent to you](metrics.md#alerts-sent-to-you): `ALERT_URL`, `ALERT_KIND`, `ALERT_TOKEN`. To send traces and metrics to [your own tools](metrics.md#send-it-to-your-own-tools): `OTEL_ENDPOINT`, `OTEL_HEADERS`, `OTEL_WITH_ORG`.

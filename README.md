@@ -43,6 +43,7 @@ They run twice: with runs kept in memory, and in Postgres if it's installed. The
 - [The dashboard](docs/dashboard.md): sign-in, roles, pausing agents
 - [Metrics](docs/metrics.md), and [evaluations](docs/evaluations.md)
 - [Design](docs/design.md)
+- [The clients' files](docs/clients.md): add, change, undo, switch off
 - [How a client makes a node their own](docs/customizing.md)
 - [As a package, for Python and Node](docs/packages.md)
 - [Issues](https://jf4.dev/multipaas-board)
