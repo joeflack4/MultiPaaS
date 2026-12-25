@@ -43,8 +43,10 @@ def seal(key: bytes, name: str, secret: bytes) -> bytes:
     return nonce + AESGCM(key).encrypt(nonce, secret, _bound(name))
 
 
-def unseal(key: bytes, name: str, sealed: bytes) -> Optional[bytes]:
-    """None if the key isn't the one that sealed it, or it was changed."""
+def unseal(key: Optional[bytes], name: str, sealed: bytes) -> Optional[bytes]:
+    """None if there is no key, or it isn't the one that sealed it, or it was changed."""
+    if key is None:
+        return None
     try:
         return AESGCM(key).decrypt(sealed[:12], sealed[12:], _bound(name))
     except (InvalidTag, ValueError):

@@ -13,12 +13,13 @@ let shownPath = null;
 let lastUsed = Date.now();
 let invitation = null;
 let flash = null;
+let flashWarns = false;
 let openedRun = null;
 
 // ---- Elements
 
 const announce = (words) => { live.textContent = ''; setTimeout(() => { live.textContent = words; }, 50); };
-const notify = (words) => { flash = words; announce(words); };
+const notify = (words, warns = false) => { flash = words; flashWarns = warns; announce(words); };
 
 function errorAt(node, message) {
   const holder = node.closest('.actions, form') || node.parentElement;
@@ -245,7 +246,7 @@ function put([title, ...content], moved) {
   const key = active?.dataset.key;
   hideTooltip();
   const head = h('h1', { tabindex: -1 }, title);
-  const notice = flash ? h('p', { class: 'flash', role: 'status' }, icon('good'), flash) : null;
+  const notice = flash ? h('p', { class: flashWarns ? 'flash warns' : 'flash', role: 'status' }, icon(flashWarns ? 'warning' : 'good'), flash) : null;
   main.replaceChildren(...[head, notice, ...content].flat(Infinity).filter(Boolean));
   main.classList.remove('loading');
   document.title = `${title} - MultiPaaS`;
@@ -313,6 +314,9 @@ async function start() {
   if (me.factor?.setup) {
     showSetUp();
     return;
+  }
+  if (me.factor?.missed) {
+    notify(`${count(me.factor.missed, 'wrong code')} since your last sign-in. If that wasn\u2019t you, somebody has your password: change it.`, true);
   }
   catalog = null;
   shownPath = null;
@@ -1112,11 +1116,19 @@ function personCard(one) {
 function removeTheirFactor(name) {
   return h('details', { key: `factor-${name}` }, h('summary', {}, 'Remove their second factor'),
     h('p', { class: 'hint' }, `Only if ${name} lost both their phone and their recovery codes, and you know that it is them who asks. Their sign-ins and any open invitation end. It\u2019s on the record under your name.`),
-    form([passwordInput('Your password'), me.factor.on ? codeInput('Your code, or a recovery code of yours') : null], 'Remove it', async (node) => {
-      await api('people/factor/remove', { name, password: node.elements.password.value, code: node.elements.code?.value || '' });
-      notify(`Removed the second factor of ${name}. If they also need a new password, make a new invitation.`);
+    form([
+      passwordInput('Your password'), me.factor?.on ? codeInput('Your code, or a recovery code of yours') : null,
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'invite', checked: true }), 'Also make a new invitation'),
+      h('p', { class: 'hint' }, 'Recommended. Their old password stops working, so nobody who knows it can set up another phone first.'),
+    ], 'Remove it', async (node) => {
+      const invite = node.elements.invite.checked;
+      const answer = await api('people/factor/remove', { name, password: node.elements.password.value, code: node.elements.code?.value || '', invite });
       node.reset();
-      await render({ quiet: true });
+      if (invite) await invited(name, answer);
+      else {
+        notify(`Removed the second factor of ${name}.`);
+        await render({ quiet: true });
+      }
     }, { class: 'narrow' }));
 }
 
@@ -1149,7 +1161,7 @@ const ACTIONS = {
   'run.stop': 'Stopped a run', 'run.rate': 'Rated a run', switch: 'Switched', 'person.add': 'Added a person', 'person.change': 'Changed a person', 'person.invite': 'Made a new invitation',
   'person.link': 'Let somebody in from the app', view: 'Changed what this dashboard shows',
   'factor.add': 'Set up a second factor', 'factor.remove': 'Removed a second factor', 'factor.codes': 'Made new recovery codes',
-  'factor.recovery': 'Used a recovery code', 'factor.blocked': 'Too many wrong codes',
+  'factor.recovery': 'Used a recovery code', 'factor.wrong': 'Wrong code after a right password', 'factor.blocked': 'Too many wrong codes',
   'node.switch': 'Changed what Control may do', 'node.test': 'Tested the link to Control',
 };
 const DETAILS = { left: 'Recovery codes left', see_text: 'May read text', may_write: 'May write', good: 'Right', why: 'Reason', on: 'On', before: 'Before', mode: 'Now', text: 'May read text' };

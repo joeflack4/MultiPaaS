@@ -2,7 +2,8 @@
 
     python -m agent_service.dashboard.people add NAME --role owner     # Shows a link, with which only they choose the password
     python -m agent_service.dashboard.people invite NAME               # A new link: the old one ran out, or the only owner forgot the password
-    python -m agent_service.dashboard.people remove-factor NAME        # Their phone and recovery codes are gone, and no owner can help
+    python -m agent_service.dashboard.people remove-factor NAME        # Their phone and recovery codes are gone, and no owner can help.
+                                                                       # Also ends their password, and shows a new link (--keep-password: neither)
 """
 import argparse
 import asyncio
@@ -20,6 +21,8 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
+import asyncpg
+
 from agent_service.dashboard import factor
 from agent_service.dashboard.roles import MAY, OWNER, TEXT, TEXT_AT_FIRST, rights
 
@@ -34,8 +37,10 @@ FROM_APP = "app:"  # Before the names of people who come from the client's app. 
 TRIES, TRIES_ADDRESS, WINDOW = 5, 30, timedelta(minutes=15)  # Wrong passwords for one name from one address, and from one address
 TRIES_NAME = 50  # For one name from anywhere. High, so that a stranger can't easily lock somebody out
 CODE, SETUP = timedelta(minutes=5), timedelta(minutes=10)  # To type the code after the password, and to set up an app
-# Wrong codes in a row, after which app codes stop working. Only somebody with the password gets to try, and 6 digits can be guessed in time
-WRONG_CODES = 30
+# Only somebody with the password gets to type a code, and 6 digits can be guessed in time. So app codes stop working after so many wrong ones
+# in a row, or in a month, which signing in doesn't start over. A new password does
+WRONG_CODES, MONTH_CODES, MONTH = 30, 100, timedelta(days=30)
+SETUP_CODES = 10  # Wrong ones end a setup
 N, R, P = 2 ** 15, 8, 1  # scrypt: 32 MB and about 0.1 s for each try
 _hashing = asyncio.Semaphore(2)  # So that many tries at once can't use up the memory
 
@@ -45,11 +50,12 @@ CREATE TABLE IF NOT EXISTS dash_people (
     invite text, invite_until timestamptz, made_at timestamptz NOT NULL DEFAULT now(), last_at timestamptz);
 CREATE TABLE IF NOT EXISTS dash_sessions (
     id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE,
-    made_at timestamptz NOT NULL DEFAULT now(), seen_at timestamptz NOT NULL DEFAULT now());
+    made_at timestamptz NOT NULL DEFAULT now(), seen_at timestamptz NOT NULL DEFAULT now(), coded boolean NOT NULL DEFAULT false);
 CREATE TABLE IF NOT EXISTS dash_enter (
     id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE, until timestamptz NOT NULL);
-CREATE TABLE IF NOT EXISTS dash_tries (name text NOT NULL, address text NOT NULL, at timestamptz NOT NULL DEFAULT now());
-ALTER TABLE dash_tries ADD COLUMN IF NOT EXISTS id uuid NOT NULL DEFAULT gen_random_uuid();
+CREATE TABLE IF NOT EXISTS dash_tries (
+    name text NOT NULL, address text NOT NULL, at timestamptz NOT NULL DEFAULT now(), id uuid NOT NULL DEFAULT gen_random_uuid(),
+    code boolean NOT NULL DEFAULT false);   -- A try of a code, or of a password
 CREATE INDEX IF NOT EXISTS dash_tries_at ON dash_tries (at);
 CREATE TABLE IF NOT EXISTS dash_settings (name text PRIMARY KEY, value jsonb NOT NULL);
 CREATE TABLE IF NOT EXISTS dash_record (
@@ -69,11 +75,18 @@ CREATE TABLE IF NOT EXISTS dash_factors (
     session text, until timestamptz,
     used bigint NOT NULL DEFAULT 0,         -- The last step whose code was used
     codes text[] NOT NULL DEFAULT '{}',     -- Hashes of the recovery codes that are left
-    wrong int NOT NULL DEFAULT 0);          -- Wrong codes in a row
+    wrong int NOT NULL DEFAULT 0,           -- Wrong codes in a row
+    month int NOT NULL DEFAULT 0, month_since timestamptz,  -- Wrong codes since then, for up to a month
+    unseen int NOT NULL DEFAULT 0,          -- Wrong codes since the last sign-in, and
+    missed int NOT NULL DEFAULT 0,          -- how many there were before it, which the person is told
+    noted timestamptz);                     -- When a wrong code was last put on the record
 CREATE TABLE IF NOT EXISTS dash_halves (     -- The password was right, and the code is still to come
     id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE, password text NOT NULL, until timestamptz NOT NULL);
-ALTER TABLE dash_sessions ADD COLUMN IF NOT EXISTS coded boolean NOT NULL DEFAULT false;
 """
+# Columns that tables of an older version lack. Added only if they're missing: ALTER TABLE locks everybody out of its table, also when there is
+# nothing to add
+ADDED = (("dash_tries", "id", "uuid NOT NULL DEFAULT gen_random_uuid()"), ("dash_tries", "code", "boolean NOT NULL DEFAULT false"),
+         ("dash_sessions", "coded", "boolean NOT NULL DEFAULT false"))
 
 
 def app_name(user: str) -> str:
@@ -124,7 +137,14 @@ def check_password(password: str, name: str) -> None:
 
 class Blocked(Wrong):
     def __init__(self) -> None:
-        super().__init__("Too many wrong codes. Use a recovery code, or ask an owner to remove your second factor")
+        super().__init__("Too many wrong codes. Use a recovery code and change your password, or ask an owner to remove your second factor")
+
+
+class Unreadable(Wrong):
+    """The saved secret can't be opened: our fault, not the person's."""
+
+    def __init__(self) -> None:
+        super().__init__("The service has a problem, and can't check codes from your app. Use a recovery code, or tell an owner")
 
 
 def _line(n: int, at: str, who: str, action: str, target: str, detail: Any, before: str) -> str:
@@ -133,15 +153,34 @@ def _line(n: int, at: str, who: str, action: str, target: str, detail: Any, befo
 
 class People:
     def __init__(self, pool: Any, key: Optional[bytes] = None, required: bool = False, client: str = "") -> None:
-        """`key` encrypts the secrets of second factors. Without it there is no second factor. `required`: of owners and whoever may read text."""
+        """`key` encrypts the secrets of second factors. Without it nobody can set one up, and codes from apps can't be checked. Whoever has one
+        is still asked for it. `required`: of owners and whoever may read text."""
         self._pool = pool
         self._switching = asyncio.Lock()
-        self.factors, self._key, self.required, self._client = key is not None, key, required, client
+        self.can_set_up, self._key, self.required, self._client = key is not None, key, required, client
 
     async def open(self) -> None:
+        await self._add_columns()
         async with self._pool.acquire() as connection, connection.transaction():
             await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
             await connection.execute(SCHEMA)
+
+    async def _add_columns(self, attempts: int = 10) -> None:
+        """Before the tables that are new, in a transaction of its own. An older copy may be signing somebody in, so it doesn't wait long."""
+        for attempt in range(1, attempts + 1):
+            try:
+                async with self._pool.acquire() as connection, connection.transaction():
+                    await connection.execute("SET LOCAL lock_timeout = '2s'")
+                    await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
+                    for table, column, kind in ADDED:
+                        if await connection.fetchval("SELECT to_regclass($1) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_attribute "
+                                                     "WHERE attrelid = to_regclass($1) AND attname = $2 AND NOT attisdropped)", table, column):
+                            await connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+                return
+            except (asyncpg.LockNotAvailableError, asyncpg.DeadlockDetectedError):
+                if attempt == attempts:
+                    raise
+                await asyncio.sleep(attempt / 2)
 
     @asynccontextmanager
     async def switching(self) -> AsyncIterator[None]:
@@ -162,7 +201,7 @@ class People:
 
     async def _first(self, connection: Any, name: str, password: str) -> Tuple[str, bool]:
         """What a password alone gets: a sign-in, or only the right to type a code."""
-        if self.factors and await self._has_factor(connection, name):
+        if await self._has_factor(connection, name):
             secret = secrets.token_urlsafe(32)
             await connection.execute("DELETE FROM dash_halves WHERE until < now()")
             await connection.execute("INSERT INTO dash_halves (id, name, password, until) VALUES ($1, $2, $3, now() + $4::interval)",
@@ -175,42 +214,36 @@ class People:
     async def sign_in_code(self, half: str, code: str, address: str) -> str:
         """The second step. Returns the new session's secret."""
         row = await self._pool.fetchrow("SELECT name, password FROM dash_halves WHERE id = $1 AND until > now()", _sha(half))
-        if not row or not self.factors:
+        if not row:
             raise Wrong("Sign in again")
-        async with self._code(row["name"], code, address) as connection:
+        async with self._code(row["name"], code, address, signing_in=True) as connection:
             if not await connection.fetchval("DELETE FROM dash_halves WHERE id = $1 AND until > now() RETURNING name", _sha(half)):
                 raise Wrong("Sign in again")
             secret = await self._begin(connection, row["name"], row["password"], coded=True)
             await self._note(connection, row["name"], "sign-in")
         return secret
 
-    async def _attempt(self, name: str, address: str) -> Any:
-        """One try of a password or a code, noted before it's looked at, so that tries at the same time count too. Raises TooMany."""
+    async def _attempt(self, name: str, address: str, code: bool = False) -> Any:
+        """One try of a password or a code, noted before it's looked at, so that tries at the same time count too. Raises TooMany.
+        Both have the same limits, counted apart: wrong passwords from a stranger don't hold up somebody who is at the code."""
         await self._pool.execute("DELETE FROM dash_tries WHERE at < now() - $1::interval", WINDOW)
-        one = await self._pool.fetchval("INSERT INTO dash_tries (name, address) VALUES ($1, $2) RETURNING id", name, address)
+        one = await self._pool.fetchval("INSERT INTO dash_tries (name, address, code) VALUES ($1, $2, $3) RETURNING id", name, address, code)
         row = await self._pool.fetchrow(
             "SELECT count(*) FILTER (WHERE name = $1 AND address = $2) AS both, count(*) FILTER (WHERE address = $2) AS address, "
-            "count(*) FILTER (WHERE name = $1) AS name FROM dash_tries", name, address)
+            "count(*) FILTER (WHERE name = $1) AS name FROM dash_tries WHERE code = $3", name, address, code)
         if row["both"] > TRIES or row["address"] > TRIES_ADDRESS or row["name"] > TRIES_NAME:
             # Nobody looked at its password, so it doesn't count. Otherwise one address could use up the tries of a name for everybody
             await self._pool.execute("DELETE FROM dash_tries WHERE id = $1", one)
             raise TooMany
         return one
 
-    async def _right(self, name: str, address: str) -> None:
-        await self._pool.execute("DELETE FROM dash_tries WHERE name = $1 AND address = $2", name, address)
-
     async def _check(self, name: str, password: str, address: str) -> str:
         """The saved hash that the password fits."""
-        one = await self._attempt(name, address)
+        await self._attempt(name, address)
         person = await self._pool.fetchrow("SELECT password, active FROM dash_people WHERE name = $1", name)
         if not await _fits(password, person["password"] if person else None) or not person["active"]:
             raise Wrong("Wrong name or password")
-        if self.factors and await self._has_factor(self._pool, name):
-            # The wrong codes stay counted. Or whoever has the password could type it again and again, for more codes
-            await self._pool.execute("DELETE FROM dash_tries WHERE id = $1", one)
-        else:
-            await self._right(name, address)
+        await self._pool.execute("DELETE FROM dash_tries WHERE name = $1 AND address = $2 AND NOT code", name, address)
         return person["password"]
 
     async def _begin(self, connection: Any, name: str, password: str, coded: bool = False) -> str:
@@ -234,8 +267,8 @@ class People:
             "EXISTS (SELECT 1 FROM dash_factors f WHERE f.name = p.name AND f.since IS NOT NULL) AS factor", _sha(secret), WHOLE, IDLE, used)
         if not row:
             return None
-        person = {**row, "factor": self.factors and row["factor"]}
-        if person["factor"] and not person["coded"]:  # Begun with a password alone, before there was a factor or while it was off
+        person = dict(row)
+        if person["factor"] and not person["coded"]:  # Begun with a password alone: by an older version, which knows of no codes
             return None
         # Whoever comes from the client's app was checked there, and has no password here
         person["setup"] = (self.required and not person["factor"] and not person["name"].startswith(FROM_APP)
@@ -245,18 +278,27 @@ class People:
     async def sign_out(self, secret: str) -> None:
         await self._pool.execute("DELETE FROM dash_sessions WHERE id = $1", _sha(secret))
 
-    async def new_password(self, name: str, old: str, new: str, address: str, coded: bool = False) -> str:
-        """Ends all sign-ins of this person, and begins a new one."""
+    async def new_password(self, name: str, old: str, new: str, address: str, session: str) -> str:
+        """Ends all sign-ins of this person, and begins a new one in place of `session`, if that still is one."""
         check_password(new, name)
         right = await self._check(name, old, address)
         hashed = await _hash(new)
         async with self._pool.acquire() as connection, connection.transaction():
+            # Read and ended here: a factor that was removed or added just now has ended it, and no new one may take its place
+            coded = await connection.fetchval("DELETE FROM dash_sessions WHERE id = $1 AND name = $2 RETURNING coded", _sha(session), name)
+            if coded is None:
+                raise Wrong("Your sign-in ended just now. Sign in again")
+            await self._new_counts(connection, name)
             if not await connection.fetchval("UPDATE dash_people SET password = $3, invite = NULL, invite_until = NULL "
                                              "WHERE name = $1 AND password = $2 RETURNING name", name, right, hashed):
                 raise Wrong("Your password was changed just now. Sign in again")
             await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
             await self._note(connection, name, "password.change", name)
             return await self._begin(connection, name, hashed, coded)
+
+    async def _new_counts(self, connection: Any, name: str) -> None:
+        """A new password: whoever guessed codes with the old one can't go on, so the counts of wrong codes start over."""
+        await connection.execute("UPDATE dash_factors SET wrong = 0, month = 0, month_since = NULL WHERE name = $1 AND since IS NOT NULL", name)
 
     async def join(self, invite: str, password: str) -> Tuple[str, bool]:
         """Somebody uses their invitation, once. Returns what `sign_in` does: a second factor that they have stays."""
@@ -266,6 +308,7 @@ class People:
         check_password(password, name)
         hashed = await _hash(password)
         async with self._pool.acquire() as connection, connection.transaction():
+            await self._new_counts(connection, name)
             if not await connection.fetchval("UPDATE dash_people SET password = $2, invite = NULL, invite_until = NULL "
                                              "WHERE invite = $1 AND active RETURNING name", _sha(invite), hashed):
                 raise Wrong("This invitation was used already")
@@ -281,47 +324,70 @@ class People:
     async def factors_saved(self) -> int:
         return await self._pool.fetchval("SELECT count(*) FROM dash_factors WHERE since IS NOT NULL")
 
-    async def codes_left(self, name: str) -> int:
-        return await self._pool.fetchval("SELECT cardinality(codes) FROM dash_factors WHERE name = $1", name) or 0
+    async def factor_state(self, name: str) -> Dict[str, int]:
+        """How many recovery codes are left, and how many wrong codes were typed between the last two sign-ins."""
+        row = await self._pool.fetchrow("SELECT cardinality(codes) AS left, missed FROM dash_factors WHERE name = $1 AND since IS NOT NULL", name)
+        return dict(row) if row else {"left": 0, "missed": 0}
 
     @asynccontextmanager
-    async def _code(self, name: str, code: str, address: str) -> AsyncIterator[Any]:
+    async def _code(self, name: str, code: str, address: str, signing_in: bool = False) -> AsyncIterator[Any]:
         """Uses up a code of the app, or a recovery code. What is done with it happens inside, in one transaction with that.
         Raises Wrong and TooMany. Each try counts, also in other copies of the service."""
-        await self._attempt(name, address)
-        # Counted on its own, so that it stays when the rest is undone
-        wrong = await self._pool.fetchval("UPDATE dash_factors SET wrong = wrong + 1 WHERE name = $1 AND since IS NOT NULL RETURNING wrong", name)
-        code, bad = factor.plain(code), False
+        one = await self._attempt(name, address, code=True)
+        code, sealed, secret, bad = factor.plain(code), None, None, False
+        if factor.is_app_code(code):
+            sealed = await self._pool.fetchval("SELECT secret FROM dash_factors WHERE name = $1 AND since IS NOT NULL", name)
+            secret = sealed and factor.unseal(self._key, name, sealed)
+            if sealed and secret is None:  # Nothing was checked, so it counts for nobody
+                await self._pool.execute("DELETE FROM dash_tries WHERE id = $1", one)
+                logger.error("A saved second factor can't be opened: is dashboard_factor_key missing, or was it changed?")
+                raise Unreadable
+        # Counted on its own, so that it stays when the rest is undone. A right code takes it back
+        count = await self._pool.fetchrow(
+            "UPDATE dash_factors SET wrong = wrong + 1, month = CASE WHEN month_since > now() - $2::interval THEN month + 1 ELSE 1 END, "
+            "month_since = CASE WHEN month_since > now() - $2::interval THEN month_since ELSE now() END "
+            "WHERE name = $1 AND since IS NOT NULL RETURNING wrong, month", name, MONTH)
         try:
             async with self._pool.acquire() as connection, connection.transaction():
                 # Locked, so that of two tries at once with one code only the first gets in
-                row = wrong and await connection.fetchrow("SELECT secret, used, codes FROM dash_factors WHERE name = $1 AND since IS NOT NULL FOR UPDATE", name)
+                row = count and await connection.fetchrow("SELECT secret, used, codes FROM dash_factors WHERE name = $1 AND since IS NOT NULL FOR UPDATE", name)
                 if not row:
                     raise Wrong("Sign in again")
                 if factor.is_app_code(code):
-                    secret = factor.unseal(self._key, name, row["secret"])
-                    if secret is None:
-                        logger.warning("A saved second factor can't be opened: was its key changed?")
-                    step = factor.step_of(secret or bytes(20), code, time.time(), row["used"])
-                    if wrong > WRONG_CODES:
+                    if row["secret"] != sealed:  # Set up anew just now
+                        raise Wrong("Sign in again")
+                    step = factor.step_of(secret, code, time.time(), row["used"])
+                    if count["wrong"] > WRONG_CODES or count["month"] > MONTH_CODES:
                         raise Blocked
-                    if secret is None or step is None:
+                    if step is None:
                         bad = True
                         raise Wrong("Wrong code")
-                    await connection.execute("UPDATE dash_factors SET used = $2, wrong = 0 WHERE name = $1", name, step)
+                    await connection.execute("UPDATE dash_factors SET used = $2 WHERE name = $1", name, step)
                 else:
                     hashed = factor.recovery_hash(code)
                     if hashed not in row["codes"]:
                         bad = True
                         raise Wrong("Wrong code")
-                    await connection.execute("UPDATE dash_factors SET codes = array_remove(codes, $2), wrong = 0 WHERE name = $1", name, hashed)
+                    await connection.execute("UPDATE dash_factors SET codes = array_remove(codes, $2) WHERE name = $1", name, hashed)
                     await self._note(connection, name, "factor.recovery", name, left=len(row["codes"]) - 1)
+                await connection.execute("UPDATE dash_factors SET wrong = 0, month = greatest(month - 1, 0) WHERE name = $1", name)
+                if signing_in:
+                    await connection.execute("UPDATE dash_factors SET missed = unseen, unseen = 0 WHERE name = $1", name)
                 await connection.execute("DELETE FROM dash_tries WHERE name = $1 AND address = $2", name, address)
                 yield connection
         except Wrong:
-            if bad and wrong == WRONG_CODES:  # After the transaction: a second connection inside it could use up the pool
-                await self.note(name, "factor.blocked", name)
+            if bad:  # After the transaction: a second connection inside it could use up the pool
+                await self._wrong_code(name, count["wrong"] == WRONG_CODES or count["month"] == MONTH_CODES)
             raise
+
+    async def _wrong_code(self, name: str, blocks: bool) -> None:
+        """Somebody had the password and not the code. The record says so, once in a while, and the person is told when they next sign in."""
+        await self._pool.execute("UPDATE dash_factors SET unseen = unseen + 1 WHERE name = $1", name)
+        if await self._pool.fetchval("UPDATE dash_factors SET noted = now() WHERE name = $1 AND (noted IS NULL OR noted < now() - $2::interval) "
+                                     "RETURNING name", name, WINDOW):
+            await self.note(name, "factor.wrong", name)
+        if blocks:
+            await self.note(name, "factor.blocked", name)
 
     async def factor_setup(self, name: str, password: str, session: str, address: str) -> Dict[str, str]:
         """A new secret for this person's app. It counts once a code from it was typed, in the same sign-in."""
@@ -332,7 +398,7 @@ class People:
         secret = factor.new_secret()
         if not await self._pool.fetchval(
                 "INSERT INTO dash_factors (name, secret, session, until) VALUES ($1, $2, $3, now() + $4::interval) ON CONFLICT (name) "
-                "DO UPDATE SET secret = $2, session = $3, until = now() + $4::interval WHERE dash_factors.since IS NULL RETURNING name",
+                "DO UPDATE SET secret = $2, session = $3, until = now() + $4::interval, wrong = 0 WHERE dash_factors.since IS NULL RETURNING name",
                 name, factor.seal(self._key, name, secret), _sha(session), SETUP):
             raise Wrong("You have a second factor already")
         return {"secret": factor.text_of(secret), "link": factor.link(secret, self._client, name)}
@@ -347,16 +413,21 @@ class People:
             if not opened:
                 raise again
             step = factor.step_of(opened, factor.plain(code), time.time())
-            if step is None:
-                raise Wrong("Wrong code")
-            await connection.execute("UPDATE dash_factors SET since = now(), session = NULL, until = NULL, used = $2, codes = $3, wrong = 0 WHERE name = $1",
-                                     name, step, [factor.recovery_hash(one) for one in codes])
-            await connection.execute("DELETE FROM dash_sessions WHERE name = $1 AND id <> $2", name, _sha(session))
-            await connection.execute("DELETE FROM dash_halves WHERE name = $1", name)
-            # A new secret for this sign-in too, now that it may do more
-            if not await connection.fetchval("UPDATE dash_sessions SET id = $2, coded = true WHERE id = $1 RETURNING name", _sha(session), _sha(secret)):
-                raise again
-            await self._note(connection, name, "factor.add", name)
+            if step is None:  # Counted and kept, so nothing is raised in here
+                wrong = await connection.fetchval("UPDATE dash_factors SET wrong = wrong + 1 WHERE name = $1 RETURNING wrong", name)
+                if wrong >= SETUP_CODES:
+                    await connection.execute("DELETE FROM dash_factors WHERE name = $1", name)
+            else:
+                await connection.execute("UPDATE dash_factors SET since = now(), session = NULL, until = NULL, used = $2, codes = $3, wrong = 0 WHERE name = $1",
+                                         name, step, [factor.recovery_hash(one) for one in codes])
+                await connection.execute("DELETE FROM dash_sessions WHERE name = $1 AND id <> $2", name, _sha(session))
+                await connection.execute("DELETE FROM dash_halves WHERE name = $1", name)
+                # A new secret for this sign-in too, now that it may do more
+                if not await connection.fetchval("UPDATE dash_sessions SET id = $2, coded = true WHERE id = $1 RETURNING name", _sha(session), _sha(secret)):
+                    raise again
+                await self._note(connection, name, "factor.add", name)
+        if step is None:
+            raise Wrong("Wrong code" if wrong < SETUP_CODES else "Too many wrong codes. Reload the page, and start again")
         return secret, codes
 
     async def _password(self, name: str, password: str, address: str, words: str) -> None:
@@ -373,7 +444,7 @@ class People:
         try:
             async with self._code(name, code, address) as connection:
                 yield connection
-        except Blocked:
+        except (Blocked, Unreadable):
             raise
         except Wrong:
             raise Wrong(words) from None
@@ -391,19 +462,29 @@ class People:
         async with self._proven(name, password, code, address) as connection:
             await self._remove_factor(connection, name, name, session)
 
-    async def factor_remove(self, name: str, by: str, password: Optional[str] = None, code: str = "", address: str = "") -> None:
+    async def factor_remove(self, name: str, by: str, password: Optional[str] = None, code: str = "", address: str = "",
+                            invite: bool = False) -> Optional[str]:
         """Somebody else's, for a lost phone. From the dashboard, `by` gives their own password, and code if they have a factor.
-        Without `password` it's the command line, which has the database anyway."""
+        Without `password` it's the command line, which has the database anyway. `invite`: also end their password, and return a new
+        invitation. Otherwise whoever knows that password can get in with it, and set up their own phone."""
         if password is not None and name == by:
             raise Wrong("Remove your own with your password and a code")
+        if not await self._has_factor(self._pool, name):  # Before the code of `by` is used up
+            raise Wrong("There is no second factor to remove")
         if password is not None and await self._has_factor(self._pool, by):
             async with self._proven(by, password, code, address) as connection:
-                await self._remove_factor(connection, name, by)
-            return
+                return await self._remove_theirs(connection, name, by, invite)
         if password is not None:
             await self._password(by, password, address, "Wrong password or code")
         async with self._pool.acquire() as connection, connection.transaction():
-            await self._remove_factor(connection, name, by)
+            return await self._remove_theirs(connection, name, by, invite)
+
+    async def _remove_theirs(self, connection: Any, name: str, by: str, invite: bool) -> Optional[str]:
+        await self._remove_factor(connection, name, by)
+        if not invite:
+            return None
+        await self._note(connection, by, "person.invite", name)
+        return await self._invite(connection, name, needs_owner=by != "command-line")
 
     async def _remove_factor(self, connection: Any, name: str, by: str, keep: str = "") -> None:
         """Ends this person's sign-ins, but for `keep`. If somebody else does it, also an invitation that is still open:
@@ -451,7 +532,7 @@ class People:
         rows = await self._pool.fetch("SELECT name, role, see_text, active, password IS NOT NULL AS joined, last_at, "
                                       "EXISTS (SELECT 1 FROM dash_factors f WHERE f.name = p.name AND f.since IS NOT NULL) AS factor FROM dash_people p ORDER BY name")
         found = [{**row, "last_at": row["last_at"] and row["last_at"].isoformat()} for row in rows]
-        return found if self.factors else [{key: value for key, value in one.items() if key != "factor"} for one in found]
+        return found if self.can_set_up or any(one["factor"] for one in found) else [{key: value for key, value in one.items() if key != "factor"} for one in found]
 
     async def add(self, name: str, role: str, see_text: Optional[bool] = None) -> str:
         """Returns the invitation. It's shown once."""
@@ -485,16 +566,18 @@ class People:
         """For a forgotten password. The old one stops working at once. Without `needs_owner` it may be the last owner's."""
         if name.startswith(FROM_APP):
             raise Wrong("This person comes from the app, and has no password")
-        invite = secrets.token_urlsafe(32)
         async with self._pool.acquire() as connection, connection.transaction():
-            await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
-            if not await connection.fetchval("UPDATE dash_people SET password = NULL, invite = $2, invite_until = now() + $3::interval "
-                                             "WHERE name = $1 RETURNING name", name, _sha(invite), INVITE):
-                raise Wrong("There is nobody with this name")
-            if needs_owner and not await connection.fetchval(
-                    "SELECT count(*) FROM dash_people WHERE role = $1 AND active AND password IS NOT NULL", OWNER):
-                raise Wrong("There has to be at least one owner")
-            await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
+            return await self._invite(connection, name, needs_owner)
+
+    async def _invite(self, connection: Any, name: str, needs_owner: bool) -> str:
+        invite = secrets.token_urlsafe(32)
+        await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
+        if not await connection.fetchval("UPDATE dash_people SET password = NULL, invite = $2, invite_until = now() + $3::interval "
+                                         "WHERE name = $1 RETURNING name", name, _sha(invite), INVITE):
+            raise Wrong("There is nobody with this name")
+        if needs_owner and not await connection.fetchval("SELECT count(*) FROM dash_people WHERE role = $1 AND active AND password IS NOT NULL", OWNER):
+            raise Wrong("There has to be at least one owner")
+        await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
         return invite
 
     # ---- Settings that people change
@@ -545,7 +628,7 @@ class People:
         return None
 
 
-async def _command(what: str, name: str, role: str, see_text: Optional[bool], password: Optional[str]) -> Optional[str]:
+async def _command(what: str, name: str, role: str, see_text: Optional[bool], password: Optional[str], keep: bool = False) -> Optional[str]:
     """Returns the invitation, if there is one."""
     from multipaas.engine.store import PostgresStore
     store = PostgresStore(os.environ["AGENTS_DATABASE_URL"])
@@ -556,8 +639,7 @@ async def _command(what: str, name: str, role: str, see_text: Optional[bool], pa
         if password is not None:
             check_password(password, name)
         if what == "remove-factor":
-            await people.factor_remove(name, "command-line")
-            return None
+            return await people.factor_remove(name, "command-line", invite=not keep)
         if what == "invite":
             await people.note("command-line", "person.invite", name)
             return await people.invite_again(name, needs_owner=False)
@@ -579,19 +661,22 @@ def main() -> None:
     parser.add_argument("--no-text", action="store_true", help="they can't read messages, or approve. An owner can change it")
     parser.add_argument("--with-password", action="store_true", help="asks for the password, or reads it from standard input. Only for demos: "
                                                                      "whoever types it can sign in as this person")
+    parser.add_argument("--keep-password", action="store_true", help="with remove-factor: only remove it, if you are sure that nobody else has the password")
     given = parser.parse_args()
     if (given.what == "add") != bool(given.role) or (given.what != "add" and (given.no_text or given.with_password)):
         parser.error("add needs --role, and the others take only a name")
+    if given.keep_password and given.what != "remove-factor":
+        parser.error("--keep-password goes with remove-factor")
     if given.no_text and given.role == OWNER:
         parser.error("an owner could give themselves the right to read text. Choose operator or viewer")
     address = os.environ.get("AGENTS_DASHBOARD_URL", "").rstrip("/")
     password = None
     if given.with_password:
         password = getpass.getpass("Password (hidden): ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
-    elif not address and given.what != "remove-factor":
+    elif not address and not given.keep_password:
         parser.error("set AGENTS_DASHBOARD_URL, so that the link leads to the dashboard")
     try:
-        invite = asyncio.run(_command(given.what, given.name, given.role, False if given.no_text else None, password))
+        invite = asyncio.run(_command(given.what, given.name, given.role, False if given.no_text else None, password, given.keep_password))
     except Wrong as error:
         sys.exit(str(error))
     if given.what == "add":

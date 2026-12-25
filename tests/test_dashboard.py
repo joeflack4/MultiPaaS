@@ -61,7 +61,7 @@ def test_off_by_default_and_the_app_key_never_opens_it(postgres):
                 assert (await client.http.get(path, headers={"X-Org-Id": "org1", "Authorization": ""}, cookies=cookies)).status_code == 401
             page = await client.http.get("/dashboard/", headers={"Authorization": ""})
             assert page.status_code == 200 and "default-src 'none'" in page.headers["content-security-policy"]
-            assert (await client.http.get("/dashboard/people.py")).status_code == 404
+            assert (await client.http.get("/dashboard/people.py")).status_code == 401  # Only the page's own files are open
     asyncio.run(go())
 
 

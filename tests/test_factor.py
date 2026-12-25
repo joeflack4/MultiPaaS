@@ -10,11 +10,16 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import asyncpg
 import pytest
+from fastapi import APIRouter
+from starlette.responses import PlainTextResponse
 
 from agent_service.dashboard import factor
 from agent_service.dashboard import people as people_module
 from agent_service.dashboard.people import People, TooMany, Wrong
+from agent_service.dashboard.web import OPEN, SET_UP
+from multipaas.engine.store import PostgresStore
 from tests.helpers import running, settings
 from tests.test_dashboard import HOME, KEY, PASSWORD, Browser, _requests, dashboard
 
@@ -94,6 +99,12 @@ async def enrol(client, name, browser=None):
     return phone, done.json()["codes"]
 
 
+def wrong_for(phone) -> str:
+    """Six digits that are no code of this phone now."""
+    near = {phone.code(drift) for drift in (-2, -1, 0, 1, 2)}
+    return next(one for one in ("000000", "111111", "222222", "333333", "444444", "555555") if one not in near)
+
+
 async def password_step(client, name="olga", **headers):
     browser = Browser(client.web)
     answer = await browser.post("/sign-in", {"name": name, "password": PASSWORD}, **headers)
@@ -129,7 +140,7 @@ def test_set_up_and_sign_in(postgres):
     async def go():
         async with dashboard(postgres, **ON) as client:
             olga = client.who["olga"]
-            assert (await olga.get("/me")).json()["factor"] == {"on": False, "setup": False, "left": 0}
+            assert (await olga.get("/me")).json()["factor"] == {"on": False, "setup": False, "left": 0, "missed": 0}
             assert (await olga.post("/factor/setup", {"password": "not the password"})).status_code == 400
             other = Browser(client.web)
             assert (await other.post("/sign-in", {"name": "olga", "password": PASSWORD})).json() == {"ok": True}
@@ -144,7 +155,7 @@ def test_set_up_and_sign_in(postgres):
             done = await olga.post("/factor/confirm", {"code": phone.code()})
             assert done.status_code == 200 and len(set(done.json()["codes"])) == 10
             # A new secret for this sign-in, and every other one ended
-            assert dict(olga.http.cookies) != old and (await olga.get("/me")).json()["factor"] == {"on": True, "setup": False, "left": 10}
+            assert dict(olga.http.cookies) != old and (await olga.get("/me")).json()["factor"] == {"on": True, "setup": False, "left": 10, "missed": 0}
             stolen = Browser(client.web)
             stolen.http.cookies.update(old)
             assert (await stolen.get("/me")).status_code == 401 and (await other.get("/me")).status_code == 401
@@ -198,24 +209,96 @@ def test_wrong_passwords_and_codes(postgres):
     asyncio.run(go())
 
 
-def test_codes_share_the_tries_of_passwords(postgres):
+def test_codes_have_the_limits_of_passwords_counted_apart(postgres):
     async def go():
         async with dashboard(postgres, **ON) as client:
-            phone, _ = await enrol(client, "olga")
-            bad = "000000" if phone.code() != "000000" else "111111"
+            phone, codes = await enrol(client, "olga")
+            bad = wrong_for(phone)
             where = {"X-Forwarded-For": "6.6.6.6"}
             statuses = []
-            for _ in range(4):  # The password again between the codes doesn't start the count over
+            for _ in range(people_module.TRIES):  # The password again between the codes doesn't start the count over
                 browser, _ = await password_step(client, **where)
                 statuses += [(await browser.post("/sign-in/code", {"code": bad}, **where)).status_code]
-            browser, _ = await password_step(client, **where)
-            statuses += [(await browser.post("/sign-in/code", {"code": bad}, **where)).status_code]
             assert statuses == [400] * people_module.TRIES
             assert (await browser.post("/sign-in/code", {"code": phone.code()}, **where)).status_code == 429
-            assert (await Browser(client.web).post("/sign-in", {"name": "olga", "password": PASSWORD}, **where)).status_code == 429
             # From elsewhere it still works, and a right code starts over
             browser, _ = await password_step(client, **{"X-Forwarded-For": "1.2.3.4"})
             assert (await browser.post("/sign-in/code", {"code": phone.code()}, **{"X-Forwarded-For": "1.2.3.4"})).status_code == 200
+    asyncio.run(go())
+
+
+def test_wrong_passwords_from_outside_dont_hold_up_the_code(postgres):
+    async def go():
+        async with dashboard(postgres, **ON) as client:
+            phone, codes = await enrol(client, "olga")
+            waiting, _ = await password_step(client)
+            another, _ = await password_step(client)
+            for n in range(12):
+                for _ in range(people_module.TRIES):
+                    await Browser(client.web).post("/sign-in", {"name": "olga", "password": "wrong password 1"}, **{"X-Forwarded-For": f"6.6.6.{n}"})
+            # The password step is held up, as it was before there were codes. Who is past it isn't
+            assert (await Browser(client.web).post("/sign-in", {"name": "olga", "password": PASSWORD})).status_code == 429
+            assert (await code_step(waiting, phone.code())).status_code == 200
+            assert (await code_step(another, codes[0])).status_code == 200
+    asyncio.run(go())
+
+
+def test_wrong_codes_are_seen_and_signing_in_doesnt_start_the_month_over(postgres):
+    async def go():
+        async with dashboard(postgres, **ON) as client:
+            phone, codes = await enrol(client, "olga")
+            pool, bad = client.people._pool, wrong_for(phone)
+
+            async def guess(times):
+                thief, _ = await password_step(client)
+                for _ in range(times):
+                    await pool.execute("DELETE FROM dash_tries")
+                    last = await code_step(thief, bad)
+                return last
+
+            async def sign_in(code=None):
+                await later(client)
+                browser, _ = await password_step(client)
+                return browser, await code_step(browser, code or phone.code())
+
+            await guess(3)
+            assert await actions(client, "factor.wrong") == [("olga", "factor.wrong", "olga")]  # Once, not three times
+            mine, answer = await sign_in()
+            assert answer.status_code == 200 and (await mine.get("/me")).json()["factor"]["missed"] == 3
+            mine, _ = await sign_in()
+            assert (await mine.get("/me")).json()["factor"]["missed"] == 0
+            await pool.execute("UPDATE dash_factors SET noted = now() - interval '16 minutes'")
+            await guess(1)
+            assert len(await actions(client, "factor.wrong")) == 2
+            # A thief who waits for the owner's sign-ins to start the count in a row over, again and again
+            for round_ in range(3):
+                await guess(29 if round_ < 2 else people_module.MONTH_CODES)
+                await sign_in(codes[round_])
+            _, answer = await sign_in()
+            assert answer.status_code == 400 and "Too many wrong codes" in answer.json()["error"]
+            assert await actions(client, "factor.blocked")
+            # A month later, or with a new password, app codes work again
+            await pool.execute("UPDATE dash_factors SET month_since = now() - interval '31 days'")
+            assert (await sign_in())[1].status_code == 200
+            await pool.execute("UPDATE dash_factors SET month = 500, month_since = now()")
+            browser, answer = await sign_in(codes[5])
+            assert answer.status_code == 200
+            assert (await browser.post("/password", {"old": PASSWORD, "new": "another long password"})).status_code == 200
+            assert await pool.fetchval("SELECT month + wrong FROM dash_factors WHERE name = 'olga'") == 0
+    asyncio.run(go())
+
+
+def test_too_many_wrong_codes_end_a_setup(postgres):
+    async def go():
+        async with dashboard(postgres, **ON) as client:
+            olga = client.who["olga"]
+            phone = Phone((await olga.post("/factor/setup", {"password": PASSWORD})).json()["secret"])
+            got = await asyncio.gather(*(olga.post("/factor/confirm", {"code": wrong_for(phone)}) for _ in range(30)))
+            said = [one.json()["error"] for one in got]
+            assert said.count("Wrong code") == people_module.SETUP_CODES - 1 and sum("Too many" in one for one in said) == 1
+            assert (await olga.post("/factor/confirm", {"code": phone.code()})).status_code == 400
+            assert not await client.people._pool.fetchval("SELECT count(*) FROM dash_factors")
+            await enrol(client, "olga")  # Again from the password
     asyncio.run(go())
 
 
@@ -349,19 +432,73 @@ def test_required_counts_for_sign_ins_from_before(postgres):
     asyncio.run(go())
 
 
+@asynccontextmanager
+async def again(postgres, **settings_):
+    """The service restarted on the same database."""
+    async with running(postgres, clean=False, dashboard_url=HOME, **settings_) as client:
+        client.web, client.people = client.http._transport.app, client.http._transport.app.state.people
+        yield client
+
+
+def test_without_the_key_whoever_has_a_factor_is_still_asked(postgres, caplog):
+    async def go():
+        async with dashboard(postgres, **ON) as client:
+            phone, codes = await enrol(client, "olga")
+            await enrol(client, "otto")
+            invite = await client.people.invite_again("otto")
+        async with again(postgres) as client:
+            assert "2 people have a second factor" in caplog.text
+            browser, _ = await password_step(client)  # The password alone gets no sign-in
+            assert (await browser.get("/me")).status_code == 401
+            joined = Browser(client.web)
+            assert (await joined.post("/join", {"invite": invite, "password": PASSWORD})).json() == {"ok": True, "code": True}
+            assert (await joined.get("/me")).status_code == 401
+            answer = await code_step(browser, phone.code())
+            assert answer.status_code == 400 and "The service has a problem" in answer.json()["error"]
+            assert (await code_step(browser, codes[0])).status_code == 200
+            assert (await browser.get("/me")).json()["factor"]["on"] is True
+            assert {one["name"]: one["factor"] for one in (await browser.get("/people")).json()["people"]} == {"olga": True, "otto": True, "vera": False}
+            assert (await browser.post("/factor/setup", {"password": PASSWORD})).status_code == 404  # Only this needs the key
+            # Somebody else's, with a recovery code of one's own
+            assert (await browser.post("/people/factor/remove", {"name": "otto", "password": PASSWORD, "code": phone.code()})).status_code == 400
+            assert (await browser.post("/people/factor/remove", {"name": "otto", "password": PASSWORD, "code": codes[1]})).json()["link"]
+            assert (await browser.post("/factor/codes", {"password": PASSWORD, "code": codes[2]})).status_code == 200
+        async with again(postgres) as client:
+            assert command(postgres, "remove-factor", "olga", "--keep-password").returncode == 0
+            # Nothing is saved any more: as before there were factors
+            assert (await Browser(client.web).post("/sign-in", {"name": "olga", "password": PASSWORD})).json() == {"ok": True}
+            assert (await Browser(client.web).post("/sign-in/code", {"code": "000000"})).status_code == 404
+    asyncio.run(go())
+
+
 def test_a_sign_in_without_a_code_ends_once_there_is_a_factor(postgres):
-    """Made while the key was taken away, or by the version before, which doesn't know of codes."""
+    """Made by the version before, which doesn't know of codes."""
     async def go():
         async with dashboard(postgres, **ON) as client:
             await enrol(client, "olga")
-        async with running(postgres, clean=False, dashboard_url=HOME) as client:
-            browser = Browser(client.http._transport.app)
-            assert (await browser.post("/sign-in", {"name": "olga", "password": PASSWORD})).json() == {"ok": True}
-            cookies = dict(browser.http.cookies)
-        async with running(postgres, clean=False, dashboard_url=HOME, **ON) as client:
-            browser = Browser(client.http._transport.app)
-            browser.http.cookies.update(cookies)
+            pool = client.people._pool
+            await pool.execute("INSERT INTO dash_sessions (id, name) VALUES ($1, 'olga')", people_module._sha("older-sign-in"))
+            browser = Browser(client.web)
+            browser.http.cookies.set("multipaas-local", "older-sign-in")
             assert (await browser.get("/me")).status_code == 401
+    asyncio.run(go())
+
+
+def test_a_password_change_cant_bring_a_sign_in_back(postgres):
+    """The sign-in was looked at for the request, and then ended by a removal and another setup before the password was written."""
+    async def go():
+        async with dashboard(postgres, **ON) as client:
+            people = client.people
+            phone, _ = await enrol(client, "otto")
+            mine = await people.sign_in_code((await people.sign_in("otto", PASSWORD, "a"))[0], phone.code(), "a")
+            assert await people.who(mine)
+            await people.factor_remove("otto", "command-line")
+            theirs = (await people.sign_in("otto", PASSWORD, "b"))[0]
+            begun = await people.factor_setup("otto", PASSWORD, theirs, "b")
+            await people.factor_confirm("otto", Phone(begun["secret"]).code(), theirs)
+            with pytest.raises(Wrong, match="ended"):
+                await people.new_password("otto", PASSWORD, "another battery horse", "a", mine)
+            assert (await people.sign_in("otto", PASSWORD, "a"))[1]  # The password is as it was
     asyncio.run(go())
 
 
@@ -424,6 +561,52 @@ def test_own_codes_and_removal_need_password_and_code(postgres):
     asyncio.run(go())
 
 
+def test_removing_nobodys_factor_uses_up_no_code(postgres):
+    async def go():
+        async with dashboard(postgres, **ON) as client:
+            phone, _ = await enrol(client, "olga")
+            olga, code = client.who["olga"], phone.code()
+            for name in ("vera", "nobody"):
+                answer = await olga.post("/people/factor/remove", {"name": name, "password": PASSWORD, "code": code})
+                assert answer.json() == {"error": "There is no second factor to remove"}
+            assert await client.people._pool.fetchval("SELECT wrong + month FROM dash_factors") == 0
+            browser, _ = await password_step(client)
+            assert (await code_step(browser, code)).status_code == 200
+    asyncio.run(go())
+
+
+def test_removal_with_a_new_invitation_ends_the_old_password(postgres):
+    async def go():
+        async with dashboard(postgres, **REQUIRED) as client:
+            olga = client.who["olga"]
+            phone, _ = await enrol(client, "olga")
+            await enrol(client, "otto")
+            answer = (await olga.post("/people/factor/remove", {"name": "otto", "password": PASSWORD, "code": phone.code()})).json()
+            # A thief with the phone and the password can't come first any more
+            assert (await Browser(client.web).post("/sign-in", {"name": "otto", "password": PASSWORD})).status_code == 400
+            browser = Browser(client.web)
+            assert (await browser.post("/join", {"invite": answer["link"].split("#join=")[1], "password": "a new long password"})).status_code == 200
+            assert (await browser.get("/me")).json()["factor"]["setup"] is True
+            assert await actions(client, "factor.remove", "person.invite") == [("olga", "person.invite", "otto"), ("olga", "factor.remove", "otto")]
+    asyncio.run(go())
+
+
+def test_two_owners_cant_end_each_others_passwords_at_once(postgres):
+    async def go():
+        async with dashboard(postgres, **ON) as client:
+            await client.people.join(await client.people.add("omar", "owner"), PASSWORD)
+            await client.people.change("otto", "operator", True, False)
+            codes = {}
+            for name in ("olga", "omar"):
+                browser = Browser(client.web)
+                assert (await browser.post("/sign-in", {"name": name, "password": PASSWORD})).status_code == 200
+                _, codes[name] = await enrol(client, name, browser)
+            await asyncio.gather(client.people.factor_remove("omar", "olga", PASSWORD, codes["olga"][0], "a", invite=True),
+                                 client.people.factor_remove("olga", "omar", PASSWORD, codes["omar"][0], "b", invite=True), return_exceptions=True)
+            assert [one["name"] for one in await client.people.all() if one["role"] == "owner" and one["joined"]] in (["olga"], ["omar"])
+    asyncio.run(go())
+
+
 def test_an_owner_removes_anothers(postgres):
     async def go():
         async with dashboard(postgres, **ON) as client:
@@ -441,7 +624,7 @@ def test_an_owner_removes_anothers(postgres):
             invite = await client.people.invite_again("otto")
             half = (await client.people._pool.fetchval("SELECT count(*) FROM dash_halves WHERE name = 'otto'"))
             await later(client)
-            assert (await olga.post("/people/factor/remove", {**body, "code": phone.code()})).status_code == 200 and half == 0
+            assert (await olga.post("/people/factor/remove", {**body, "code": phone.code(), "invite": False})).json() == {"ok": True} and half == 0
             assert (await otto.get("/me")).status_code == 401
             # The invitation that was open would now be enough by itself, so it ended too
             with pytest.raises(Wrong):
@@ -463,15 +646,23 @@ def test_a_removal_ends_a_code_step_that_is_open(postgres):
     asyncio.run(go())
 
 
-def test_a_changed_key(postgres, caplog):
+def test_a_changed_key_counts_against_nobody(postgres, caplog):
     async def go():
         async with dashboard(postgres, **ON) as client:
             phone, codes = await enrol(client, "olga")
-        async with running(postgres, clean=False, dashboard_url=HOME, dashboard_factor_key="n" * 43) as client:
-            client.web, client.people = client.http._transport.app, client.http._transport.app.state.people
+        async with again(postgres, dashboard_factor_key="n" * 43) as client:
             browser, _ = await password_step(client)
-            assert (await code_step(browser, phone.code())).json() == {"error": "Wrong code"}  # Never in without a code
+            for _ in range(people_module.WRONG_CODES + 5):  # Right codes, which can't be checked
+                answer = await code_step(browser, phone.code())
+                assert answer.status_code == 400 and "The service has a problem" in answer.json()["error"]
             assert "can't be opened" in caplog.text and "olga" not in caplog.text
+            assert not await actions(client, "factor.blocked", "factor.wrong")
+            assert await client.people._pool.fetchval("SELECT wrong + month + unseen FROM dash_factors") == 0
+        async with again(postgres, **ON) as client:  # The right key again
+            browser, _ = await password_step(client)
+            assert (await code_step(browser, phone.code())).status_code == 200
+        async with again(postgres, dashboard_factor_key="n" * 43) as client:  # It's gone for good
+            browser, _ = await password_step(client)
             assert (await code_step(browser, codes[0])).status_code == 200
             assert (await browser.post("/factor/remove", {"password": PASSWORD, "code": codes[1]})).status_code == 200
             assert (await browser.post("/factor/setup", {"password": PASSWORD})).status_code == 200
@@ -496,30 +687,90 @@ def test_people_from_the_app_need_no_code_and_nobody_else_gets_in_that_way(postg
     asyncio.run(go())
 
 
-def test_every_route_but_the_open_ones_needs_a_sign_in_and_the_factor(postgres):
-    """A new route is covered without anybody thinking of it."""
-    from agent_service.dashboard.web import OPEN, SET_UP
+def test_everything_but_the_open_paths_needs_a_sign_in_and_the_factor(postgres):
+    """Whatever serves it, also what is added later, without anybody thinking of this."""
+    async def raw(request):
+        return PlainTextResponse("got in")
 
     async def go():
         async with dashboard(postgres, **REQUIRED) as client:
             inner = next(route.app for route in client.web.routes if getattr(route, "path", "") == "/dashboard")
+            own = [(route.path, method) for route in inner.routes for method in route.methods]  # Those of the dashboard itself
+            router = APIRouter()
+            for path in ("/", "/{file}", "/deep/er"):  # With a prefix, these look like the open ones
+                router.add_api_route(path, lambda: "got in")
+            inner.include_router(router, prefix="/api/added")
+            inner.add_route("/api/raw", raw)
+            inner.mount("/api/mounted", PlainTextResponse("got in"))
+            inner.mount("/files", PlainTextResponse("got in"))
+
+            async def socket(websocket):
+                await websocket.accept()
+            inner.add_api_websocket_route("/api/socket", socket)
             stranger, olga = Browser(client.web), client.who["olga"]
-            routes = [(route.path, method) for route in inner.routes for method in route.methods]
-            assert {path for path, _ in routes} >= OPEN | SET_UP
+            added = ["/api/added/", "/api/added/x", "/api/added/deep/er", "/api/raw", "/api/mounted", "/api/mounted/x", "/files/x", "/files/app.js"]
+            routes = own + [(path, "GET") for path in [*added, "/nothing", "/api/nothing", "/api/me/", "//api/hello", "/api/hello/x"]]
+            open_ = {"/", "/app.js", "/charts.js", "/style.css", "/api/hello", "/api/sign-in", "/api/sign-in/code", "/api/join", "/api/enter", "/api/sign-out"}
+            assert open_ == set(OPEN)
             for path, method in routes:
-                address = f"/dashboard{path.replace('{id}', 'x').replace('{file}', 'x')}"
+                if path == "/{file}":
+                    continue
+                address = f"/dashboard{path.replace('{id}', 'x')}"
                 head = {"Origin": HOME, "X-Dashboard": "1", "Content-Type": "application/json"}
                 for browser, expected in ((stranger, 401), (olga, 403)):
                     if path in OPEN or (browser is olga and path in SET_UP):
                         continue
                     answer = await browser.http.request(method, address, headers=head, content="{}" if method == "POST" else None)
                     assert answer.status_code == expected, (method, path, answer.text)
+                    assert "got in" not in answer.text
+            sent = []
+
+            async def receive():
+                return {"type": "websocket.connect"}
+
+            async def send(message):
+                sent.append(message["type"])
+            scope = {"type": "websocket", "path": "/dashboard/api/socket", "root_path": "", "headers": [], "query_string": b"", "subprotocols": []}
+            await client.web(scope, receive, send)
+            assert sent == ["websocket.close"]
+    asyncio.run(go())
+
+
+def test_new_columns_dont_wait_on_an_old_copy(own_database):
+    """An older copy's sign-in holds its tables while this one starts, and a start with nothing to add takes no lock on them."""
+    async def go():
+        store = PostgresStore(own_database)
+        await store.open()
+        people = People(store._pool, RAW)
+        await people.open()
+        await people.join(await people.add("olga", "owner"), PASSWORD)
+        await store._pool.execute("ALTER TABLE dash_sessions DROP COLUMN coded; ALTER TABLE dash_tries DROP COLUMN code; "
+                                  "DROP TABLE dash_halves, dash_factors")
+        other = await asyncpg.connect(own_database)
+        # The first start, between the two statements of the old version's sign-in
+        held = other.transaction()
+        await held.start()
+        await other.execute("INSERT INTO dash_sessions (id, name) SELECT 'old', name FROM dash_people WHERE name = 'olga' FOR SHARE")
+        starting = asyncio.create_task(people.open())
+        await asyncio.sleep(0.5)
+        await asyncio.wait_for(other.execute("UPDATE dash_people SET last_at = now() WHERE name = 'olga'"), 10)  # No deadlock
+        await held.commit()
+        await asyncio.wait_for(starting, 20)
+        # Any later one, while somebody reads
+        held = other.transaction()
+        await held.start()
+        await other.execute("LOCK TABLE dash_sessions IN ACCESS SHARE MODE")
+        await asyncio.wait_for(people.open(), 5)
+        assert (await asyncio.wait_for(people.sign_in("olga", PASSWORD, "a"), 5))[0]
+        await held.rollback()
+        await other.close()
+        await store.close()
     asyncio.run(go())
 
 
 def command(database, *words, key=None):
     env = {name: value for name, value in os.environ.items() if not name.startswith("AGENTS_")}
-    env.update({"AGENTS_DATABASE_URL": database, **({"AGENTS_DASHBOARD_FACTOR_KEY": key} if key else {})})
+    env.update({"AGENTS_DATABASE_URL": database, "AGENTS_DASHBOARD_URL": HOME, **({"AGENTS_DASHBOARD_FACTOR_KEY": key} if key else {})})
     return subprocess.run([sys.executable, "-W", "ignore", "-m", "agent_service.dashboard.people", *words], cwd=ROOT, env=env,
                           capture_output=True, text=True, timeout=60)
 
@@ -528,11 +779,16 @@ def test_the_command_line_removes_the_last_owners(postgres):
     async def go():
         async with dashboard(postgres, **REQUIRED) as client:
             await enrol(client, "olga")
-            done = command(postgres, "remove-factor", "olga")  # It needs neither the key nor the address
-            assert done.returncode == 0 and "Removed" in done.stdout, done.stderr
+            done = command(postgres, "remove-factor", "olga")  # It needs no key
+            assert done.returncode == 0 and "Removed" in done.stdout and f"{HOME}/dashboard/#join=" in done.stdout, done.stderr
+            assert (await Browser(client.web).post("/sign-in", {"name": "olga", "password": PASSWORD})).status_code == 400
             assert command(postgres, "remove-factor", "olga").returncode != 0
+            await enrol(client, "otto")
+            done = command(postgres, "remove-factor", "otto", "--keep-password")
+            assert done.returncode == 0 and "join=" not in done.stdout, done.stderr
+            assert (await Browser(client.web).post("/sign-in", {"name": "otto", "password": PASSWORD})).status_code == 200
             assert (await client.who["olga"].get("/me")).status_code == 401
-            assert await actions(client, "factor.remove") == [("command-line", "factor.remove", "olga")]
+            assert await actions(client, "factor.remove") == [("command-line", "factor.remove", "otto"), ("command-line", "factor.remove", "olga")]
     asyncio.run(go())
 
 
