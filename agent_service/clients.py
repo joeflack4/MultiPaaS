@@ -498,8 +498,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.what == "matrix":
             if names is None or args.scripts is None:
                 raise Wrong("matrix needs --only and --scripts")
-            if just := split(args.just):
-                if not set(just) <= set(names):
+            if args.just:
+                just = split(args.just)
+                if not just or not set(just) <= set(names):  # Only a space isn't all of them
                     raise Wrong("`only` has a name that isn't in CLIENTS_DEPLOY")
                 names = [name for name in names if name in just]
             found, wrong = matrix(args.paths, names, args.project, args.region, args.scripts)

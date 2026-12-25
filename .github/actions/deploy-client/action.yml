@@ -9,11 +9,13 @@ inputs:
   commit: { required: false, default: "" } # The image built from it in this run. None for a digest, or to switch off
   sum: { required: false, default: "" } # That image's checksum
   provider: { required: true }
+  switch-off: { required: false, default: "" } # "true" to close a client. That never waits for a newer run
 runs:
   using: composite
   steps:
     # A run that is started again keeps its old commit and files, and could undo what was changed since, such as a switch off
     - name: Is this still main?
+      if: inputs.switch-off != 'true'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
