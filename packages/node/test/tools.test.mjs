@@ -140,3 +140,25 @@ test('the standard Request and Response adapter', async () => {
   assert.equal((await handle(request(odd(), 'GET'))).status, 405)
   assert.equal((await handle(request({ ...odd(), body: Buffer.alloc(70_000) }))).status, 413)
 })
+
+test('a pass can be replayed until it expires, and only `once` limits that', async (t) => {
+  let reads = 0, changes = 0, refusals = 0
+  const app = () =>
+    new Tools({ client: 'shop', passKey: PASS_KEY, once: memoryOnce() })
+      .read('look', () => ({ read: ++reads }))
+      .change('refund_order', () => ({ refunds: ++changes }))
+      .change('cancel_order', () => {
+        if (!refusals++) throw new Refused("It's too early")
+        return { cancelled: true }
+      })
+  const tools = app()
+  // The same pass each time
+  const look = call('look', {}), refund = call('refund_order', {}), cancel = call('cancel_order', {}, { claims: { key: 'other' } })
+  assert.deepEqual([(await tools.handle(look)).answer, (await tools.handle(look)).answer], [{ read: 1 }, { read: 2 }])
+  assert.deepEqual([(await tools.handle(refund)).answer, (await tools.handle(refund)).answer], [{ refunds: 1 }, { refunds: 1 }])
+  assert.deepEqual([(await tools.handle(cancel)).status, (await tools.handle(cancel)).status], [422, 200])
+  // An app that forgot its keys, or a second copy that doesn't share them, makes the change again
+  assert.deepEqual((await app().handle(refund)).answer, { refunds: 2 })
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 61_000 })
+  for (const one of [look, refund, cancel]) assert.equal((await tools.handle(one)).status, 401)
+})

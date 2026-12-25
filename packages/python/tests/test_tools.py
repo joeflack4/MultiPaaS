@@ -245,3 +245,39 @@ def test_memory_once_says_what_it_is(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING):
         memory_once()
     assert "development only" in caplog.text
+
+
+def test_a_pass_can_be_replayed_until_it_expires_and_only_once_limits_that() -> None:
+    """A pass isn't used up: whoever holds one, and can reach the app, gets the same call accepted for its minute (docs/security-check.md)."""
+    now, reads, changes, refusals = [1000.0], [], [], []
+    once = memory_once()
+
+    def app(keeps: Any) -> Tools:
+        tools = Tools("shop", KEY, keeps, clock=lambda: now[0])
+        tools.read("look")(lambda arguments, context: reads.append(1) or {"read": len(reads)})
+
+        @tools.change("refund")
+        def refund(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
+            changes.append(1)
+            return {"refunds": len(changes)}
+
+        @tools.change("cancel")
+        def cancel(arguments: dict[str, Any], context: Context) -> dict[str, Any]:
+            refusals.append(1)
+            if len(refusals) == 1:
+                raise Refused("It's too early")
+            return {"cancelled": True}
+        return tools
+
+    tools = app(once)
+    look, refund, cancel = (call(name, exp=1060, key=name) for name in ("look", "refund", "cancel"))
+    # A read is answered again, with what is there now
+    assert [run(tools.handle(*look))[1] for _ in range(2)] == [{"read": 1}, {"read": 2}]
+    # A change that was made gives its first answer, and isn't made again
+    assert [run(tools.handle(*refund))[1] for _ in range(2)] == [{"refunds": 1}] * 2 and len(changes) == 1
+    # One that was refused changed nothing, so the same pass may make it now
+    assert [run(tools.handle(*cancel))[0] for _ in range(2)] == [422, 200]
+    # An app that forgot its keys, or a second copy that doesn't share them, makes the change again
+    assert run(app(memory_once()).handle(*refund))[1] == {"refunds": 2}
+    now[0] = 1060
+    assert [run(tools.handle(*one))[0] for one in (look, refund, cancel)] == [401] * 3
