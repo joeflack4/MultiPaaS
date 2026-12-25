@@ -12,7 +12,7 @@ Take the first one that does the job.
 
 | | What the client changes | Where it is | Good for |
 |---|---|---|---|
-| 1 | **Settings:** model, limits, [how long runs are kept](api.md#deleting-runs), what the dashboard shows | The deployment | Every client |
+| 1 | **Settings:** model, limits, [how long runs are kept](api.md#deleting-runs), what the dashboard shows | [The client's file](clients.md), or its own deployment | Every client |
 | 2 | **Agents and tools:** instructions, tools, what needs a person | `agents.json` on the node. The tools' code is in the client's app, in any language | Nearly everything. **VizPilot is the example** |
 | 3 | **Own rules:** code that makes the use of a tool stricter | `extension.py` on the node | "Never over $500", "this company always needs a person" |
 | 4 | **A helper beside the node:** a second container in the same service | The client's image, reached at `127.0.0.1` | Tools that need another language or heavy libraries, when the app can't hold them. Not tried yet |

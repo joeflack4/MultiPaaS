@@ -20,7 +20,7 @@ app can run inside itself ([packages](packages.md)). The rest is a plan.
 
 ## Each client has one file
 
-`clients/<name>.json` says whether the client is on, where it runs, and with what ([example](../clients/example.json)). It holds the names of secrets, never their values. The idea comes from CarePath's [`deploy/targets.json`](https://github.com/joeflack4/CarePath/blob/main/deploy/targets.json), which switches Cloud Run and AWS on or off for one app. Here every client has its own switches.
+`clients/<name>.json` says whether the client is on, where it runs, and with what ([example](../clients/example.json), [how to use it](clients.md)). It holds the names of secrets, never their values. It can be here, or in the client's own repo. The two apps that are online keep their settings in their own repos, and don't have to move. The idea comes from CarePath's [`deploy/targets.json`](https://github.com/joeflack4/CarePath/blob/main/deploy/targets.json), which switches Cloud Run and AWS on or off for one app. Here every client has its own switches.
 
 | `host` | `database` | For | Notes |
 |---|---|---|---|
@@ -30,7 +30,7 @@ app can run inside itself ([packages](packages.md)). The rest is a plan.
 
 **What we keep from CarePath's setup**
 - The same tested image runs everywhere. Only settings differ.
-- Switching a client off closes it to traffic and deletes nothing.
+- Switching a client off closes it to traffic and deletes nothing. On Cloud Run, its service takes no more requests from the internet.
 - The AWS switch only *allows* a deployment. Starting one stays a separate, deliberate command, because it costs money.
 - Automatic tests cover both hosts, so the one that's off keeps working.
 
@@ -46,7 +46,7 @@ app can run inside itself ([packages](packages.md)). The rest is a plan.
 2. **A fixed version:** the client stays on a known release for a while.
 3. **Its own branch:** the last resort. Each fix then has to be merged and tested there too.
 
-Google's trust setup accepts deployments only from `main`. So the deploy workflow always runs from `main`, and fetches the version the client's file names.
+Google's trust setup accepts deployments only from `main`. So the deploy workflow always runs from `main`, and fetches the version the client's file names. Each version is built once, tested, and used for every client on it. One client is tried first, and the others follow only if it works.
 
 ## The parts
 
@@ -139,7 +139,7 @@ A management page will list clients, set up new ones and do routine work. Settin
 
 1. **Done.** Try the loop on CarePath's 21 cases.
 2. **Done.** The service, on one computer.
-3. Client files, and deploying to Cloud Run with or without Neon.
+3. **Built, not yet used online.** [Client files](clients.md), and deploying to Cloud Run with or without Neon.
 4. **Done.** CarePath's clinic service agent: 110 of 110 test runs right, as with its own loop ([#6](https://github.com/joeflack4/MultiPaaS/issues/6)).
 5. Chat features: several turns, live streaming, document search.
 6. The next client app.
