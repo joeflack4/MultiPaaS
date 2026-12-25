@@ -9,8 +9,8 @@
   "dashboard": { "url": "https://agents.acme.example", "note": "Made-up data", "shows": "all" },
   "limits": { "usd_per_day": 2, "runs_per_minute": 30, "keep_text_days": 30, "keep_facts_days": 365 },
   "secrets": {
-    "APP_KEY": "acme-agents-app-key:latest",
-    "PASS_KEY": "acme-agents-pass-key:latest",
-    "DATABASE_URL": "acme-agents-database-url:latest"
+    "APP_KEY": "acme-agents-app-key:1",
+    "PASS_KEY": "acme-agents-pass-key:1",
+    "DATABASE_URL": "acme-agents-database-url:1"
   }
 }
