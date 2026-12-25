@@ -79,7 +79,7 @@ of it, reads the settings, and calls the app over HTTP with a pass. An app with 
 
 ## Real client data
 
-Decided by Joe ([#18](https://github.com/joeflack4/MultiPaaS/issues/18), [#14](https://github.com/joeflack4/MultiPaaS/issues/14)), from the companies' own pages as they were on 2026-12-23. **Built so far:** [deleting runs](#deleting-runs). Demos with made-up data don't need any of it.
+Decided by Joe ([#18](https://github.com/joeflack4/MultiPaaS/issues/18), [#14](https://github.com/joeflack4/MultiPaaS/issues/14)), from the companies' own pages as they were on 2026-12-23. **Built so far:** [deleting runs](#deleting-runs), and [the checks and our own copy of a database](security-check.md). Demos with made-up data don't need any of it.
 
 | | Choice | Why |
 |---|---|---|
