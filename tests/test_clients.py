@@ -61,7 +61,7 @@ def test_the_files_here_are_right(capsys):
 def test_every_setting_of_the_service_has_its_place():
     """A new one has to be added to the files too, or named here with why not."""
     full = file(model={"name": "m", "url": "https://models.example/v1", "backups": ["n", "o"], "seconds": 30},
-                dashboard={"url": "https://a.example", "note": "n", "shows": ["tokens", "limit"], "from_app": "viewer"},
+                dashboard={"url": "https://a.example", "note": "n", "shows": ["tokens", "limit"], "from_app": "viewer", "factor": "required"},
                 control={"node": "n1", "connection": "read", "url": "https://control.example"}, alerts={"kind": "ntfy"},
                 traces={"endpoint": "https://otel.example", "with_org": True},
                 limits={"model_calls_per_run": 3, "usd_per_run": 0.01, "usd_per_day": 1, "usd_per_day_per_company": 1, "runs_per_minute": 2,
@@ -77,7 +77,7 @@ def test_every_setting_of_the_service_has_its_place():
     # And the service reads them as they are
     values = {key: "a" * 40 for key in client.secret_env()}
     values.update(AGENTS_PASS_KEY="p" * 40, AGENTS_DATABASE_URL="postgresql://u@db/d", AGENTS_ALERT_URL="https://a.example/x",
-                  AGENTS_OTEL_HEADERS="a=b", AGENTS_CONTROL_PUBLIC_KEYS=json.dumps({"k": "A" * 43}),
+                  AGENTS_OTEL_HEADERS="a=b", AGENTS_DASHBOARD_FACTOR_KEY="A" * 43, AGENTS_CONTROL_PUBLIC_KEYS=json.dumps({"k": "A" * 43}),
                   AGENTS_CONTROL_EVENT_KEY=json.dumps({"kid": "k", "key": "A" * 43}))
     given = {**client.env(), **values, "AGENTS_AGENTS_FILE": "agents.json"}
     read = subprocess.run([sys.executable, "-c", "from agent_service.config import Settings as S; s = S(); print(s.keep_text_days, s.backup_models)"],

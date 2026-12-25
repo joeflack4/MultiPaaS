@@ -27,7 +27,7 @@ CODES = {"limit_model_calls": "too_many_steps", "limit_run_cost": "cost_limit_ru
          "paused": "paused", "service_error": "other", "agent_gone": "other"}
 ReasonCode = Literal["cost_limit_run", "cost_limit_day", "cost_limit_company", "too_many_steps", "model_unreachable", "model_error", "tool_failed",
                      "tool_unsure", "check_failed", "cut_off", "stopped_by_person", "paused", "refused", "other"]
-HIDDEN = ["sign-in", "joined", "password.change", "run.read", "person.link"]  # What the client's people do for themselves isn't a change
+HIDDEN = ["sign-in", "joined", "password.change", "run.read", "person.link", "factor.add", "factor.codes", "factor.recovery"]  # What the client's people do for themselves isn't a change
 MOST_POINTS, PAGE = 800, 100
 MOST_RUNS = 20_000  # In one answer about metrics. The oldest are left out, and the answer says so
 
@@ -399,6 +399,9 @@ def _recorded(line: Json) -> Json:
         words = {"run.approve": f"Approved {detail.get('tool') or 'a tool'} in", "run.refuse": f"Refused {detail.get('tool') or 'a tool'} in",
                  "run.stop": "Stopped", "run.rate": "Rated", "run.text": "Looked at the text of"}
         kind, what = "text" if action == "run.text" else "run", f"{words.get(action, 'Changed')} run {target}"
+    elif action.startswith("factor."):
+        what = {"factor.remove": "Removed a second factor of the dashboard",
+                "factor.blocked": "Too many wrong codes of the dashboard's second factor"}.get(action, "Changed the dashboard's second factor")
     elif action.startswith("person."):
         what = {"person.add": "Added a person to the dashboard", "person.change": "Changed a person of the dashboard",
                 "person.invite": "Invited a person to the dashboard again"}.get(action, "Changed the dashboard's people")

@@ -166,6 +166,10 @@ async function api(path, body) {
     throw new Error('The service can\u2019t be reached. Check the connection, then try again');
   }
   const data = await response.json().catch(() => ({}));
+  if (data.setup && response.status === 403) { // A second factor is needed now, such as after a role grew
+    await start();
+    throw new SignedOut();
+  }
   if (response.status === 401) {
     showSignIn();
     throw new SignedOut();
@@ -281,17 +285,19 @@ function markNav(page) {
   app.querySelector('.own')?.removeAttribute('open');
 }
 
+const signOutButton = (className) => button('Sign out', (event) => attempt(event.target, async () => {
+  await api('sign-out', {});
+  history.replaceState(null, '', location.pathname);
+  flash = null;
+  showSignIn();
+}), { class: className });
+
 function frame() {
   const side = h('header', { class: 'side' });
   const toggle = button('Menu', () => toggle.setAttribute('aria-expanded', String(side.classList.toggle('open'))), { class: 'menu-button', 'aria-expanded': 'false', 'aria-controls': 'nav' });
   const own = h('details', { class: 'own' },
     h('summary', {}, h('span', {}, me.name), h('small', {}, words(me.role))),
-    h('div', {}, me.name.startsWith('app:') ? null : link('#/password', 'Change password'), button('Sign out', (event) => attempt(event.target, async () => {
-      await api('sign-out', {});
-      history.replaceState(null, '', location.pathname);
-      flash = null;
-      showSignIn();
-    }))));
+    h('div', {}, me.name.startsWith('app:') ? null : link('#/password', 'Change password'), me.factor ? link('#/factor', 'Second factor') : null, signOutButton()));
   side.append(
     h('div', { class: 'brand' }, h('p', {}, h('strong', {}, 'MultiPaaS'), h('small', {}, me.client)), toggle),
     h('div', { class: 'fold', id: 'nav' },
@@ -304,6 +310,10 @@ function frame() {
 
 async function start() {
   me = await api('me');
+  if (me.factor?.setup) {
+    showSetUp();
+    return;
+  }
   catalog = null;
   shownPath = null;
   invitation = null;
@@ -329,9 +339,7 @@ function showSignIn() {
     input('Name', { name: 'name', autocomplete: 'username', required: true, maxlength: 40, autocapitalize: 'none', spellcheck: 'false' }),
     input('Password', { name: 'password', type: 'password', autocomplete: 'current-password', required: true, maxlength: 200 }),
   ], 'Sign in', async (node) => {
-    await api('sign-in', { name: node.elements.name.value.trim(), password: node.elements.password.value });
-    await start();
-    main.querySelector('h1')?.focus();
+    await signedIn(await api('sign-in', { name: node.elements.name.value.trim(), password: node.elements.password.value }));
   }, { class: 'sign-in' }), h('p', { class: 'hint' }, 'Forgot your password? Ask an owner for a new invitation.'));
   app.querySelector('input').focus();
 }
@@ -352,12 +360,111 @@ function chosen(node) {
 
 function showJoin(invite) {
   entrance('Choose your password', h('p', {}, 'You were invited to this dashboard.'), form(newPasswordFields(), 'Save and sign in', async (node) => {
-    await api('join', { invite, password: chosen(node) });
+    const answer = await api('join', { invite, password: chosen(node) });
     history.replaceState(null, '', `${location.pathname}#/`);
-    await start();
-    main.querySelector('h1')?.focus();
+    await signedIn(answer);
   }, { class: 'join' }), h('p', {}, button('I already have a password', () => { app.replaceChildren(); showSignIn(); }, { class: 'quiet' })));
   app.querySelector('input').focus();
+}
+
+// After a right password: in, or first the code
+async function signedIn(answer) {
+  if (answer.code) {
+    showCode();
+    return;
+  }
+  await start();
+  app.querySelector('main h1')?.focus();
+}
+
+// ---- The second factor
+
+const codeInput = (label) => input(label, { name: 'code', required: true, maxlength: 40, autocomplete: 'one-time-code', autocapitalize: 'none', spellcheck: 'false' });
+const passwordInput = (label) => input(label, { name: 'password', type: 'password', autocomplete: 'current-password', required: true, maxlength: 200 });
+
+function showCode() {
+  entrance('Enter your code', form([
+    codeInput('Code'),
+    h('p', { class: 'hint' }, 'The 6 digits from your authenticator app. Without your phone, one of your recovery codes.'),
+  ], 'Sign in', async (node) => {
+    await api('sign-in/code', { code: node.elements.code.value });
+    await signedIn({});
+  }), h('p', {}, button('Start again', () => { app.replaceChildren(); showSignIn(); }, { class: 'quiet' })));
+  app.querySelector('input').focus();
+}
+
+// Recovery codes, which are shown only now
+function recoveryCodes(codes, done) {
+  const head = h('h2', { tabindex: -1 }, 'Your recovery codes');
+  queueMicrotask(() => head.focus());
+  return [head,
+    h('p', {}, 'Each works once, in place of a code from your app. Keep them somewhere safe, apart from your phone. They are shown only now.'),
+    h('ul', { class: 'codes' }, codes.map((one) => h('li', {}, h('code', {}, one)))),
+    h('div', { class: 'actions' }, button('Copy the codes', async (event) => {
+      try {
+        await navigator.clipboard.writeText(codes.join('\n'));
+        event.target.textContent = 'Copied';
+        announce('Codes copied');
+      } catch {
+        errorAt(event.target, 'Copying didn\u2019t work. Write them down');
+      }
+    }), button('I saved them', (event) => attempt(event.target, done), { class: 'primary' }))];
+}
+
+// The password, then the key for the app and a first code from it, then the recovery codes
+function setUpSteps(done) {
+  const box = h('div');
+  box.append(form([passwordInput('Your password')], 'Continue', async (first) => {
+    const { secret, link: address } = await api('factor/setup', { password: first.elements.password.value });
+    box.replaceChildren(
+      h('p', {}, '1. In your authenticator app, add an account, and type this key. It\u2019s for a code that changes with time.'),
+      h('p', { class: 'secret' }, h('code', {}, secret.match(/.{1,4}/g).join(' '))),
+      h('p', {}, h('a', { href: address, class: 'chip' }, 'Or open it in an app on this device')),
+      h('p', {}, '2. Type the code that your app shows.'),
+      form([codeInput('Code')], 'Turn it on', async (second) => {
+        const { codes } = await api('factor/confirm', { code: second.elements.code.value });
+        box.replaceChildren(...recoveryCodes(codes, done));
+      }));
+    box.querySelector('input').focus();
+  }));
+  return box;
+}
+
+// Nothing else opens before this is done
+function showSetUp() {
+  entrance('Set up a second factor',
+    h('p', {}, 'Your account needs a code from an authenticator app as well as the password. Set it up to go on.'),
+    setUpSteps(async () => {
+      await start();
+      app.querySelector('main h1')?.focus();
+    }), h('p', {}, signOutButton('quiet')));
+  app.querySelector('input').focus();
+}
+
+async function factorPage() {
+  me = await api('me');
+  if (!me.factor) return ['Second factor', empty('There is no second factor here')];
+  if (!me.factor.on) {
+    return ['Second factor', card(h('p', {}, 'With it, signing in also needs a code from an authenticator app on your phone, so a password alone opens nothing.'),
+      setUpSteps(async () => {
+        notify('Your second factor is on. Your other sign-ins ended.');
+        await start();
+      }))];
+  }
+  const proof = () => [passwordInput('Your password'), codeInput('Code from your app, or a recovery code')];
+  const given = (node) => ({ password: node.elements.password.value, code: node.elements.code.value });
+  const renew = card(h('h2', {}, 'New recovery codes'), h('p', {}, 'The old ones stop working.'), form(proof(), 'Make new codes', async (node) => {
+    const { codes } = await api('factor/codes', given(node));
+    renew.replaceChildren(...recoveryCodes(codes, async () => render({ quiet: true })));
+  }, { class: 'narrow' }));
+  return ['Second factor',
+    h('p', { class: 'card calm' }, badge('good', 'good', 'On'), count(me.factor.left, 'recovery code'), ' left'),
+    renew,
+    card(h('h2', {}, 'Remove it'), h('p', {}, 'To move to another phone, remove it here, then set it up again.'), form(proof(), 'Remove the second factor', async (node) => {
+      await api('factor/remove', given(node));
+      notify('Your second factor was removed.');
+      await start();
+    }, { class: 'narrow' }))];
 }
 
 // ---- Shared by several pages
@@ -987,6 +1094,7 @@ function personCard(one) {
   }), { key: `save-${one.name}` });
   const fromApp = one.name.startsWith('app:');
   role.disabled = fromApp;
+  const has = one.factor !== undefined && !fromApp;
   return h('li', { class: 'card person' },
     h('h3', {}, one.name, one.name === me.name ? ' (you)' : ''),
     h('p', { class: 'hint' }, !one.active ? 'Switched off' : fromApp ? ['Comes from your app, which says the role. ', one.last_at ? ['Last here ', when(one.last_at)] : 'Not here yet'] : !one.joined ? 'Invited, not joined yet' : one.last_at ? ['Last signed in ', when(one.last_at)] : 'Never signed in'),
@@ -995,7 +1103,21 @@ function personCard(one) {
       h('label', { class: 'check' }, text, 'May read text'),
       h('label', { class: 'check' }, active, 'Can sign in'),
       save,
-      fromApp ? null : confirmButton('New invitation', `End ${one.name}\u2019s password?`, async () => invited(one.name, await api('people/invite', { name: one.name })), '', `invite-${one.name}`)));
+      fromApp ? null : confirmButton('New invitation', `End ${one.name}\u2019s password?`, async () => invited(one.name, await api('people/invite', { name: one.name })), '', `invite-${one.name}`)),
+    has ? h('p', {}, one.factor ? badge('good', 'good', 'Second factor on') : badge('neutral', 'stop', 'No second factor')) : null,
+    has && one.factor && one.name !== me.name ? removeTheirFactor(one.name) : null);
+}
+
+// For somebody who lost their phone and their recovery codes
+function removeTheirFactor(name) {
+  return h('details', { key: `factor-${name}` }, h('summary', {}, 'Remove their second factor'),
+    h('p', { class: 'hint' }, `Only if ${name} lost both their phone and their recovery codes, and you know that it is them who asks. Their sign-ins and any open invitation end. It\u2019s on the record under your name.`),
+    form([passwordInput('Your password'), me.factor.on ? codeInput('Your code, or a recovery code of yours') : null], 'Remove it', async (node) => {
+      await api('people/factor/remove', { name, password: node.elements.password.value, code: node.elements.code?.value || '' });
+      notify(`Removed the second factor of ${name}. If they also need a new password, make a new invitation.`);
+      node.reset();
+      await render({ quiet: true });
+    }, { class: 'narrow' }));
 }
 
 async function peoplePage() {
@@ -1026,9 +1148,11 @@ const ACTIONS = {
   'sign-in': 'Signed in', joined: 'Used an invitation', 'password.change': 'Changed their password', 'run.read': 'Read a run', 'run.approve': 'Approved', 'run.refuse': 'Refused',
   'run.stop': 'Stopped a run', 'run.rate': 'Rated a run', switch: 'Switched', 'person.add': 'Added a person', 'person.change': 'Changed a person', 'person.invite': 'Made a new invitation',
   'person.link': 'Let somebody in from the app', view: 'Changed what this dashboard shows',
+  'factor.add': 'Set up a second factor', 'factor.remove': 'Removed a second factor', 'factor.codes': 'Made new recovery codes',
+  'factor.recovery': 'Used a recovery code', 'factor.blocked': 'Too many wrong codes',
   'node.switch': 'Changed what Control may do', 'node.test': 'Tested the link to Control',
 };
-const DETAILS = { see_text: 'May read text', may_write: 'May write', good: 'Right', why: 'Reason', on: 'On', before: 'Before', mode: 'Now', text: 'May read text' };
+const DETAILS = { left: 'Recovery codes left', see_text: 'May read text', may_write: 'May write', good: 'Right', why: 'Reason', on: 'On', before: 'Before', mode: 'Now', text: 'May read text' };
 
 function recordRow(line) {
   const value = (one) => (one === null ? 'none' : typeof one === 'boolean' ? (one ? 'yes' : 'no') : words(one));
@@ -1157,6 +1281,7 @@ const VIEWS = {
   record: recordPage,
   node: controlPage,
   password: passwordPage,
+  factor: factorPage,
   missing: async () => ['Not found', h('p', {}, 'There is no such page. ', link('#/', 'Go to the overview', { class: 'chip' }))],
 };
 

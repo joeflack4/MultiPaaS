@@ -139,7 +139,7 @@ def test_nothing_of_one_client_opens_anything_at_another(two):
             people = a.web.state.people
             invite = await people.add("olga", "owner")
             unused = await people.add("otto", "viewer")
-            await people.sign_out(await people.join(invite, PASSWORD))
+            await people.sign_out((await people.join(invite, PASSWORD))[0])
             browser = httpx.AsyncClient(transport=httpx.ASGITransport(a.web), base_url=a.home)
             assert (await post(a, "/sign-in", {"name": "olga", "password": PASSWORD}, browser)).status_code == 200
             assert (await browser.get("/dashboard/api/me")).status_code == 200

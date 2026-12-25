@@ -16,6 +16,7 @@ from tests.helpers import APP_KEY, DONE, FIND, GIVE_UP, REFUND, running, says, s
 
 HOME = "http://localhost:8080"
 PASSWORD = "correct horse battery"
+KEY = "k" * 43  # Of second factors, made up
 SECRET = "Zebra-9931"
 
 
@@ -40,7 +41,7 @@ async def dashboard(postgres, model=None, **more):
         client.web, client.people = web, web.state.people
         client.who = {}
         for name, role in (("vera", "viewer"), ("otto", "operator"), ("olga", "owner")):
-            await client.people.sign_out(await client.people.join(await client.people.add(name, role), PASSWORD))
+            await client.people.sign_out((await client.people.join(await client.people.add(name, role), PASSWORD))[0])
             browser = client.who[name] = Browser(web)
             assert (await browser.post("/sign-in", {"name": name, "password": PASSWORD})).status_code == 200
         yield client
@@ -77,13 +78,14 @@ def _requests(run, other):
         ("GET", "/people", None, roles.PEOPLE), ("POST", "/people", {"name": "new.one", "role": "viewer"}, roles.PEOPLE),
         ("POST", "/people/change", {"name": "nobody", "role": "viewer", "see_text": False, "active": True}, roles.PEOPLE),
         ("POST", "/people/invite", {"name": "nobody"}, roles.PEOPLE),
+        ("POST", "/people/factor/remove", {"name": "nobody", "password": PASSWORD}, roles.PEOPLE),
         ("POST", "/node", {"connection": "off", "text": False, "decisions": False}, roles.SETTINGS), ("POST", "/node/test", {}, roles.SETTINGS),
     ]
 
 
 def test_each_role_and_request(postgres):
     async def go():
-        async with dashboard(postgres) as client:
+        async with dashboard(postgres, dashboard_factor_key=KEY) as client:
             run, other = (await client.start())["id"], (await client.start("r2"))["id"]
             asked, web = _requests(run, other), client.web
             stranger = Browser(web)
@@ -99,7 +101,9 @@ def test_each_role_and_request(postgres):
             inner = next(route.app for route in web.routes if getattr(route, "path", "") == "/dashboard")
             paths = {route.path for route in inner.routes if route.path.startswith("/api/")}
             covered = {"/api" + path.replace(run, "{id}").replace(other, "{id}").replace("/nobody", "/{name}").replace("/none", "/{id}") for _, path, _, _ in asked}
-            assert paths - covered == {"/api/hello", "/api/sign-in", "/api/sign-out", "/api/join", "/api/enter", "/api/password"}
+            assert paths - covered == {"/api/hello", "/api/sign-in", "/api/sign-out", "/api/join", "/api/enter", "/api/password",
+                                       # One's own second factor: test_factor.py
+                                       "/api/sign-in/code", "/api/factor/setup", "/api/factor/confirm", "/api/factor/codes", "/api/factor/remove"}
     asyncio.run(go())
 
 
@@ -211,7 +215,7 @@ def test_the_cookie(postgres):
 
         class Fake:
             async def sign_in(self, *_):
-                return "secret"
+                return "secret", False
 
             async def note(self, *_, **__): ...
         async with httpx.AsyncClient(transport=httpx.ASGITransport(web), base_url="https://agents.example.com") as http:
