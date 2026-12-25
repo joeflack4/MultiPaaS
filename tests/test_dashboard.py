@@ -1,6 +1,7 @@
 """The dashboard: who gets in, what each role may do, and that all of it is on record. Needs Postgres."""
 import asyncio
 import json
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
@@ -107,7 +108,8 @@ def test_text_is_a_right_of_its_own(postgres):
         async with dashboard(postgres) as client:
             run = await client.start(message=f"I'm {SECRET}")
             seen = await client.who["vera"].get(f"/runs/{run['id']}")
-            assert SECRET not in seen.text and "24.5" not in seen.text and '"u1"' not in seen.text and seen.json()["approval"] == {"tool": "refund_order", "title": "Refund an order"}
+            untimed = re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?\+00:00", "", seen.text)  # A time's seconds can read 24.5
+            assert SECRET not in seen.text and "24.5" not in untimed and '"u1"' not in seen.text and seen.json()["approval"] == {"tool": "refund_order", "title": "Refund an order"}
             assert SECRET in (await client.who["otto"].get(f"/runs/{run['id']}")).text
             # Without it nobody approves
             await client.who["olga"].post("/people/change", {"name": "otto", "role": "operator", "see_text": False, "active": True})
