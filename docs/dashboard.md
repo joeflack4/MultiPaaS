@@ -73,9 +73,10 @@ code. There is no QR code. Then come **10 recovery codes**, shown once, for when
   sign-ins, when the setting changes or somebody gets a role or the right to read text.
 - **A code works once.** After typing one, the next one may take half a minute to come.
 - **Codes have the same limits as passwords,** counted apart: 5 wrong ones, and that name waits 15 minutes at that address. So a stranger's wrong
-  passwords don't hold up somebody who is at the code.
-- **A wrong code means that somebody has the password.** The record says so (once in 15 minutes at most), and at their next sign-in the person is told how
-  many there were.
+  passwords don't hold up somebody who is at the code. Recovery codes have no limit from everywhere together, only at each address: they can't be
+  guessed, and whoever has the password could otherwise keep the person out of them.
+- **A wrong code means that somebody has the password.** The record says so (once in 15 minutes at most), and at their next sign-in the person is told once how
+  many there were. Those typed in that same code step aren't told: a typo is no alarm.
 - **Codes from the app stop working** after 30 wrong ones in a row, or 100 within 30 days, which signing in doesn't start over. The record says that too. A
   recovery code still works, and a new password starts the counts over.
 - **10 wrong codes end a setup.** It starts again with the password.

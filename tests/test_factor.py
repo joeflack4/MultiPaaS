@@ -140,7 +140,7 @@ def test_set_up_and_sign_in(postgres):
     async def go():
         async with dashboard(postgres, **ON) as client:
             olga = client.who["olga"]
-            assert (await olga.get("/me")).json()["factor"] == {"on": False, "setup": False, "left": 0, "missed": 0}
+            assert (await olga.get("/me")).json()["factor"] == {"on": False, "setup": False, "left": 0}
             assert (await olga.post("/factor/setup", {"password": "not the password"})).status_code == 400
             other = Browser(client.web)
             assert (await other.post("/sign-in", {"name": "olga", "password": PASSWORD})).json() == {"ok": True}
@@ -155,7 +155,7 @@ def test_set_up_and_sign_in(postgres):
             done = await olga.post("/factor/confirm", {"code": phone.code()})
             assert done.status_code == 200 and len(set(done.json()["codes"])) == 10
             # A new secret for this sign-in, and every other one ended
-            assert dict(olga.http.cookies) != old and (await olga.get("/me")).json()["factor"] == {"on": True, "setup": False, "left": 10, "missed": 0}
+            assert dict(olga.http.cookies) != old and (await olga.get("/me")).json()["factor"] == {"on": True, "setup": False, "left": 10}
             stolen = Browser(client.web)
             stolen.http.cookies.update(old)
             assert (await stolen.get("/me")).status_code == 401 and (await other.get("/me")).status_code == 401
@@ -264,9 +264,10 @@ def test_wrong_codes_are_seen_and_signing_in_doesnt_start_the_month_over(postgre
             await guess(3)
             assert await actions(client, "factor.wrong") == [("olga", "factor.wrong", "olga")]  # Once, not three times
             mine, answer = await sign_in()
-            assert answer.status_code == 200 and (await mine.get("/me")).json()["factor"]["missed"] == 3
-            mine, _ = await sign_in()
-            assert (await mine.get("/me")).json()["factor"]["missed"] == 0
+            assert answer.json() == {"ok": True, "missed": 3}
+            assert "missed" not in (await mine.get("/me")).text  # Told once, and not again by a reload
+            _, answer = await sign_in()
+            assert answer.json() == {"ok": True}
             await pool.execute("UPDATE dash_factors SET noted = now() - interval '16 minutes'")
             await guess(1)
             assert len(await actions(client, "factor.wrong")) == 2
@@ -285,6 +286,78 @@ def test_wrong_codes_are_seen_and_signing_in_doesnt_start_the_month_over(postgre
             assert answer.status_code == 200
             assert (await browser.post("/password", {"old": PASSWORD, "new": "another long password"})).status_code == 200
             assert await pool.fetchval("SELECT month + wrong FROM dash_factors WHERE name = 'olga'") == 0
+    asyncio.run(go())
+
+
+def test_ones_own_typo_raises_no_alarm(postgres):
+    async def go():
+        async with dashboard(postgres, **ON) as client:
+            phone, _ = await enrol(client, "olga")
+            mine, _ = await password_step(client)
+            assert (await code_step(mine, wrong_for(phone))).status_code == 400
+            assert (await code_step(mine, phone.code())).json() == {"ok": True}
+            # Still counted for the month, and on the record
+            assert await client.people._pool.fetchval("SELECT month FROM dash_factors") == 1 and await actions(client, "factor.wrong")
+            # Somebody else's are told, also when there is a typo of one's own beside them
+            await later(client)
+            thief, _ = await password_step(client)
+            for _ in range(2):
+                await code_step(thief, wrong_for(phone))
+            await later(client)
+            mine, _ = await password_step(client)
+            await code_step(mine, wrong_for(phone))
+            assert (await code_step(mine, phone.code())).json() == {"ok": True, "missed": 2}
+    asyncio.run(go())
+
+
+def test_a_flood_of_tries_doesnt_keep_recovery_codes_out(postgres):
+    async def go():
+        async with dashboard(postgres, **ON) as client:
+            phone, codes = await enrol(client, "olga")
+            half = (await client.people.sign_in("olga", PASSWORD, "home"))[0]
+            for n in range(people_module.TRIES_NAME + 10):  # Whoever has the password, from many addresses
+                for given in (wrong_for(phone), "aaaa-bbbb-cccc-dddd"):
+                    try:
+                        await client.people.sign_in_code(half, given, f"thief{given[0]}{n // 4}")
+                    except (Wrong, TooMany):
+                        pass
+            with pytest.raises(TooMany):
+                await client.people.sign_in_code(half, phone.code(), "home")
+            assert (await client.people.sign_in_code(half, codes[0], "home"))[0]
+            # Still limited at one address
+            other = (await client.people.sign_in("olga", PASSWORD, "home"))[0]
+            said = []
+            for _ in range(people_module.TRIES + 1):
+                try:
+                    await client.people.sign_in_code(other, "aaaa-bbbb-cccc-dddd", "one")
+                except (Wrong, TooMany) as error:
+                    said.append(type(error))
+            assert said[-1] is TooMany
+    asyncio.run(go())
+
+
+def test_a_password_change_and_a_new_invitation_dont_deadlock(postgres, monkeypatch):
+    """The change is held after it has ended its own sign-in, and before it writes the password: there each could take what the other needs."""
+    async def go():
+        async with dashboard(postgres, **ON) as client:
+            people = client.people
+            mine = (await people.sign_in("otto", PASSWORD, "a"))[0]
+            real, held, on = people._new_counts, asyncio.Event(), asyncio.Event()
+
+            async def slow(*args):
+                held.set()
+                await on.wait()
+                await real(*args)
+            monkeypatch.setattr(people, "_new_counts", slow)
+            changing = asyncio.create_task(people.new_password("otto", PASSWORD, "another battery horse", "a", mine))
+            await held.wait()
+            inviting = asyncio.create_task(people.invite_again("otto"))
+            await asyncio.sleep(0.5)
+            on.set()
+            changed, invited = await asyncio.wait_for(asyncio.gather(changing, inviting, return_exceptions=True), 10)
+            assert isinstance(changed, str) and isinstance(invited, str), (changed, invited)
+            assert await people.who(changed) is None  # The invitation was last, so nothing is left of the change
+            assert await people.join(invited, PASSWORD)
     asyncio.run(go())
 
 
@@ -353,7 +426,7 @@ def test_one_code_at_two_copies_at_once(postgres, kind):
             code = phone.code() if kind == "app" else codes[0]
             got = await asyncio.gather(*(copy.sign_in_code(half, code, f"10.0.0.{n}") for n, (copy, half) in enumerate(zip(copies * 2, halves))),
                                        return_exceptions=True)
-            assert sum(isinstance(one, str) for one in got) == 1 and all(isinstance(one, (str, Wrong)) for one in got), got
+            assert sum(isinstance(one, tuple) for one in got) == 1 and all(isinstance(one, (tuple, Wrong)) for one in got), got
     asyncio.run(go())
 
 
@@ -490,7 +563,7 @@ def test_a_password_change_cant_bring_a_sign_in_back(postgres):
         async with dashboard(postgres, **ON) as client:
             people = client.people
             phone, _ = await enrol(client, "otto")
-            mine = await people.sign_in_code((await people.sign_in("otto", PASSWORD, "a"))[0], phone.code(), "a")
+            mine, _ = await people.sign_in_code((await people.sign_in("otto", PASSWORD, "a"))[0], phone.code(), "a")
             assert await people.who(mine)
             await people.factor_remove("otto", "command-line")
             theirs = (await people.sign_in("otto", PASSWORD, "b"))[0]
@@ -601,8 +674,9 @@ def test_two_owners_cant_end_each_others_passwords_at_once(postgres):
                 browser = Browser(client.web)
                 assert (await browser.post("/sign-in", {"name": name, "password": PASSWORD})).status_code == 200
                 _, codes[name] = await enrol(client, name, browser)
-            await asyncio.gather(client.people.factor_remove("omar", "olga", PASSWORD, codes["olga"][0], "a", invite=True),
-                                 client.people.factor_remove("olga", "omar", PASSWORD, codes["omar"][0], "b", invite=True), return_exceptions=True)
+            got = await asyncio.gather(client.people.factor_remove("omar", "olga", PASSWORD, codes["olga"][0], "a", invite=True),
+                                       client.people.factor_remove("olga", "omar", PASSWORD, codes["omar"][0], "b", invite=True), return_exceptions=True)
+            assert sorted(type(one).__name__ for one in got) in (["Wrong", "str"], ["str", "str"]), got  # No deadlock
             assert [one["name"] for one in await client.people.all() if one["role"] == "owner" and one["joined"]] in (["olga"], ["omar"])
     asyncio.run(go())
 

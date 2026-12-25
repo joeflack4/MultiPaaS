@@ -55,7 +55,8 @@ CREATE TABLE IF NOT EXISTS dash_enter (
     id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE, until timestamptz NOT NULL);
 CREATE TABLE IF NOT EXISTS dash_tries (
     name text NOT NULL, address text NOT NULL, at timestamptz NOT NULL DEFAULT now(), id uuid NOT NULL DEFAULT gen_random_uuid(),
-    code boolean NOT NULL DEFAULT false);   -- A try of a code, or of a password
+    code boolean NOT NULL DEFAULT false,    -- A try of a code, or of a password
+    recovery boolean NOT NULL DEFAULT false);  -- and if of a code, of a recovery code
 CREATE INDEX IF NOT EXISTS dash_tries_at ON dash_tries (at);
 CREATE TABLE IF NOT EXISTS dash_settings (name text PRIMARY KEY, value jsonb NOT NULL);
 CREATE TABLE IF NOT EXISTS dash_record (
@@ -77,15 +78,16 @@ CREATE TABLE IF NOT EXISTS dash_factors (
     codes text[] NOT NULL DEFAULT '{}',     -- Hashes of the recovery codes that are left
     wrong int NOT NULL DEFAULT 0,           -- Wrong codes in a row
     month int NOT NULL DEFAULT 0, month_since timestamptz,  -- Wrong codes since then, for up to a month
-    unseen int NOT NULL DEFAULT 0,          -- Wrong codes since the last sign-in, and
-    missed int NOT NULL DEFAULT 0,          -- how many there were before it, which the person is told
+    unseen int NOT NULL DEFAULT 0,          -- Wrong codes since the last sign-in
     noted timestamptz);                     -- When a wrong code was last put on the record
 CREATE TABLE IF NOT EXISTS dash_halves (     -- The password was right, and the code is still to come
-    id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE, password text NOT NULL, until timestamptz NOT NULL);
+    id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE, password text NOT NULL, until timestamptz NOT NULL,
+    wrong int NOT NULL DEFAULT 0);          -- Wrong codes typed in this code step
 """
 # Columns that tables of an older version lack. Added only if they're missing: ALTER TABLE locks everybody out of its table, also when there is
 # nothing to add
 ADDED = (("dash_tries", "id", "uuid NOT NULL DEFAULT gen_random_uuid()"), ("dash_tries", "code", "boolean NOT NULL DEFAULT false"),
+         ("dash_tries", "recovery", "boolean NOT NULL DEFAULT false"),
          ("dash_sessions", "coded", "boolean NOT NULL DEFAULT false"))
 
 
@@ -190,6 +192,11 @@ class People:
             await connection.execute("SELECT pg_advisory_xact_lock(7241006)")
             yield
 
+    async def _lock(self, connection: Any, *names: str) -> None:
+        """A transaction that changes what is somebody's takes this first, before their sessions and factor, and for two people in the order
+        of their names. So that two of them can't each wait for what the other has."""
+        await connection.execute("SELECT 1 FROM dash_people WHERE name = ANY($1) ORDER BY name FOR NO KEY UPDATE", list(names))
+
     # ---- Sign-in
 
     async def sign_in(self, name: str, password: str, address: str) -> Tuple[str, bool]:
@@ -201,6 +208,7 @@ class People:
 
     async def _first(self, connection: Any, name: str, password: str) -> Tuple[str, bool]:
         """What a password alone gets: a sign-in, or only the right to type a code."""
+        await self._lock(connection, name)
         if await self._has_factor(connection, name):
             secret = secrets.token_urlsafe(32)
             await connection.execute("DELETE FROM dash_halves WHERE until < now()")
@@ -211,27 +219,33 @@ class People:
         await self._note(connection, name, "sign-in")
         return secret, False
 
-    async def sign_in_code(self, half: str, code: str, address: str) -> str:
-        """The second step. Returns the new session's secret."""
+    async def sign_in_code(self, half: str, code: str, address: str) -> Tuple[str, int]:
+        """The second step. Returns the new session's secret, and how many wrong codes were typed since the last sign-in, not counting
+        those of this code step."""
         row = await self._pool.fetchrow("SELECT name, password FROM dash_halves WHERE id = $1 AND until > now()", _sha(half))
         if not row:
             raise Wrong("Sign in again")
-        async with self._code(row["name"], code, address, signing_in=True) as connection:
-            if not await connection.fetchval("DELETE FROM dash_halves WHERE id = $1 AND until > now() RETURNING name", _sha(half)):
+        name = row["name"]
+        async with self._code(name, code, address, half=_sha(half)) as connection:
+            mine = await connection.fetchval("DELETE FROM dash_halves WHERE id = $1 AND until > now() RETURNING wrong", _sha(half))
+            if mine is None:
                 raise Wrong("Sign in again")
-            secret = await self._begin(connection, row["name"], row["password"], coded=True)
-            await self._note(connection, row["name"], "sign-in")
-        return secret
+            missed = max(await connection.fetchval("SELECT unseen FROM dash_factors WHERE name = $1", name) - mine, 0)
+            await connection.execute("UPDATE dash_factors SET unseen = 0 WHERE name = $1", name)
+            secret = await self._begin(connection, name, row["password"], coded=True)
+            await self._note(connection, name, "sign-in")
+        return secret, missed
 
-    async def _attempt(self, name: str, address: str, code: bool = False) -> Any:
+    async def _attempt(self, name: str, address: str, code: bool = False, recovery: bool = False) -> Any:
         """One try of a password or a code, noted before it's looked at, so that tries at the same time count too. Raises TooMany.
-        Both have the same limits, counted apart: wrong passwords from a stranger don't hold up somebody who is at the code."""
+        Both have the same limits, counted apart: wrong passwords from a stranger don't hold up somebody who is at the code. Recovery codes have no
+        limit for a name from anywhere: they can't be guessed, and whoever has the password could keep the person out of them."""
         await self._pool.execute("DELETE FROM dash_tries WHERE at < now() - $1::interval", WINDOW)
-        one = await self._pool.fetchval("INSERT INTO dash_tries (name, address, code) VALUES ($1, $2, $3) RETURNING id", name, address, code)
+        one = await self._pool.fetchval("INSERT INTO dash_tries (name, address, code, recovery) VALUES ($1, $2, $3, $4) RETURNING id", name, address, code, recovery)
         row = await self._pool.fetchrow(
             "SELECT count(*) FILTER (WHERE name = $1 AND address = $2) AS both, count(*) FILTER (WHERE address = $2) AS address, "
-            "count(*) FILTER (WHERE name = $1) AS name FROM dash_tries WHERE code = $3", name, address, code)
-        if row["both"] > TRIES or row["address"] > TRIES_ADDRESS or row["name"] > TRIES_NAME:
+            "count(*) FILTER (WHERE name = $1 AND NOT recovery) AS name FROM dash_tries WHERE code = $3", name, address, code)
+        if row["both"] > TRIES or row["address"] > TRIES_ADDRESS or (row["name"] > TRIES_NAME and not recovery):
             # Nobody looked at its password, so it doesn't count. Otherwise one address could use up the tries of a name for everybody
             await self._pool.execute("DELETE FROM dash_tries WHERE id = $1", one)
             raise TooMany
@@ -250,10 +264,12 @@ class People:
         """`password` is the hash that was checked. If it isn't the saved one any more, there is no session: somebody reset it just now.
         `coded`: a code of the second factor was given too."""
         secret = secrets.token_urlsafe(32)
-        await connection.execute("DELETE FROM dash_sessions WHERE made_at < now() - $1::interval OR seen_at < now() - $2::interval", WHOLE, IDLE)
-        # FOR SHARE: a reset at the same time waits for this and then ends the session, or this waits for the reset and finds nothing
+        # SKIP LOCKED: these are other people's too, and nobody is waited for while holding one person's lock
+        await connection.execute("DELETE FROM dash_sessions WHERE id IN (SELECT id FROM dash_sessions WHERE made_at < now() - $1::interval "
+                                 "OR seen_at < now() - $2::interval FOR UPDATE SKIP LOCKED)", WHOLE, IDLE)
+        # The caller has locked the person: a reset at the same time waits and then ends the session, or was first, and nothing is found here
         if not await connection.fetchval("INSERT INTO dash_sessions (id, name, coded) SELECT $1, name, $4 FROM dash_people WHERE name = $2 AND password = $3 AND active "
-                                         "FOR SHARE RETURNING id", _sha(secret), name, password, coded):
+                                         "RETURNING id", _sha(secret), name, password, coded):
             raise Wrong("Wrong name or password")
         await connection.execute("UPDATE dash_people SET last_at = now() WHERE name = $1", name)
         return secret
@@ -284,6 +300,7 @@ class People:
         right = await self._check(name, old, address)
         hashed = await _hash(new)
         async with self._pool.acquire() as connection, connection.transaction():
+            await self._lock(connection, name)
             # Read and ended here: a factor that was removed or added just now has ended it, and no new one may take its place
             coded = await connection.fetchval("DELETE FROM dash_sessions WHERE id = $1 AND name = $2 RETURNING coded", _sha(session), name)
             if coded is None:
@@ -308,6 +325,7 @@ class People:
         check_password(password, name)
         hashed = await _hash(password)
         async with self._pool.acquire() as connection, connection.transaction():
+            await self._lock(connection, name)
             await self._new_counts(connection, name)
             if not await connection.fetchval("UPDATE dash_people SET password = $2, invite = NULL, invite_until = NULL "
                                              "WHERE invite = $1 AND active RETURNING name", _sha(invite), hashed):
@@ -324,17 +342,15 @@ class People:
     async def factors_saved(self) -> int:
         return await self._pool.fetchval("SELECT count(*) FROM dash_factors WHERE since IS NOT NULL")
 
-    async def factor_state(self, name: str) -> Dict[str, int]:
-        """How many recovery codes are left, and how many wrong codes were typed between the last two sign-ins."""
-        row = await self._pool.fetchrow("SELECT cardinality(codes) AS left, missed FROM dash_factors WHERE name = $1 AND since IS NOT NULL", name)
-        return dict(row) if row else {"left": 0, "missed": 0}
+    async def codes_left(self, name: str) -> int:
+        return await self._pool.fetchval("SELECT cardinality(codes) FROM dash_factors WHERE name = $1 AND since IS NOT NULL", name) or 0
 
     @asynccontextmanager
-    async def _code(self, name: str, code: str, address: str, signing_in: bool = False) -> AsyncIterator[Any]:
+    async def _code(self, name: str, code: str, address: str, half: str = "", other: str = "") -> AsyncIterator[Any]:
         """Uses up a code of the app, or a recovery code. What is done with it happens inside, in one transaction with that.
         Raises Wrong and TooMany. Each try counts, also in other copies of the service."""
-        one = await self._attempt(name, address, code=True)
         code, sealed, secret, bad = factor.plain(code), None, None, False
+        one = await self._attempt(name, address, code=True, recovery=not factor.is_app_code(code))
         if factor.is_app_code(code):
             sealed = await self._pool.fetchval("SELECT secret FROM dash_factors WHERE name = $1 AND since IS NOT NULL", name)
             secret = sealed and factor.unseal(self._key, name, sealed)
@@ -349,6 +365,7 @@ class People:
             "WHERE name = $1 AND since IS NOT NULL RETURNING wrong, month", name, MONTH)
         try:
             async with self._pool.acquire() as connection, connection.transaction():
+                await self._lock(connection, name, *([other] if other else []))
                 # Locked, so that of two tries at once with one code only the first gets in
                 row = count and await connection.fetchrow("SELECT secret, used, codes FROM dash_factors WHERE name = $1 AND since IS NOT NULL FOR UPDATE", name)
                 if not row:
@@ -371,18 +388,17 @@ class People:
                     await connection.execute("UPDATE dash_factors SET codes = array_remove(codes, $2) WHERE name = $1", name, hashed)
                     await self._note(connection, name, "factor.recovery", name, left=len(row["codes"]) - 1)
                 await connection.execute("UPDATE dash_factors SET wrong = 0, month = greatest(month - 1, 0) WHERE name = $1", name)
-                if signing_in:
-                    await connection.execute("UPDATE dash_factors SET missed = unseen, unseen = 0 WHERE name = $1", name)
                 await connection.execute("DELETE FROM dash_tries WHERE name = $1 AND address = $2", name, address)
                 yield connection
         except Wrong:
             if bad:  # After the transaction: a second connection inside it could use up the pool
-                await self._wrong_code(name, count["wrong"] == WRONG_CODES or count["month"] == MONTH_CODES)
+                await self._wrong_code(name, count["wrong"] == WRONG_CODES or count["month"] == MONTH_CODES, half)
             raise
 
-    async def _wrong_code(self, name: str, blocks: bool) -> None:
+    async def _wrong_code(self, name: str, blocks: bool, half: str) -> None:
         """Somebody had the password and not the code. The record says so, once in a while, and the person is told when they next sign in."""
         await self._pool.execute("UPDATE dash_factors SET unseen = unseen + 1 WHERE name = $1", name)
+        await self._pool.execute("UPDATE dash_halves SET wrong = wrong + 1 WHERE id = $1", half)
         if await self._pool.fetchval("UPDATE dash_factors SET noted = now() WHERE name = $1 AND (noted IS NULL OR noted < now() - $2::interval) "
                                      "RETURNING name", name, WINDOW):
             await self.note(name, "factor.wrong", name)
@@ -407,6 +423,7 @@ class People:
         """(the new session's secret, the recovery codes). Every other sign-in of this person ends: they had no code."""
         again, secret, codes = Wrong("Start again: this setup ran out, or another one was begun"), secrets.token_urlsafe(32), factor.recovery_codes()
         async with self._pool.acquire() as connection, connection.transaction():
+            await self._lock(connection, name)
             row = await connection.fetchrow("SELECT secret FROM dash_factors WHERE name = $1 AND since IS NULL AND session = $2 AND until > now() FOR UPDATE",
                                             name, _sha(session))
             opened = row and factor.unseal(self._key, name, row["secret"])
@@ -437,12 +454,12 @@ class People:
             raise Wrong(words) from None
 
     @asynccontextmanager
-    async def _proven(self, name: str, password: str, code: str, address: str) -> AsyncIterator[Any]:
+    async def _proven(self, name: str, password: str, code: str, address: str, other: str = "") -> AsyncIterator[Any]:
         """The password, then the code, which isn't used up if the password is wrong. The same words for both, so that neither can be tried alone."""
         words = "Wrong password or code"
         await self._password(name, password, address, words)
         try:
-            async with self._code(name, code, address) as connection:
+            async with self._code(name, code, address, other=other) as connection:
                 yield connection
         except (Blocked, Unreadable):
             raise
@@ -472,11 +489,12 @@ class People:
         if not await self._has_factor(self._pool, name):  # Before the code of `by` is used up
             raise Wrong("There is no second factor to remove")
         if password is not None and await self._has_factor(self._pool, by):
-            async with self._proven(by, password, code, address) as connection:
+            async with self._proven(by, password, code, address, other=name) as connection:
                 return await self._remove_theirs(connection, name, by, invite)
         if password is not None:
             await self._password(by, password, address, "Wrong password or code")
         async with self._pool.acquire() as connection, connection.transaction():
+            await self._lock(connection, name)
             return await self._remove_theirs(connection, name, by, invite)
 
     async def _remove_theirs(self, connection: Any, name: str, by: str, invite: bool) -> Optional[str]:
@@ -551,6 +569,7 @@ class People:
         if role not in MAY:
             raise Wrong("No such role")
         async with self._pool.acquire() as connection, connection.transaction():
+            await self._lock(connection, name)
             await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
             if name.startswith(FROM_APP) and role != await connection.fetchval("SELECT role FROM dash_people WHERE name = $1", name):
                 raise Wrong("The app says which role this person has")
@@ -571,6 +590,7 @@ class People:
 
     async def _invite(self, connection: Any, name: str, needs_owner: bool) -> str:
         invite = secrets.token_urlsafe(32)
+        await self._lock(connection, name)
         await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
         if not await connection.fetchval("UPDATE dash_people SET password = NULL, invite = $2, invite_until = now() + $3::interval "
                                          "WHERE name = $1 RETURNING name", name, _sha(invite), INVITE):
