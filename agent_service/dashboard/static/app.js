@@ -315,9 +315,6 @@ async function start() {
     showSetUp();
     return;
   }
-  if (me.factor?.missed) {
-    notify(`${count(me.factor.missed, 'wrong code')} since your last sign-in. If that wasn\u2019t you, somebody has your password: change it.`, true);
-  }
   catalog = null;
   shownPath = null;
   invitation = null;
@@ -391,7 +388,8 @@ function showCode() {
     codeInput('Code'),
     h('p', { class: 'hint' }, 'The 6 digits from your authenticator app. Without your phone, one of your recovery codes.'),
   ], 'Sign in', async (node) => {
-    await api('sign-in/code', { code: node.elements.code.value });
+    const { missed } = await api('sign-in/code', { code: node.elements.code.value });
+    if (missed) notify(`${count(missed, 'wrong code')} since your last sign-in. If that wasn\u2019t you, somebody has your password: change it.`, true);
     await signedIn({});
   }), h('p', {}, button('Start again', () => { app.replaceChildren(); showSignIn(); }, { class: 'quiet' })));
   app.querySelector('input').focus();

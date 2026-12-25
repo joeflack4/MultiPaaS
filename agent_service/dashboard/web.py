@@ -295,9 +295,10 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.post("/api/sign-in/code")
     async def sign_in_code(body: SignInCode, request: Request, response: Response) -> Dict[str, Any]:
-        give(response, await _tried((await factors()).sign_in_code(request.cookies.get(half, ""), body.code, _address(request))))
+        secret, missed = await _tried((await factors()).sign_in_code(request.cookies.get(half, ""), body.code, _address(request)))
+        give(response, secret)
         take(response, half)
-        return {"ok": True}
+        return {"ok": True, "missed": missed} if missed else {"ok": True}
 
     @app.post("/api/join")
     async def join(body: Join, response: Response) -> Dict[str, Any]:
@@ -328,7 +329,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         own = service()
         found: Dict[str, Any] = {"name": me["name"], "role": me["role"], "rights": sorted(me["rights"]), "idle_minutes": int(IDLE.total_seconds() / 60)}
         if (people().can_set_up or me["factor"]) and not me["name"].startswith(FROM_APP):
-            found["factor"] = {"on": me["factor"], "setup": me["setup"], **await people().factor_state(me["name"])}
+            found["factor"] = {"on": me["factor"], "setup": me["setup"], "left": await people().codes_left(me["name"])}
         if me["setup"]:  # Nothing about the service before that
             return found
         return await view().trim("me", {**found, "client": own.settings.client, "model": own.settings.model, "release": own.watch.release})
