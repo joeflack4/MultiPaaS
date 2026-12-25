@@ -62,6 +62,9 @@ class Settings(EngineSettings, BaseSettings):
     dashboard_note: str = Field("", max_length=200)  # Shown on top of each page, also before signing in
     dashboard_shows: str = AT_FIRST  # What the client sees of cost, tokens and models: all, none, or ids of parts (dashboard/view.py)
     dashboard_from_app: Literal["off", "viewer", "operator"] = "off"  # The most that the app's own link into the dashboard may give
+    # A second factor (docs/dashboard.md#a-second-factor). There is none without the key: 32 bytes as base64url
+    dashboard_factor_key: Optional[SecretStr] = None
+    dashboard_factor: Literal["optional", "required"] = "optional"  # required: of owners and whoever may read text
     # MultiPaaS Control (docs/control.md). Keys and node: both or neither. They need the dashboard
     control_public_keys: Optional[str] = None  # {"kid": "base64url of 32 bytes"}: who may sign what Control asks
     control_node: Optional[str] = None  # This node's id
@@ -106,10 +109,23 @@ class Settings(EngineSettings, BaseSettings):
         parts_named(value)
         return value
 
-    @field_validator("extension", "control_public_keys", "control_node", "control_event_key", mode="before")
+    @field_validator("extension", "control_public_keys", "control_node", "control_event_key", "dashboard_factor_key", mode="before")
     @classmethod
     def _empty(cls, value: Any) -> Any:
         return value or None
+
+    @field_validator("dashboard_factor_key")
+    @classmethod
+    def _factor(cls, value: Optional[SecretStr]) -> Optional[SecretStr]:
+        if value:
+            try:
+                _key(value.get_secret_value())
+            except ValueError:
+                raise ValueError("needs 32 bytes as base64url") from None
+        return value
+
+    def factor_key(self) -> Optional[bytes]:
+        return _key(self.dashboard_factor_key.get_secret_value()) if self.dashboard_factor_key else None
 
     @field_validator("app_key", "pass_key")
     @classmethod
@@ -150,6 +166,8 @@ class Settings(EngineSettings, BaseSettings):
             raise ValueError("app_key and pass_key must differ")
         if self.dashboard_url and not self.database_url:
             raise ValueError("the dashboard needs database_url")
+        if self.dashboard_factor == "required" and not self.dashboard_factor_key:
+            raise ValueError("dashboard_factor required needs dashboard_factor_key")
         if self.dashboard_from_app != "off" and not self.dashboard_url:
             raise ValueError("dashboard_from_app needs dashboard_url")
         if bool(self.control_public_keys) != bool(self.control_node) or (self.control_node and not self.dashboard_url):

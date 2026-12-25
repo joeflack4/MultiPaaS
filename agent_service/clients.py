@@ -90,6 +90,7 @@ class Dashboard(_Strict):
     note: _text(r"^[^\x00-\x1f\x7f]{0,200}$") = ""
     shows: Union[Literal["all", "none"], List[Literal[tuple(PARTS)]]] = "none"
     from_app: Literal["off", "viewer", "operator"] = "off"
+    factor: Literal["optional", "required"] = "optional"  # With the secret DASHBOARD_FACTOR_KEY
 
 
 class Control(_Strict):
@@ -114,6 +115,7 @@ class Secrets(_Strict):
     PASS_KEY: SecretName
     DATABASE_URL: Optional[SecretName] = None
     MODEL_API_KEY: Optional[SecretName] = None
+    DASHBOARD_FACTOR_KEY: Optional[SecretName] = None
     ALERT_URL: Optional[SecretName] = None
     ALERT_TOKEN: Optional[SecretName] = None
     CONTROL_PUBLIC_KEYS: Optional[SecretName] = None  # Not secret, but it has the shape of a key
@@ -202,7 +204,7 @@ class _Alone(Settings):
 
 
 def _asked_of_the_service(client: Client) -> None:
-    made_up = {"APP_KEY": "a" * 40, "PASS_KEY": "p" * 40, "DATABASE_URL": "postgresql://u@db.example/d", "MODEL_API_KEY": "k",
+    made_up = {"APP_KEY": "a" * 40, "PASS_KEY": "p" * 40, "DASHBOARD_FACTOR_KEY": "A" * 43, "DATABASE_URL": "postgresql://u@db.example/d", "MODEL_API_KEY": "k",
                "ALERT_URL": "https://alerts.example/a", "ALERT_TOKEN": "t", "OTEL_HEADERS": "a=b",
                "CONTROL_PUBLIC_KEYS": json.dumps({"k": "A" * 43}), "CONTROL_EVENT_KEY": json.dumps({"kid": "k", "key": "A" * 43})}
     given = {key.removeprefix("AGENTS_").lower(): value for key, value in client.env().items()}

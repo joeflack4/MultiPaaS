@@ -39,7 +39,7 @@ async def fill(database: str) -> dict:
         gone = await c.start("r4", org="org2")
         assert (await c.http.post("/v1/runs/delete", json={"all": True}, headers={"X-Org-Id": "org2"})).status_code == 200
         people = c.http._transport.app.state.people
-        await people.sign_out(await people.join(await people.add("olga", "owner"), PASSWORD))
+        await people.sign_out((await people.join(await people.add("olga", "owner"), PASSWORD))[0])
         await people.note("olga", "run.read", done["id"])
     return {"done": done, "waiting": waiting, "gone": gone}
 

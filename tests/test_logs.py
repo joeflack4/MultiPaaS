@@ -7,6 +7,7 @@ or the model's answer would be there. The service never turns DEBUG on.
 import asyncio
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -22,10 +23,12 @@ import jwt
 
 from tests.helpers import APP_KEY, PASS_KEY, SHOP
 from tests.test_control import EVENTS, mint
+from tests.test_factor import Phone
 
 ROOT = Path(__file__).resolve().parent.parent
 MARK = "zqmark"  # In everything that is made up to stand for text or a person. Looked for without regard to case
 PASSWORD = f"{MARK} correct horse battery"
+FACTOR_KEY = f"{MARK}" * 7 + "A"  # Of second factors, as 32 bytes are written
 USER, ORG, BOSS = f"{MARK}.user@example.com", f"{MARK}-org", f"{MARK}-boss"
 
 LAUNCH = """
@@ -169,6 +172,7 @@ def environment(tmp_path: Path, database: str, away: str, port: int) -> dict:
         "tools_url": f"{away}/tools", "app_key": APP_KEY, "pass_key": PASS_KEY, "model": "test-model", "model_api_key": "k" * 20,
         "model_url": f"{away}/v1", "model_seconds": 1, "tool_seconds": 1, "database_url": database, "runs_per_minute": 1000,
         "usd_per_day": 100, "usd_per_day_per_company": 100, "dashboard_url": f"http://127.0.0.1:{port}", "dashboard_from_app": "operator",
+        "dashboard_factor_key": FACTOR_KEY,
         "alert_url": f"{away}/alert", "alert_kind": "json", "otel_endpoint": f"{away}/otel", "otel_with_org": "true",
         "keep_text_days": 30, "keep_facts_days": 365, "stale_seconds": 2,
     }
@@ -223,6 +227,42 @@ def wrong_requests(http: httpx.Client) -> None:
     with socket.create_connection((http.base_url.host, http.base_url.port)) as raw:  # Not even HTTP
         raw.sendall(f"{MARK} {MARK}\r\n\r\n".encode())
         raw.recv(100)
+
+
+def use_the_factor(address: str, secrets: list) -> None:
+    """Set it up, sign in with it, get it wrong and take it away. `secrets` gets every code, secret and cookie: none may be in a log."""
+    head = {"Origin": address, "X-Dashboard": "1"}
+    owner_name = f"{MARK}-owner"
+
+    def post(browser, path, body, status=200):
+        answer = browser.post(f"/dashboard/api{path}", json=body, headers=head)
+        assert answer.status_code == status, (path, answer.text)
+        secrets.extend(browser.cookies.values())
+        return answer.json()
+
+    with httpx.Client(base_url=address, timeout=30) as browser:
+        post(browser, "/sign-in", {"name": owner_name, "password": PASSWORD})
+        begun = post(browser, "/factor/setup", {"password": PASSWORD})
+        phone = Phone(begun["secret"])
+        secrets.extend([begun["secret"], phone.secret.hex(), str(list(phone.secret))])
+        post(browser, "/factor/confirm", {"code": MARK}, 400)
+        code = phone.code(-1)
+        codes = post(browser, "/factor/confirm", {"code": code})["codes"]
+        secrets.extend([*codes, *(one.replace("-", "") for one in codes), code])
+    with httpx.Client(base_url=address, timeout=30) as browser:
+        assert post(browser, "/sign-in", {"name": owner_name, "password": PASSWORD}) == {"ok": True, "code": True}
+        post(browser, "/sign-in/code", {"code": MARK}, 400)
+        post(browser, "/sign-in/code", {"code": f"{MARK}" * 9}, 422)
+        code = phone.code()
+        secrets.append(code)
+        post(browser, "/sign-in/code", {"code": code})
+        post(browser, "/factor/codes", {"password": PASSWORD, "code": MARK}, 400)
+        post(browser, "/factor/codes", {"password": f"{MARK} wrong password", "code": codes[0]}, 400)
+        new = post(browser, "/factor/codes", {"password": PASSWORD, "code": codes[0]})["codes"]
+        secrets.extend(new)
+        post(browser, "/people/factor/remove", {"name": f"{MARK}-nobody", "password": PASSWORD, "code": new[0]}, 400)
+        post(browser, "/factor/remove", {"password": PASSWORD, "code": new[1], MARK: MARK}, 422)
+        post(browser, "/factor/remove", {"password": PASSWORD, "code": new[1]})
 
 
 def use_the_dashboard(address: str) -> None:
@@ -326,6 +366,8 @@ def test_no_mark_reaches_a_log_line(tmp_path, postgres, own_database):
                 assert added.returncode == 0, added.stderr
                 use_the_app_api(http)
                 wrong_requests(http)
+                secrets: list = []
+                use_the_factor(address, secrets)
                 use_the_dashboard(address)
                 use_control(http)
                 checked = http.post("/v1/alerts/check")
@@ -338,6 +380,11 @@ def test_no_mark_reaches_a_log_line(tmp_path, postgres, own_database):
     said = out.read_text(errors="replace")
     marked = [line[:300] for line in said.splitlines() if MARK in line.lower() and "receive_response_headers.complete" not in line]
     assert not marked, "\n".join(marked[:40])
+    # No code, secret, recovery code or sign-in of the second factor. A code is six digits, so it's looked for on its own
+    assert len(secrets) > 30
+    for one in set(secrets):
+        found = re.search(rf"(?<![0-9A-Za-z]){re.escape(one)}(?![0-9A-Za-z])", said, re.IGNORECASE)
+        assert not found, f"secret number {secrets.index(one)} is in a log"
     # That the paths ran, and that the libraries did write their lines
     assert {"/alert", "/intake/v1/node-events", "/otel/v1/traces"} <= set(server.received), server.received
     assert {("find_order", "app500"), ("find_order", "appslow"), ("check", "unconfirmed"),
@@ -355,6 +402,7 @@ MISTAKES = {
     "dashboard_shows": MARK, "dashboard_url": f"https://{MARK}:{MARK}@host", "control_public_keys": MARK, "control_event_key": MARK,
     "alert_url": f"http://{MARK}.example", "alert_token": f"{MARK} {MARK}", "keep_text_days": MARK, "otel_headers": MARK,
     "client": f"{MARK} client",
+    "dashboard_factor_key": f"{MARK}-not-a-key", "dashboard_factor": MARK,
     "database_url": f"postgresql://{MARK}:{MARK}@127.0.0.1:1/{MARK}",  # Nothing listens there
     "database_url ": f"{MARK}://{MARK}",
     # A password with a sign that would have needed %xx: the rest of it is read as a port

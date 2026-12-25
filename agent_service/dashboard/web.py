@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from agent_service.control import Control
 from agent_service.dashboard import roles
-from agent_service.dashboard.people import FROM_APP, IDLE, WHOLE, People, Person, TooMany, Wrong
+from agent_service.dashboard.people import CODE, FROM_APP, IDLE, WHOLE, People, Person, TooMany, Wrong
 from agent_service.dashboard.redact import run_shown
 from agent_service.dashboard.switching import NotAllowed, change_switch
 from agent_service.dashboard.view import SETTING as VIEW_SETTING, View
@@ -39,6 +39,10 @@ HEADERS = {
 }
 Name = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[^\x00]+$")]  # Postgres can't keep the character 0
 Password = Annotated[str, Field(min_length=1, max_length=200)]
+Code = Annotated[str, Field(min_length=1, max_length=40)]  # Of the second factor, or a recovery code
+# The only requests of somebody who hasn't signed in. Every other route, also a new one, needs a sign-in (`gate`)
+OPEN = frozenset({"/", "/{file}", "/api/hello", "/api/sign-in", "/api/sign-in/code", "/api/join", "/api/enter", "/api/sign-out"})
+SET_UP = frozenset({"/api/me", "/api/factor/setup", "/api/factor/confirm"})  # All that somebody may do who has to set up a second factor first
 RunId = Annotated[str, Field(pattern=api.RUN_ID)]
 Line = Annotated[Optional[int], Query(ge=1, le=2 ** 62)]
 
@@ -50,6 +54,25 @@ class _Body(BaseModel):
 class SignIn(_Body):
     name: Name
     password: Password
+
+
+class SignInCode(_Body):
+    code: Code
+
+
+class Proof(_Body):
+    password: Password
+    code: Code
+
+
+class OnlyPassword(_Body):
+    password: Password
+
+
+class RemoveFactor(_Body):
+    name: Name
+    password: Password
+    code: str = Field("", max_length=40)
 
 
 class Join(_Body):
@@ -103,6 +126,10 @@ class ControlSwitch(_Body):
     decisions: StrictBool = False
 
 
+class SetUpFirst(Exception):
+    """Nothing before a second factor is set up."""
+
+
 def create_dashboard(address: str, service: Callable[[], Service], people: Callable[[], People],
                      control: Callable[[], Optional[Control]], note: str = "") -> FastAPI:
     """`address` is where browsers find the service, such as https://agents.example.com. Requests that change something must come from there."""
@@ -110,9 +137,29 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     secure = origin.startswith("https://")
     # With __Host- the browser sends it only here, only over https, and no other site under the same domain can set it
     cookie = "__Host-multipaas" if secure else "multipaas-local"
-    app = FastAPI(title="Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
+    half = f"{cookie}-code"  # Between the password and the code. It opens nothing
 
     # ---- Who asks
+
+    async def gate(request: Request) -> None:
+        """Before every route: who is this, and may they ask for this at all. What a role may do is checked by `may`."""
+        path = request.scope["route"].path
+        if path in OPEN:
+            return
+        secret = request.cookies.get(cookie)
+        # A page that refreshes by itself isn't somebody using it, so it doesn't keep the sign-in alive
+        person = await people().who(secret, request.headers.get("x-refresh") != "1") if secret else None
+        if person and person["name"].startswith(FROM_APP):  # The setting counts for people who are in already, too
+            most = service().settings.dashboard_from_app
+            person = None if most == "off" else {**person, "role": roles.VIEWER, "see_text": person["see_text"] and person["role"] == roles.VIEWER} \
+                if most == roles.VIEWER else person
+        if not person:
+            raise HTTPException(401, "Sign in first")
+        if person["setup"] and path not in SET_UP:
+            raise SetUpFirst
+        request.state.me = {**person, "rights": frozenset() if person["setup"] else roles.rights(person)}
+
+    app = FastAPI(title="Dashboard", docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(gate)])
 
     @app.middleware("http")
     async def guard(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
@@ -146,6 +193,10 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     async def said_no(_: Request, error: HTTPException) -> JSONResponse:
         return JSONResponse({"error": error.detail}, error.status_code)
 
+    @app.exception_handler(SetUpFirst)
+    async def set_up_first(_: Request, error: SetUpFirst) -> JSONResponse:
+        return JSONResponse({"error": "Set up your second factor first", "setup": True}, 403)
+
     @app.exception_handler(ServiceError)
     async def refused(_: Request, error: ServiceError) -> JSONResponse:
         return JSONResponse({"error": str(error).removeprefix(f"{error.status}: ")}, error.status or 500)
@@ -161,17 +212,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     def view() -> View:
         return View(people(), service().settings.dashboard_shows)
 
-    async def signed_in(request: Request) -> Person:
-        secret = request.cookies.get(cookie)
-        # A page that refreshes by itself isn't somebody using it, so it doesn't keep the sign-in alive
-        person = await people().who(secret, request.headers.get("x-refresh") != "1") if secret else None
-        if person and person["name"].startswith(FROM_APP):  # The setting counts for people who are in already, too
-            most = service().settings.dashboard_from_app
-            person = None if most == "off" else {**person, "role": roles.VIEWER, "see_text": person["see_text"] and person["role"] == roles.VIEWER} \
-                if most == roles.VIEWER else person
-        if not person:
-            raise HTTPException(401, "Sign in first")
-        return {**person, "rights": roles.rights(person)}
+    def signed_in(request: Request) -> Person:
+        return request.state.me
 
     Me = Annotated[Person, Depends(signed_in)]
 
@@ -184,6 +226,22 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     def give(response: Response, secret: str) -> None:
         response.set_cookie(cookie, secret, max_age=int(WHOLE.total_seconds()), path="/", secure=secure, httponly=True, samesite="strict")
+
+    def take(response: Response, name: str) -> None:
+        response.delete_cookie(name, path="/", secure=secure, httponly=True, samesite="strict")
+
+    def step(response: Response, secret: str, code: bool) -> Dict[str, Any]:
+        """After a right password: signed in, or a code is still to come."""
+        if not code:
+            give(response, secret)
+            return {"ok": True}
+        response.set_cookie(half, secret, max_age=int(CODE.total_seconds()), path="/", secure=secure, httponly=True, samesite="strict")
+        return {"ok": True, "code": True}
+
+    def factors() -> People:
+        if not people().factors:
+            raise HTTPException(404, "There is no second factor here")
+        return people()
 
     def _address(request: Request) -> str:
         """Cloud Run adds the caller's address at the end. What comes before it, the caller could have made up."""
@@ -218,14 +276,17 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.post("/api/sign-in")
     async def sign_in(body: SignIn, request: Request, response: Response) -> Dict[str, Any]:
-        secret = await _tried(people().sign_in(body.name, body.password, _address(request)))
-        give(response, secret)
+        return step(response, *await _tried(people().sign_in(body.name, body.password, _address(request))))
+
+    @app.post("/api/sign-in/code")
+    async def sign_in_code(body: SignInCode, request: Request, response: Response) -> Dict[str, Any]:
+        give(response, await _tried(factors().sign_in_code(request.cookies.get(half, ""), body.code, _address(request))))
+        take(response, half)
         return {"ok": True}
 
     @app.post("/api/join")
     async def join(body: Join, response: Response) -> Dict[str, Any]:
-        give(response, await people().join(body.invite, body.password))
-        return {"ok": True}
+        return step(response, *await people().join(body.invite, body.password))
 
     @app.post("/api/enter")
     async def enter(body: Enter, response: Response) -> Dict[str, Any]:
@@ -238,20 +299,45 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     @app.post("/api/sign-out")
     async def sign_out(request: Request, response: Response) -> Dict[str, Any]:
         await people().sign_out(request.cookies.get(cookie, ""))
-        response.delete_cookie(cookie, path="/", secure=secure, httponly=True, samesite="strict")
+        take(response, cookie)
         return {"ok": True}
 
     @app.post("/api/password")
     async def password(body: NewPassword, request: Request, response: Response, me: Me) -> Dict[str, Any]:
-        secret = await _tried(people().new_password(me["name"], body.old, body.new, _address(request)))
+        secret = await _tried(people().new_password(me["name"], body.old, body.new, _address(request), me["coded"]))
         give(response, secret)
         return {"ok": True}
 
     @app.get("/api/me")
     async def who(me: Me) -> Dict[str, Any]:
         own = service()
-        return await view().trim("me", {"name": me["name"], "role": me["role"], "rights": sorted(me["rights"]), "client": own.settings.client, "model": own.settings.model,
-                "release": own.watch.release, "idle_minutes": int(IDLE.total_seconds() / 60)})
+        found: Dict[str, Any] = {"name": me["name"], "role": me["role"], "rights": sorted(me["rights"]), "idle_minutes": int(IDLE.total_seconds() / 60)}
+        if people().factors and not me["name"].startswith(FROM_APP):
+            found["factor"] = {"on": me["factor"], "setup": me["setup"], "left": await people().codes_left(me["name"]) if me["factor"] else 0}
+        if me["setup"]:  # Nothing about the service before that
+            return found
+        return await view().trim("me", {**found, "client": own.settings.client, "model": own.settings.model, "release": own.watch.release})
+
+    # ---- One's own second factor
+
+    @app.post("/api/factor/setup")
+    async def factor_setup(body: OnlyPassword, request: Request, me: Me) -> Dict[str, str]:
+        return await _tried(factors().factor_setup(me["name"], body.password, request.cookies[cookie], _address(request)))
+
+    @app.post("/api/factor/confirm")
+    async def factor_confirm(body: SignInCode, request: Request, response: Response, me: Me) -> Dict[str, Any]:
+        secret, codes = await factors().factor_confirm(me["name"], body.code, request.cookies[cookie])
+        give(response, secret)
+        return {"codes": codes}
+
+    @app.post("/api/factor/codes")
+    async def factor_codes(body: Proof, request: Request, me: Me) -> Dict[str, Any]:
+        return {"codes": await _tried(factors().factor_codes(me["name"], body.password, body.code, _address(request)))}
+
+    @app.post("/api/factor/remove")
+    async def factor_remove(body: Proof, request: Request, me: Me) -> Dict[str, Any]:
+        await _tried(factors().factor_remove_own(me["name"], body.password, body.code, request.cookies[cookie], _address(request)))
+        return {"ok": True}
 
     # ---- Numbers
 
@@ -428,6 +514,11 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     async def invite(body: OnePerson, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
         await people().note(me["name"], "person.invite", body.name)
         return _invitation(await people().invite_again(body.name))
+
+    @app.post("/api/people/factor/remove")
+    async def remove_factor(body: RemoveFactor, request: Request, me: Annotated[Person, may(roles.PEOPLE)]) -> Dict[str, Any]:
+        await _tried(factors().factor_remove(body.name, me["name"], body.password, body.code, _address(request)))
+        return {"ok": True}
 
     @app.get("/api/record", dependencies=[may(roles.RECORD)])
     async def record(before: Line = None) -> Dict[str, Any]:

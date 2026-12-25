@@ -9,6 +9,7 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import asyncpg
 import httpx
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
@@ -475,8 +476,16 @@ asyncio.run(go())
             await c.service.delete_due()
             assert (await c.get(run["id"])).json()["text_deleted_at"] and (await fact(c, run["id"]))["uses"]
 
+    async def drop_newer_tables():
+        connection = await asyncpg.connect(postgres)
+        try:
+            await connection.execute("DROP TABLE IF EXISTS dash_halves, dash_factors")
+        finally:
+            await connection.close()
+
     with tempfile.TemporaryDirectory() as home:
         subprocess.run(["tar", "-x", "-C", home], input=before.stdout, check=True)
+        go(drop_newer_tables())  # They hang on tables that the older version's tests drop, and that it doesn't know of
         old("start")
         go(new())
         old("again")

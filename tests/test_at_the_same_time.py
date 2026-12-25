@@ -76,7 +76,7 @@ def test_an_invitation_used_twice_at_once(postgres):
         async with dashboard(postgres) as client:
             invite = await client.people.add("newbie", "viewer")
             got = await asyncio.gather(client.people.join(invite, PASSWORD), client.people.join(invite, NEW), return_exceptions=True)
-            assert sorted(type(one) for one in got if not isinstance(one, str)) == [Wrong] and len(got) == 2
+            assert sorted(type(one) for one in got if not isinstance(one, tuple)) == [Wrong] and len(got) == 2
     asyncio.run(go())
 
 

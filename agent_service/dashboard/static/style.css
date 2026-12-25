@@ -272,6 +272,9 @@ summary { cursor: pointer; min-height: 40px; padding: 8px 0; }
 .choices h3 { margin-top: 0; }
 
 .person h3 { margin-top: 0; }
+.secret code { font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere; }
+.codes { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 16px; }
+.codes code { white-space: nowrap; }
 
 @media (forced-colors: active) {
   .s0, .s1, .s2, .s3, .s4, .s5 { forced-color-adjust: none; }
