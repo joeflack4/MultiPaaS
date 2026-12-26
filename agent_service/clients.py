@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 from agent_service.config import Settings
 from agent_service.dashboard.view import PARTS
+from agent_service.help import config as help_config
 from multipaas.engine import agents
 from multipaas.engine.settings import Limits
 
@@ -103,6 +104,13 @@ class Alerts(_Strict):
     kind: Literal["chat", "ntfy", "json"] = "chat"
 
 
+class Help(_Strict):
+    """The help assistant (docs/help.md). Its file is in the client's folder."""
+
+    file: _text(r"^[a-z0-9][a-z0-9-]{0,60}\.json$") = "help.json"
+    per_user_per_hour: Optional[int] = Field(None, ge=1, le=100_000)
+
+
 class Traces(_Strict):
     endpoint: Url
     with_org: bool = False
@@ -121,6 +129,7 @@ class Secrets(_Strict):
     CONTROL_PUBLIC_KEYS: Optional[SecretName] = None  # Not secret, but it has the shape of a key
     CONTROL_EVENT_KEY: Optional[SecretName] = None
     OTEL_HEADERS: Optional[SecretName] = None
+    HELP_DATABASE_URL: Optional[SecretName] = None  # Without it, the documents are in the service's own database
 
 
 class Client(_Strict):
@@ -137,6 +146,7 @@ class Client(_Strict):
     control: Optional[Control] = None
     alerts: Optional[Alerts] = None
     traces: Optional[Traces] = None
+    help: Optional[Help] = None
     limits: Limits = Limits()
     secrets: Secrets
 
@@ -172,6 +182,8 @@ class Client(_Strict):
             raise ValueError("two settings can't use the same secret")
         if (self.database == "neon") != ("DATABASE_URL" in given):
             raise ValueError("database neon needs the secret DATABASE_URL, and database none can't have it")
+        if "HELP_DATABASE_URL" in given and not self.help:
+            raise ValueError("the secret HELP_DATABASE_URL needs help")
         return self
 
     def env(self) -> Dict[str, str]:
@@ -182,10 +194,13 @@ class Client(_Strict):
                  (self.control, {name: f"control_{name}" for name in Control.model_fields}),
                  (self.alerts, {"kind": "alert_kind"}),
                  (self.traces, {"endpoint": "otel_endpoint", "with_org": "otel_with_org"}),
+                 (self.help, {"file": "help_file", "per_user_per_hour": "help_per_user_per_hour"}),
                  (self.limits, {name: name for name in Limits.model_fields})]
         for part, names in parts:
             if part is not None:
                 found.update({names[key]: value for key, value in part.model_dump(exclude_unset=True).items() if value is not None})
+        if self.help:  # In the image (_deploy)
+            found["help_file"] = f"/app/{self.help.file}"
         for name in ("backup_models", "dashboard_shows"):
             if isinstance(found.get(name), list):
                 found[name] = ",".join(found[name]) or ("none" if name == "dashboard_shows" else "")
@@ -206,6 +221,7 @@ class _Alone(Settings):
 def _asked_of_the_service(client: Client) -> None:
     made_up = {"APP_KEY": "a" * 40, "PASS_KEY": "p" * 40, "DASHBOARD_FACTOR_KEY": "A" * 43, "DATABASE_URL": "postgresql://u@db.example/d", "MODEL_API_KEY": "k",
                "ALERT_URL": "https://alerts.example/a", "ALERT_TOKEN": "t", "OTEL_HEADERS": "a=b",
+               "HELP_DATABASE_URL": "postgresql://u@db.example/h",
                "CONTROL_PUBLIC_KEYS": json.dumps({"k": "A" * 43}), "CONTROL_EVENT_KEY": json.dumps({"kid": "k", "key": "A" * 43})}
     given = {key.removeprefix("AGENTS_").lower(): value for key, value in client.env().items()}
     given.update({name.lower(): made_up[name] for name in client.secrets.model_dump(exclude_none=True)})
@@ -219,7 +235,7 @@ def _asked_of_the_service(client: Client) -> None:
 def _names(model: Any) -> Iterator[str]:
     for name, field in model.model_fields.items():
         yield name
-    for one in (Model, Dashboard, Control, Alerts, Traces, Limits, Secrets) if model is Client else ():
+    for one in (Model, Dashboard, Control, Alerts, Traces, Help, Limits, Secrets) if model is Client else ():
         yield from _names(one)
 
 
@@ -276,12 +292,34 @@ def _check_folder(folder: Path, client: Client) -> None:
     try:
         _read(folder / "agents.json")
         found = agents.load(folder / "agents.json")
-        if not found or (client.model.name == "mock" and not all(spec.mock for spec in found.values())):
+        if (not found and not client.help) or (client.model.name == "mock" and not all(spec.mock for spec in found.values())):
+            raise ValueError
+        if client.help and not {"help", "help_reply"}.isdisjoint(found):
             raise ValueError
     except Wrong as error:
         raise Wrong(f"agents.json: {error}") from None
     except Exception:  # Whatever it is, its words may hold the file's
         raise Wrong("agents.json is wrong. To see why: python -m agent_service.check") from None
+    if client.help:
+        try:
+            _read(folder / client.help.file)
+            help_config.load(folder / client.help.file)
+            for extra in _help_files(client, folder)[1:]:
+                if extra.is_symlink() or not extra.is_file() or extra.stat().st_size > MOST_BYTES:
+                    raise Wrong("its evaluation has to be an ordinary file, not a link, and not large")
+        except Wrong as error:
+            raise Wrong(f"{client.help.file}: {error}") from None
+        except Exception:
+            raise Wrong(f"{client.help.file} is wrong. To see why: python -m agent_service.check") from None
+
+
+def _help_files(client: Client, folder: Path) -> List[Path]:
+    """The help file, and its evaluation if that is there."""
+    if not client.help:
+        return []
+    file = folder / client.help.file
+    named = help_config.load(file).evaluation
+    return [file, *([folder / named] if named and ((folder / named).exists() or (folder / named).is_symlink()) else [])]
 
 
 def load(path: Path) -> Client:
@@ -370,12 +408,15 @@ def _deploy(one: Found, project: str, region: str, base: str, keep: bool) -> Lis
     name, service = client.client, f"{client.client}-agents"
     host = f"{region}-docker.pkg.dev"
     repo = f"{host}/{project}/{service}"
-    content = base.encode() + b"".join(p.read_bytes() for p in (folder / "agents.json", folder / "extension.py") if p.exists())
+    helping = _help_files(client, folder)
+    content = base.encode() + b"".join(p.read_bytes() for p in (folder / "agents.json", folder / "extension.py", *helping) if p.exists())
     tag = hashlib.sha256(content).hexdigest()[:12]
     image = f"{repo}/node:{tag}"
     dockerfile = [f"FROM {base}", "COPY agents.json /app/agents.json"]
     if (folder / "extension.py").exists():
         dockerfile += ["COPY extension.py /app/extension.py", "ENV AGENTS_EXTENSION=/app/extension.py"]
+    if client.help:
+        dockerfile += [*(f"COPY {one.name} /app/{one.name}" for one in helping), f"ENV AGENTS_HELP_FILE=/app/{client.help.file}"]
     at = ["--project", project, "--region", region]
     settings = json.dumps(client.env(), sort_keys=True)
     secrets = ",".join(f"{key}={value}" for key, value in client.secret_env().items())

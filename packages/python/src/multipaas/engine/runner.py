@@ -6,7 +6,7 @@ import time
 import uuid
 from dataclasses import replace
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence, Tuple
 
 from pydantic_ai import (Agent, ApprovalRequired, ConversationTypeAdapter, DeferredToolRequests, DeferredToolResults, ModelRetry, RunContext,
                          Tool, ToolDenied, ToolOutput)
@@ -15,7 +15,7 @@ from pydantic_ai.exceptions import AgentRunError, FallbackExceptionGroup, ModelA
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, SystemPromptPart, TextPart, UserPromptPart
 
 from multipaas.engine import models, retention, scope
-from multipaas.engine.agents import CHECK, EVIDENCE, FINISH, REFUSED, AgentSpec, ToolSpec
+from multipaas.engine.agents import CHECK, EVIDENCE, FINISH, REFUSED, AgentSpec, ToolSpec, marked
 from multipaas.engine.export import Exporter
 from multipaas.engine.facts import ALREADY, seconds
 from multipaas.engine.calls import NOT_TEXT, ToolCaller, Unknown, action_key, clean
@@ -171,6 +171,7 @@ class Service:
         if settings.keep_text_days and not isinstance(store, retention.Deletes):
             raise ValueError("This store can't delete, so keep_text_days can't be used with it")
         self._model = model
+        self.text_deleted: List[Callable[[List[str]], Awaitable[None]]] = []  # Told which runs' text may just have gone
         self._tasks: Dict[str, asyncio.Task] = {}
         self._built = {name: build(spec) for name, spec in agents.items()}
         self._hosted = None if settings.model == "mock" or model else models.hosted(settings)
@@ -289,6 +290,9 @@ class Service:
         if gone:
             logger.info("The text of %s runs was deleted", gone)
         self.watch.export_made(made)
+        if gone:
+            for told in self.text_deleted:
+                await told(ids)
         return gone
 
     async def close(self) -> None:
@@ -664,14 +668,34 @@ async def _finish(work: Work, outcome: str, answer: str) -> Dict[str, Any]:
     await work.in_scope()
     await work.still_ours(ending=True)
     confirmed = None
+    if outcome in work.spec.success and work.spec.sources and (why := _unsupported(work, answer)):
+        await _refuse(work, outcome, "Refused: the answer doesn't cite what was found", why)
+        raise ModelRetry(f"The work can't end as {outcome}: {why}. Right after each fact, put the id of the passage that it comes from, such as "
+                         f"[S12], using only ids that {work.spec.sources} gave now. Or finish with another outcome")
     if outcome in work.spec.success and work.spec.check:
         check = await _read(work, CHECK, {"outcome": outcome})
         confirmed = check.get("confirmed") is True
         if not confirmed:
             why = str(check.get("detail") or check.get("error") or "")[:500]
-            work.run["refused_claims"] += 1
-            work.step(kind="finish", outcome=outcome, refused=True, rule="Refused: the app's own check doesn't agree", detail=why)
-            await work.save()
+            await _refuse(work, outcome, "Refused: the app's own check doesn't agree", why)
             raise ModelRetry(f"The work can't end as {outcome}: the app's own check doesn't agree. {why} Fix the cause, or finish with another outcome")
     work.step(kind="finish", outcome=outcome, refused=False, rule="Allowed: the app confirmed it" if confirmed else "Allowed")
     return {"outcome": outcome, "answer": NOT_TEXT.sub("", answer)[:8000], "confirmed": confirmed}
+
+
+async def _refuse(work: Work, outcome: str, rule: str, why: str) -> None:
+    work.run["refused_claims"] += 1
+    work.step(kind="finish", outcome=outcome, refused=True, rule=rule, detail=why)
+    await work.save()
+
+
+def _unsupported(work: Work, answer: str) -> Optional[str]:
+    """Why what the answer cites doesn't hold, or None."""
+    given = {passage.get("id") for step in work.run["steps"]
+             if step["kind"] == "tool" and step["tool"] == work.spec.sources and not step["refused"]
+             for passage in step["result"].get("passages") or [] if isinstance(passage, dict)}
+    cited = marked(answer)
+    if not cited:
+        return "it cites nothing"
+    made_up = [id for id in cited if id not in given]
+    return f"it cites {', '.join(made_up[:5])}, which wasn't found" if made_up else None

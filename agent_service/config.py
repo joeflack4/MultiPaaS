@@ -75,6 +75,12 @@ class Settings(EngineSettings, BaseSettings):
     alert_url: Optional[SecretStr] = None
     alert_kind: Literal["chat", "ntfy", "json"] = "chat"
     alert_token: Optional[SecretStr] = None  # Sent as a bearer token
+    # The help assistant (docs/help.md). Off without its file
+    help_file: Optional[Path] = None
+    help_database_url: Optional[SecretStr] = None  # Where the documents are. Without it, the service's own database
+    help_embedding_url: Optional[str] = None  # "mock", or the hosted embedding model
+    help_per_user_per_hour: int = Field(30, ge=1, le=100_000)
+    help_prompt: Literal["1", "2"] = "2"  # help/agents.py
 
     @field_validator("dashboard_url", "control_url", mode="before")
     @classmethod
@@ -109,7 +115,8 @@ class Settings(EngineSettings, BaseSettings):
         parts_named(value)
         return value
 
-    @field_validator("extension", "control_public_keys", "control_node", "control_event_key", "dashboard_factor_key", mode="before")
+    @field_validator("extension", "control_public_keys", "control_node", "control_event_key", "dashboard_factor_key", "help_file",
+                     "help_database_url", "help_embedding_url", mode="before")
     @classmethod
     def _empty(cls, value: Any) -> Any:
         return value or None
@@ -155,6 +162,11 @@ class Settings(EngineSettings, BaseSettings):
             event_key(value.get_secret_value())
         return value
 
+    @field_validator("help_embedding_url")
+    @classmethod
+    def _embedding(cls, value: Optional[str]) -> Optional[str]:
+        return value if value in (None, "mock") else secure_address(value)
+
     @field_validator("tools_url")
     @classmethod
     def _secure(cls, value: str) -> str:
@@ -176,5 +188,7 @@ class Settings(EngineSettings, BaseSettings):
             raise ValueError("events need control_url and control_event_key, and the connection to Control")
         if self.alert_token and not self.alert_url:
             raise ValueError("alert_token needs alert_url")
+        if self.help_file and not self.database_url:
+            raise ValueError("the help assistant needs database_url")
         check_key(self.model, self.model_api_key)
         return self

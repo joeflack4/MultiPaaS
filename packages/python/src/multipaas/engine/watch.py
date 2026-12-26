@@ -32,7 +32,7 @@ def build(name: str, spec: AgentSpec, settings: EngineSettings, rules: Union[int
     whole = spec.model_dump(mode="json", exclude={"mock", "version"})
     parts = {
         "instructions": _hash(whole["instructions"]), "tools": _hash(whole["tools"]),
-        "outcomes": _hash([whole["outcomes"], whole["success"], whole["check"]]), "scope": _hash(whole["scope"]),
+        "outcomes": _hash([whole["outcomes"], whole["success"], whole["check"], *([whole["sources"]] if whole["sources"] else [])]), "scope": _hash(whole["scope"]),
         "model": _hash([settings.model, settings.backup_models, settings.model_url]), "limits": _hash([settings.model_calls_per_run, settings.usd_per_run, rules]),
     }
     return {"agent": name, "build": _hash(parts), "version": spec.version, "model": settings.model, "release": settings.release or "unknown",

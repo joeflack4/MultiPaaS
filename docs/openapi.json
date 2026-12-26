@@ -476,6 +476,661 @@
      }
     }
    }
+  },
+  "/v1/help/config": {
+   "get": {
+    "summary": "What the robot shows",
+    "operationId": "config__v1_help_config_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Config  V1 Help Config Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/help/static/{file}": {
+   "get": {
+    "summary": "The pages' code",
+    "operationId": "static_v1_help_static__file__get",
+    "parameters": [
+     {
+      "name": "file",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "File"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/help/search": {
+   "get": {
+    "summary": "Search the documentation, without a language model",
+    "operationId": "search_v1_help_search_get",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 2000,
+       "title": "Q"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 20,
+       "minimum": 1,
+       "default": 6,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "mode",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "both",
+        "words",
+        "meaning"
+       ],
+       "type": "string",
+       "default": "both",
+       "title": "Mode"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Search V1 Help Search Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/help/articles": {
+   "get": {
+    "summary": "The documentation's pages",
+    "operationId": "articles_v1_help_articles_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Articles V1 Help Articles Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/help/articles/{slug}": {
+   "get": {
+    "summary": "One page",
+    "operationId": "article_v1_help_articles__slug__get",
+    "parameters": [
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Slug"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Article V1 Help Articles  Slug  Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/help/questions": {
+   "post": {
+    "summary": "Ask, or have a reply drafted",
+    "operationId": "ask_v1_help_questions_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "maximum": 120,
+       "minimum": 0,
+       "description": "Seconds to wait for the run to end or need a person. Then it returns what there is",
+       "default": 0,
+       "title": "Wait"
+      },
+      "description": "Seconds to wait for the run to end or need a person. Then it returns what there is"
+     },
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Ask"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Ask V1 Help Questions Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/help/questions/{id}": {
+   "get": {
+    "summary": "One question",
+    "operationId": "one_v1_help_questions__id__get",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{32}$",
+       "title": "Id"
+      }
+     },
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "maximum": 120,
+       "minimum": 0,
+       "description": "Seconds to wait for the run to end or need a person. Then it returns what there is",
+       "default": 0,
+       "title": "Wait"
+      },
+      "description": "Seconds to wait for the run to end or need a person. Then it returns what there is"
+     },
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     },
+     {
+      "name": "X-User-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9_.:@-]{1,120}$"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "If sent, it must be who asked",
+       "title": "X-User-Id"
+      },
+      "description": "If sent, it must be who asked"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response One V1 Help Questions  Id  Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/help/questions/{id}/rating": {
+   "post": {
+    "summary": "Was the answer helpful?",
+    "operationId": "rate_v1_help_questions__id__rating_post",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{32}$",
+       "title": "Id"
+      }
+     },
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     },
+     {
+      "name": "X-User-Id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "^[A-Za-z0-9_.:@-]{1,120}$"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "If sent, it must be who asked",
+       "title": "X-User-Id"
+      },
+      "description": "If sent, it must be who asked"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Rating"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Rate V1 Help Questions  Id  Rating Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/help/questions/{id}/decision": {
+   "post": {
+    "summary": "What a person did with a draft",
+    "operationId": "decide_v1_help_questions__id__decision_post",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{32}$",
+       "title": "Id"
+      }
+     },
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Decision"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Decide V1 Help Questions  Id  Decision Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/help/report": {
+   "get": {
+    "summary": "How the help went",
+    "operationId": "report_v1_help_report_get",
+    "parameters": [
+     {
+      "name": "days",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 365,
+       "minimum": 1,
+       "default": 30,
+       "title": "Days"
+      }
+     },
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Report V1 Help Report Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/help/unanswered/close": {
+   "post": {
+    "summary": "These are covered now, or not for us",
+    "operationId": "close_v1_help_unanswered_close_post",
+    "parameters": [
+     {
+      "name": "X-Org-Id",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+       "description": "The company. The app takes it from its own session, never from a browser",
+       "title": "X-Org-Id"
+      },
+      "description": "The company. The app takes it from its own session, never from a browser"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Close"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "integer"
+         },
+         "title": "Response Close V1 Help Unanswered Close Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/help/docs": {
+   "get": {
+    "summary": "Which documents are there",
+    "operationId": "status_v1_help_docs_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Status V1 Help Docs Get"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "summary": "Replace the documents",
+    "operationId": "sync_v1_help_docs_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Documents"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "type": "object",
+         "title": "Response Sync V1 Help Docs Put"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -548,6 +1203,55 @@
     ],
     "title": "Approval"
    },
+   "Ask": {
+    "properties": {
+     "request_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+      "title": "Request Id",
+      "description": "Made by the app. Sending the same one again returns the same question, and asks nothing"
+     },
+     "user_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:@-]{1,120}$",
+      "title": "User Id",
+      "description": "Who asks. The app has checked this"
+     },
+     "question": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Question"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "answer",
+       "reply"
+      ],
+      "title": "Kind",
+      "default": "answer"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/Turn"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "title": "History",
+      "description": "As for a run: at most 20 messages and 24000 characters",
+      "default": []
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "request_id",
+     "user_id",
+     "question"
+    ],
+    "title": "Ask"
+   },
    "Checked": {
     "properties": {
      "found": {
@@ -582,6 +1286,34 @@
      "not_sent"
     ],
     "title": "Checked"
+   },
+   "Close": {
+    "properties": {
+     "ids": {
+      "items": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{32}$"
+      },
+      "type": "array",
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Ids"
+     },
+     "by": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+      "title": "By"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "ids",
+     "by"
+    ],
+    "title": "Close"
    },
    "DashboardLink": {
     "properties": {
@@ -655,6 +1387,45 @@
     ],
     "title": "Decide"
    },
+   "Decision": {
+    "properties": {
+     "decision": {
+      "type": "string",
+      "enum": [
+       "used",
+       "edited",
+       "discarded"
+      ],
+      "title": "Decision"
+     },
+     "text": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 16000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Text"
+     },
+     "by": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+      "title": "By"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "decision",
+     "by"
+    ],
+    "title": "Decision"
+   },
    "DeleteRuns": {
     "properties": {
      "user_id": {
@@ -702,6 +1473,51 @@
      "deleted"
     ],
     "title": "Deleted"
+   },
+   "Documents": {
+    "properties": {
+     "revision": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Revision"
+     },
+     "section_url": {
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^(\\{url\\}|/|https://)[^\\x00-\\x20\\x7f]*$",
+      "title": "Section Url"
+     },
+     "image_url": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300,
+        "pattern": "^(/|https://)[^\\x00-\\x20\\x7f]*$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Url"
+     },
+     "pages": {
+      "items": {
+       "$ref": "#/components/schemas/Page"
+      },
+      "type": "array",
+      "maxItems": 2000,
+      "title": "Pages"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "revision",
+     "section_url",
+     "pages"
+    ],
+    "title": "Documents"
    },
    "Fact": {
     "properties": {
@@ -780,6 +1596,77 @@
      "tries"
     ],
     "title": "NotSent"
+   },
+   "Page": {
+    "properties": {
+     "slug": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x20\\x7f#?\\\\][^\\x00-\\x1f\\x7f#?\\\\]*$",
+      "title": "Slug"
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Title"
+     },
+     "url": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 1,
+      "pattern": "^(/|#|https?://)[^\\x00-\\x20\\x7f]*$",
+      "title": "Url"
+     },
+     "markdown": {
+      "type": "string",
+      "maxLength": 1000000,
+      "title": "Markdown"
+     },
+     "parent": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Parent"
+     },
+     "position": {
+      "type": "integer",
+      "maximum": 1000000.0,
+      "minimum": -1000000.0,
+      "title": "Position",
+      "default": 0
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "slug",
+     "title",
+     "url",
+     "markdown"
+    ],
+    "title": "Page"
+   },
+   "Rating": {
+    "properties": {
+     "helpful": {
+      "type": "boolean",
+      "title": "Helpful"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "helpful"
+    ],
+    "title": "Rating"
    },
    "RunView": {
     "properties": {
