@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Benchtop (demo of the help assistant)</title>
+  <link rel="icon" href="/images/floor-plan.svg">
+  <link rel="stylesheet" href="/demo.css">
+  <script type="module" src="/api/help/static/widget.js"></script>
+  <script type="module" src="/api/help/static/desk.js"></script>
+  <script type="module" src="/api/help/static/pages.js"></script>
+  <script type="module" src="/demo.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <strong>Benchtop</strong>
+    <nav aria-label="Main">
+      <a href="#home">Bookings</a>
+      <a href="#help">Help</a>
+      <a href="#desk">Help desk</a>
+    </nav>
+    <label>Theme
+      <select id="theme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
+    </label>
+  </header>
+  <main>
+    <section id="home">
+      <h1>Your bookings</h1>
+      <p class="sub">A made-up app, to try the help assistant in. All data is invented.</p>
+      <ul class="bookings">
+        <li><b>Wood bench 4</b><span>Tuesday, 18:00 to 20:00</span></li>
+        <li><b>Metal bench 1</b><span>Saturday, 10:00 to 12:00</span></li>
+        <li><b>Electronics bench 2</b><span>Sunday, 14:00 to 16:00</span></li>
+      </ul>
+      <p><a href="/members">Members page (a full page load: the chat stays)</a></p>
+      <fieldset>
+        <legend>Settings</legend>
+        <label><input type="checkbox" id="assistant" checked> Show the help assistant</label>
+      </fieldset>
+      <p class="sub">Try asking: "refund to the moon" (not covered), "write a poem" (refused), "break" (failed), "slow" (takes a while), "busy" (too many), "forever" (times out).</p>
+    </section>
+    <section id="help" hidden><multipaas-help-pages></multipaas-help-pages></section>
+    <section id="desk" hidden><multipaas-help-desk staff="Sam Okafor"></multipaas-help-desk></section>
+  </main>
+</body>
+</html>

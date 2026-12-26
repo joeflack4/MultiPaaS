@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from openai import AsyncOpenAI
 from pydantic_ai.exceptions import ModelAPIError
-from pydantic_ai.messages import ModelRequest, ModelResponse, RetryPromptPart, ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import ModelRequest, ModelResponse, RetryPromptPart, ToolCallPart, ToolReturnPart, UserPromptPart
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.models.openai import OpenAIChatModel
@@ -76,7 +76,10 @@ def hosted(settings: Settings):
 
 
 def mock(spec: AgentSpec) -> FunctionModel:
-    """Follows the steps in the agent's file. If one fails, it hands the work over."""
+    """Follows the steps in the agent's file. If one fails, it hands the work over.
+
+    In a step's arguments, {message} is what the user wrote. In the answer, {source} is the first id of a passage that a tool gave: without
+    one it hands the work over."""
     if not spec.mock:
         raise ValueError("The mock model needs a mock part in the agent's file")
 
@@ -88,14 +91,35 @@ def mock(spec: AgentSpec) -> FunctionModel:
         refused = any(isinstance(part, RetryPromptPart) or isinstance(part, ToolReturnPart) and part.tool_name == FINISH
                       for message in messages if isinstance(message, ModelRequest) for part in message.parts)
         if failed or refused:
-            other = next(o for o in spec.outcomes if o not in spec.success)
-            return _call(FINISH, {"outcome": other, "answer": "[Sample answer] I couldn't finish this, so a person should look at it."})
+            return _give_up(spec)
         if len(returned) < len(spec.mock.steps):
             step = spec.mock.steps[len(returned)]
-            return _call(step.tool, step.arguments)
-        return _call(FINISH, {"outcome": spec.mock.outcome, "answer": f"[Sample answer] {spec.mock.answer}"})
+            said = [part.content for message in messages if isinstance(message, ModelRequest) for part in message.parts
+                    if isinstance(part, UserPromptPart) and isinstance(part.content, str)]
+            return _call(step.tool, {name: value.replace("{message}", said[-1][:300]) if isinstance(value, str) and said else value
+                                     for name, value in step.arguments.items()})
+        text = spec.mock.answer
+        if "{source}" in text:
+            found = next((id for part in returned if (id := _first_passage(part.content))), None)
+            if not found:
+                return _give_up(spec)
+            text = text.replace("{source}", found)
+        return _call(FINISH, {"outcome": spec.mock.outcome, "answer": f"[Sample answer] {text}"})
 
     return FunctionModel(answer, model_name="mock")
+
+
+def _give_up(spec: AgentSpec) -> ModelResponse:
+    other = next(o for o in spec.outcomes if o not in spec.success)
+    return _call(FINISH, {"outcome": other, "answer": "[Sample answer] I couldn't finish this, so a person should look at it."})
+
+
+def _first_passage(content: Any) -> Optional[str]:
+    try:
+        content = json.loads(content) if isinstance(content, str) else content
+        return str(content["passages"][0]["id"])
+    except (ValueError, TypeError, KeyError, IndexError):
+        return None
 
 
 def _is_error(content: Any) -> bool:

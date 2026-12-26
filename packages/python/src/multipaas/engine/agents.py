@@ -1,5 +1,6 @@
 """What a client's agents are: instructions, tools and rules. They come from one file, never from a request."""
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
@@ -10,6 +11,12 @@ FINISH = "finish"
 REFUSED = "refused"  # The outcome when a message doesn't belong with the agent
 CHECK, EVIDENCE = "check", "evidence"  # What we ask the app ourselves. The model never sees these
 NAME = r"^[a-z][a-z0-9_]{0,60}$"
+MARKS = re.compile(r"\[\s*(S\d+(?:\s*[,;]\s*S\d+)*)\s*\]")  # What an answer cites: [S12], [S1, S2]
+
+
+def marked(text: str) -> List[str]:
+    """The ids that a text cites, each once, in the order that they first appear."""
+    return list(dict.fromkeys(id for marks in MARKS.findall(text) for id in re.findall(r"S\d+", marks)))
 
 
 class _Strict(BaseModel):
@@ -73,6 +80,8 @@ class AgentSpec(_Strict):
     success: List[str] = ["done"]  # Outcomes that say the work was done
     check: bool = False  # Ask the app whether it really was, before a success is accepted
     scope: Optional[ScopeSpec] = None
+    # A read tool that gives {"passages": [{"id": "S12", ...}]}. A success must cite at least one of them, and nothing else
+    sources: Optional[str] = None
     mock: Optional[Mock] = None
 
     @model_validator(mode="after")
@@ -86,6 +95,8 @@ class AgentSpec(_Strict):
             raise ValueError("success must be some of the outcomes")
         if set(self.outcomes) == set(self.success):
             raise ValueError("an agent needs an outcome for when it couldn't do the work")
+        if self.sources and not ((tool := self.tool(self.sources)) and not tool.changes):
+            raise ValueError("sources has to name one of the tools that only read")
         return self
 
     def tool(self, name: str) -> Optional[ToolSpec]:

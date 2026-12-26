@@ -107,3 +107,24 @@ def own_database(postgres):
     asyncio.run(run(f"CREATE DATABASE {name}"))
     yield postgres.rsplit("/", 1)[0] + f"/{name}"
     asyncio.run(run(f"DROP DATABASE {name} WITH (FORCE)"))
+
+
+@pytest.fixture
+def vectors(postgres, request):
+    """A new, empty database on a server that has pgvector, for the help assistant."""
+    import asyncio
+
+    import asyncpg
+
+    async def has() -> bool:
+        connection = await asyncpg.connect(postgres)
+        try:
+            return bool(await connection.fetchval("SELECT 1 FROM pg_available_extensions WHERE name = 'vector'"))
+        finally:
+            await connection.close()
+
+    if not asyncio.run(has()):
+        if os.environ.get("REQUIRE_POSTGRES"):
+            pytest.fail("pgvector is needed here (image pgvector/pgvector:pg17)")
+        pytest.skip("pgvector isn't installed")
+    return request.getfixturevalue("own_database")

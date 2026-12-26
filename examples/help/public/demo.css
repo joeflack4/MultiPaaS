@@ -1,0 +1,18 @@
+:root { color-scheme: light dark; --page: #f7f7f5; --card: #fff; --text: #1b1d21; --soft: #5a616b; --line: #e2e2de; --link: #2c5f4a; }
+@media (prefers-color-scheme: dark) { :root { --page: #101115; --card: #181a20; --text: #eceef3; --soft: #a9b1be; --line: #2d3139; --link: #8fd0b4; } }
+:root[data-theme="light"] { color-scheme: light; --page: #f7f7f5; --card: #fff; --text: #1b1d21; --soft: #5a616b; --line: #e2e2de; --link: #2c5f4a; }
+:root[data-theme="dark"] { color-scheme: dark; --page: #101115; --card: #181a20; --text: #eceef3; --soft: #a9b1be; --line: #2d3139; --link: #8fd0b4; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--link); }
+.bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 22px; padding: 12px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+.bar nav { display: flex; flex: 1; gap: 16px; }
+.bar nav a { text-decoration: none; font-weight: 550; }
+main { max-width: 1060px; margin: 0 auto; padding: 28px 20px 110px; }
+h1 { margin: 0; font-size: 26px; }
+.sub { color: var(--soft); font-size: 14px; }
+.bookings { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding: 0; list-style: none; }
+.bookings li { display: grid; gap: 2px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.bookings span { color: var(--soft); }
+fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; }

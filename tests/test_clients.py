@@ -62,6 +62,7 @@ def test_every_setting_of_the_service_has_its_place():
     """A new one has to be added to the files too, or named here with why not."""
     full = file(model={"name": "m", "url": "https://models.example/v1", "backups": ["n", "o"], "seconds": 30},
                 dashboard={"url": "https://a.example", "note": "n", "shows": ["tokens", "limit"], "from_app": "viewer", "factor": "required"},
+                help={"file": "help.json", "per_user_per_hour": 5},
                 control={"node": "n1", "connection": "read", "url": "https://control.example"}, alerts={"kind": "ntfy"},
                 traces={"endpoint": "https://otel.example", "with_org": True},
                 limits={"model_calls_per_run": 3, "usd_per_run": 0.01, "usd_per_day": 1, "usd_per_day_per_company": 1, "runs_per_minute": 2,
@@ -71,7 +72,9 @@ def test_every_setting_of_the_service_has_its_place():
     client = clients.Client.model_validate(full, strict=True)
     clients._asked_of_the_service(client)
     env = {**client.env(), **client.secret_env()}
-    ours = {f"AGENTS_{name.upper()}" for name in Settings.model_fields} - {"AGENTS_AGENTS_FILE", "AGENTS_EXTENSION", "AGENTS_RELEASE"}
+    ours = {f"AGENTS_{name.upper()}" for name in Settings.model_fields} - {
+        "AGENTS_AGENTS_FILE", "AGENTS_EXTENSION", "AGENTS_RELEASE",
+        "AGENTS_HELP_PROMPT", "AGENTS_HELP_EMBEDDING_URL"}  # For evaluations and tests: a client runs what is the default
     assert set(env) == ours
     assert env["AGENTS_BACKUP_MODELS"] == "n,o" and env["AGENTS_DASHBOARD_SHOWS"] == "tokens,limit" and env["AGENTS_OTEL_WITH_ORG"] == "true"
     # And the service reads them as they are

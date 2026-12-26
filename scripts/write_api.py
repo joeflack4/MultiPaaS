@@ -9,7 +9,9 @@ from agent_service.config import Settings
 
 
 def api() -> dict:
-    app = create_app(Settings(client="example", agents_file=Path("none"), tools_url="https://app.example/tools", app_key="a" * 32, pass_key="b" * 32))
+    # With the help assistant on, so that its routes are there too. No file is read and no database opened
+    app = create_app(Settings(client="example", agents_file=Path("none"), tools_url="https://app.example/tools", app_key="a" * 32, pass_key="b" * 32,
+                              help_file=Path("none"), database_url="postgresql://app@db.example/app"))
     schema = get_openapi(title=app.title, version=app.version, routes=app.routes)
     schema["components"]["securitySchemes"] = {"appKey": {"type": "http", "scheme": "bearer"}}
     schema["security"] = [{"appKey": []}]
