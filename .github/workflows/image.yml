@@ -1,20 +1,35 @@
-# After each change on main: test it, then publish the image that clients build on, and deploy our own demo. No client's copy changes.
+# Publishes main as the image that clients build on, and deploys our own demo. No client's copy changes.
+# Started by hand only, after Joe's yes (docs/releasing.md): a merge deploys nothing.
 name: Image
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["**.md", "docs/**", "trials/**", "packages/node/**"]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: image
 jobs:
+  # The merge tested this commit already, if it changed code
+  tested:
+    if: github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: read }
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          set -euo pipefail
+          PASSED="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq '.total_count > 0')"
+          echo "passed=$PASSED" | tee -a "$GITHUB_OUTPUT"
   ci:
+    needs: tested
+    if: needs.tested.outputs.passed != 'true'
     uses: ./.github/workflows/ci.yml
   publish:
-    needs: ci
-    if: vars.GCP_PROJECT_ID != ''
+    needs: [tested, ci]
+    if: "!cancelled() && needs.tested.result == 'success' && (needs.tested.outputs.passed == 'true' || needs.ci.result == 'success')"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

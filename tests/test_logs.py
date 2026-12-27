@@ -20,6 +20,7 @@ from pathlib import Path
 import asyncpg
 import httpx
 import jwt
+import pytest
 
 from tests.helpers import APP_KEY, PASS_KEY, SHOP
 from tests.test_control import EVENTS, mint
@@ -412,13 +413,11 @@ MISTAKES = {
 }
 
 
-def test_a_mistake_in_the_settings_stops_the_start_without_showing_the_value(tmp_path):
-    shown = {}
-    for name, value in MISTAKES.items():
-        env = environment(tmp_path, "", "http://127.0.0.1:1", free_port())
-        env[f"AGENTS_{name.strip().upper()}"] = value
-        done = subprocess.run([sys.executable, "-W", "ignore", "-c", LAUNCH], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
-        assert done.returncode != 0, name
-        if lines := [line[:300] for line in (done.stdout + done.stderr).splitlines() if MARK in line.lower()]:
-            shown[name] = lines
-    assert not shown, json.dumps(shown, indent=1)
+@pytest.mark.parametrize("name", MISTAKES)
+def test_a_mistake_in_the_settings_stops_the_start_without_showing_the_value(tmp_path, name):
+    env = environment(tmp_path, "", "http://127.0.0.1:1", free_port())
+    env[f"AGENTS_{name.strip().upper()}"] = MISTAKES[name]
+    done = subprocess.run([sys.executable, "-W", "ignore", "-c", LAUNCH], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode != 0
+    shown = [line[:300] for line in (done.stdout + done.stderr).splitlines() if MARK in line.lower()]
+    assert not shown, "\n".join(shown)

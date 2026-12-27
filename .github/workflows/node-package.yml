@@ -1,10 +1,9 @@
 name: Node package
 on:
-  pull_request:
-    paths: ["packages/node/**", "contract/**", ".github/workflows/node-package.yml"]
   push:
     branches: [main]
     paths: ["packages/node/**", "contract/**", ".github/workflows/node-package.yml"]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

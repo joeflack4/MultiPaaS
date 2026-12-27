@@ -37,7 +37,7 @@ Then open http://127.0.0.1:3200. It uses a mock model, so it costs nothing. The 
 ## Tests
 
 ```bash
-.venv/bin/python -m pytest -q tests
+.venv/bin/python -m pytest -q -n 4 --dist worksteal tests   # About a minute. Without -n and --dist: one after the other
 ```
 
 They run twice: with runs kept in memory, and in Postgres if it's installed. The engine that they test is in
@@ -45,6 +45,7 @@ They run twice: with runs kept in memory, and in Postgres if it's installed. The
 
 ## More
 
+- [Tests and deploys](docs/releasing.md): what runs when, and what to run yourself before a merge
 - [Using it from an app](docs/api.md)
 - [The dashboard](docs/dashboard.md): sign-in, roles, pausing agents
 - [Metrics](docs/metrics.md), and [evaluations](docs/evaluations.md)

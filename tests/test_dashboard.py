@@ -1,5 +1,6 @@
 """The dashboard: who gets in, what each role may do, and that all of it is on record. Needs Postgres."""
 import asyncio
+import hashlib
 import json
 import re
 from contextlib import asynccontextmanager
@@ -9,7 +10,7 @@ import httpx
 import pytest
 
 from agent_service.config import Settings
-from agent_service.dashboard import roles
+from agent_service.dashboard import people as people_module, roles
 from agent_service.dashboard.people import People, Wrong, check_password
 from agent_service.dashboard.redact import run_shown
 from tests.helpers import APP_KEY, DONE, FIND, GIVE_UP, REFUND, running, says, settings
@@ -279,6 +280,17 @@ def test_invitations_work_once(postgres):
             await client.who["olga"].post("/people/invite", {"name": "nina"})
             assert (await nina.get("/me")).status_code == 401
     asyncio.run(go())
+
+
+@pytest.mark.real_hashing
+def test_a_password_is_hashed_as_strongly_as_it_should_be():
+    """The other tests hash with less work (conftest.py), so nothing else would notice if this went down."""
+    assert (people_module.N, people_module.R, people_module.P) == (2 ** 15, 8, 1)
+    saved = asyncio.run(people_module._hash("a long password"))
+    kind, work, salt, value = saved.split("$")
+    assert (kind, work) == ("scrypt", str(2 ** 15))
+    assert value == hashlib.scrypt(b"a long password", salt=bytes.fromhex(salt), n=2 ** 15, r=8, p=1, maxmem=64 * 1024 * 1024).hex()
+    assert asyncio.run(people_module._fits("a long password", saved)) and not asyncio.run(people_module._fits("another password", saved))
 
 
 def test_passwords():

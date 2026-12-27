@@ -869,6 +869,7 @@ def test_the_command_line_removes_the_last_owners(postgres):
 BEFORE = "c634dbd"  # The version before the second factor
 
 
+@pytest.mark.real_hashing  # The older version hashes for itself
 def test_from_the_version_before_and_back(postgres, tmp_path):
     """The older version's own tables, filled by it. Then this one, with nothing new set. Then the older one again."""
     archive = subprocess.run(["git", "-C", ROOT, "archive", BEFORE, "packages/python/src", "agent_service"], capture_output=True)
