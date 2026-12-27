@@ -3,6 +3,8 @@
 People open their [dashboard](dashboard.md) with their company account, through OpenID Connect or SAML. The company's own groups decide who is viewer, operator or owner. Each quarter
 an owner confirms or removes everybody who may get in. **Both are off unless they are switched on, for each client by itself.** Passwords keep working.
 
+**Video, 3 minutes:** [jf4.dev/company-sign-in-video](https://jf4.dev/company-sign-in-video). Both ways in, a role that changes with a group, and an access review.
+
 ```mermaid
 sequenceDiagram
     participant B as Person's browser
