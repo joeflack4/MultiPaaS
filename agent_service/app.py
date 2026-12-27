@@ -16,6 +16,7 @@ from agent_service.alerts import Alerts, Checked
 from agent_service.config import Settings
 from agent_service.control import Control, create_control_api
 from agent_service.dashboard.people import ENTER, People, Wrong
+from agent_service.dashboard.reviews import Reviews
 from agent_service.dashboard.roles import OPERATOR, VIEWER
 from agent_service.dashboard.web import create_dashboard
 from agent_service.help.web import Help, help_routes
@@ -72,6 +73,8 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
         if settings.dashboard_url:
             app.state.people = People(own.store._pool, settings.factor_key(), settings.dashboard_factor == "required", settings.client)
             await app.state.people.open()
+            app.state.reviews = Reviews(app.state.people, settings.dashboard_reviews == "quarterly")
+            await app.state.reviews.open()
             if not app.state.people.can_set_up and (enrolled := await app.state.people.factors_saved()):
                 logger.error("%s people have a second factor, but dashboard_factor_key isn't set: they are still asked for a code, and only "
                              "their recovery codes work", enrolled)
@@ -207,7 +210,8 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
         app.include_router(help_routes(running, Org, Wait))
     if settings.dashboard_url:
         app.mount("/dashboard", create_dashboard(settings.dashboard_url, lambda: app.state.service, lambda: app.state.people,
-                                                 lambda: getattr(app.state, "control", None), settings.dashboard_note))
+                                                 lambda: getattr(app.state, "control", None), settings.dashboard_note,
+                                                 lambda: getattr(app.state, "reviews", None)))
     if settings.control_node:
         app.mount("/control", create_control_api(lambda: app.state.control))
     return app

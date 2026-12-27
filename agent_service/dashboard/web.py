@@ -16,6 +16,7 @@ from agent_service.control import Control
 from agent_service.dashboard import roles
 from agent_service.dashboard.people import CODE, FROM_APP, IDLE, WHOLE, People, Person, TooMany, Wrong
 from agent_service.dashboard.redact import run_shown
+from agent_service.dashboard.reviews import Reviews, review_routes
 from agent_service.dashboard.switching import NotAllowed, change_switch
 from agent_service.dashboard.view import SETTING as VIEW_SETTING, View
 from multipaas.engine import api, facts, report
@@ -141,7 +142,7 @@ class NoSockets:
 
 
 def create_dashboard(address: str, service: Callable[[], Service], people: Callable[[], People],
-                     control: Callable[[], Optional[Control]], note: str = "") -> FastAPI:
+                     control: Callable[[], Optional[Control]], note: str = "", reviews: Callable[[], Optional[Reviews]] = lambda: None) -> FastAPI:
     """`address` is where browsers find the service, such as https://agents.example.com. Requests that change something must come from there."""
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(address))
     secure = origin.startswith("https://")
@@ -332,6 +333,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             found["factor"] = {"on": me["factor"], "setup": me["setup"], "left": await people().codes_left(me["name"])}
         if me["setup"]:  # Nothing about the service before that
             return found
+        if roles.PEOPLE in me["rights"] and (quarterly := reviews()) and quarterly.on:
+            found["review"] = await quarterly.brief()
         return await view().trim("me", {**found, "client": own.settings.client, "model": own.settings.model, "release": own.watch.release})
 
     # ---- One's own second factor
@@ -543,6 +546,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             if line["action"] == VIEW_SETTING:  # That it was changed, and by whom. Not what is hidden, nor why
                 line["detail"] = {}
         return {"lines": lines, "broken": await people().broken() if before is None else None}
+
+    review_routes(app, may, reviews)  # Access reviews (reviews.py)
 
     # ---- MultiPaaS Control. The browser's address stays /api/node
 
