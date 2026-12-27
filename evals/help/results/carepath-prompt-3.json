@@ -1,11 +1,11 @@
 {
  "name": "carepath",
- "at": "2026-12-27T00:06:10+00:00",
+ "at": "2026-12-27T00:36:18+00:00",
  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
  "prompt": "3",
  "mode": "both",
  "embedder": "BAAI/bge-small-en-v1.5",
- "usd": 0.00904464,
+ "usd": 0.01274059,
  "retrieval": {
   "both": {
    "hit1": 0.5769,
@@ -30,7 +30,7 @@
   }
  },
  "evaluation": {
-  "at": "2026-12-27T00:06:10+00:00",
+  "at": "2026-12-27T00:36:18+00:00",
   "cases": 37,
   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
   "prompt": "3",
@@ -93,7 +93,7 @@
    },
    {
     "name": "Expected facts present",
-    "value": 0.9545,
+    "value": 1.0,
     "of": 22,
     "about": "The answer holds the expected facts",
     "unit": "share"
@@ -114,14 +114,14 @@
    },
    {
     "name": "Cost",
-    "value": 0.00904464,
+    "value": 0.01274059,
     "of": 37,
     "about": "All answers and the judging together",
     "unit": "usd"
    },
    {
     "name": "Median time",
-    "value": 2.63,
+    "value": 2.453,
     "of": 37,
     "about": "For one answer",
     "unit": "seconds"
@@ -139,7 +139,7 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "There is no account to make and no password — the first page just asks who you want to be [1]. Choose **Sign in as admin** to land on Home with the first patient open [2], or choose **Sign in as a patient**, pick a name from the list, and you're signed in at once [3].",
+   "answer": "There is no account to make and no password — the first page just asks who you want to be [1]. Choose **Sign in as admin** to land on Home with the first patient open [2], or choose **Sign in as a patient** and pick a name from the list to be signed in at once [3].",
    "cited": [
     "signing-in#signing-in-and-out",
     "signing-in#sign-in-as-admin",
@@ -147,8 +147,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00016176,
-   "seconds": 1.683,
+   "usd": 0.00026962,
+   "seconds": 2.367,
    "why": null,
    "page_right": true,
    "grounded": "yes"
@@ -163,20 +163,19 @@
     "meaning": 2
    },
    "outcome": "answered",
-   "answer": "As a patient you don't switch accounts inside the app: the first page asks who you want to be, and you choose **Sign in as a patient**, then pick a name from the list of patients (with their name and age) to be signed in at once [1][2]. Only the admin has a patient dropdown at the right end of the tabs to change whose record is shown [3][4].",
+   "answer": "Only the admin can switch between patients: choose the patient dropdown at the right end of the tabs, then pick a name or type part of one in **Search patients** to shorten the list — the page changes at once [1]. Your choice stays as you move between Home, Chat, Labs and Charts [1].\n\nAs a patient there is no patient dropdown — you only see your own record [2]. To be a different patient, sign out and choose **Sign in as a patient** again, then pick a name from the list [3].",
    "cited": [
-    "signing-in#signing-in-and-out",
-    "signing-in#sign-in-as-a-patient",
+    "admin#choosing-a-patient",
     "guide#two-ways-to-use-it",
-    "admin#choosing-a-patient"
+    "signing-in#sign-in-as-a-patient"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00023233,
-   "seconds": 2.644,
+   "usd": 0.00049027,
+   "seconds": 2.453,
    "why": null,
    "page_right": true,
-   "words_right": false,
+   "words_right": true,
    "grounded": "yes"
   },
   {
@@ -189,14 +188,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "If you leave the app for several hours, you're signed out automatically, and the first page then says that your session has ended — just sign in again [1]. You can also be signed out by choosing **Sign out** at the top right [1].",
+   "answer": "If you leave the app for several hours, you're signed out automatically, and the first page then says that your session has ended — just sign in again [1]. You can also sign out yourself with the **Sign out** button at the top right [1].",
    "cited": [
     "signing-in#sign-out-or-switch-to-someone-else"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00023924,
-   "seconds": 1.865,
+   "usd": 0.00042328,
+   "seconds": 2.643,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -212,15 +211,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "A percentile compares a child with others of the same age and sex. \"59th percentile\" for height means taller than about 59 out of 100 [1]. The 50th percentile is the darker middle curve on the growth chart: half of children are above it and half below [2].",
+   "answer": "A percentile compares a child with others of the same age and sex [1]. \"59th percentile\" for height means the child is taller than about 59 out of 100 [1]. The 50th percentile is the darker middle curve on the growth chart: half of children are above it and half below [2].",
    "cited": [
     "home#key-numbers",
     "home#growth-chart"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00013125,
-   "seconds": 1.705,
+   "usd": 0.00034689,
+   "seconds": 3.286,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -236,14 +235,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "On the lab results graph, triangles mark results that fall outside the reference range: in red, ▲ means high and ▼ means low [1].",
+   "answer": "On a lab test graph, red triangles mark results outside the reference range: ▲ means high and ▼ means low [1].",
    "cited": [
     "home#lab-results"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00014674,
-   "seconds": 5.878,
+   "usd": 0.00052817,
+   "seconds": 3.511,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -265,8 +264,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 8.894e-05,
-   "seconds": 1.451,
+   "usd": 0.00013363,
+   "seconds": 1.917,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -282,14 +281,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "The hollow dot means the lab corrected that result after sending it: the graph shows the first value as a hollow dot marked \"before correction,\" and Mateo Rivera's potassium is the example given [1]. The table under the graph also shows whether each result was corrected [1].",
+   "answer": "The hollow dot means the result was corrected: sometimes a lab changes a result after sending it, and the graph then shows the first value as a hollow dot marked \"before correction\" [1]. Mateo Rivera's potassium is the example given for this [1].",
    "cited": [
     "home#lab-results"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00028067,
-   "seconds": 1.737,
+   "usd": 0.00025703,
+   "seconds": 2.362,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -305,15 +304,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "No — you can't book or change an appointment in the app [1]. You can ask in Chat and pass the request on to the clinic's staff [1]; the chat itself can't book anything, so ask the clinic about appointments [2].",
+   "answer": "No — you can't book or change an appointment in the app [1]. You can ask in Chat and pass the request on to the clinic's staff [1], and the chat itself can't book anything, so ask the clinic about appointments [2].",
    "cited": [
     "home#timeline",
     "chat#what-you-can-ask"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00026293,
-   "seconds": 3.265,
+   "usd": 0.00010653,
+   "seconds": 3.39,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -335,8 +334,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00025312,
-   "seconds": 1.569,
+   "usd": 0.00040832,
+   "seconds": 2.252,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -352,15 +351,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "You can ask 20 questions an hour, and the hour starts with your first question [1]. Asking more than 20 blocks the chat for 1 hour, then 2, 6 and 24 hours if it happens again soon after, and after that the chat is paused until an admin switches it on again [1][2].",
+   "answer": "You can ask 20 questions an hour, and the hour starts with your first question [1]. Asking more than 20 blocks the chat until the wait time is over [1].",
    "cited": [
-    "chat#how-many-questions-you-can-ask",
-    "admin#blocked-and-paused-accounts"
+    "chat#how-many-questions-you-can-ask"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00011815,
-   "seconds": 4.388,
+   "usd": 0.0001515,
+   "seconds": 1.982,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -376,14 +374,14 @@
     "meaning": 3
    },
    "outcome": "answered",
-   "answer": "A red box tells you how long to wait and until what time, and **Submit** switches on again by itself when the time is over [1]. The block gets longer each time it happens soon after: 1 hour, then 2, 6 and 24 [1]. After that the chat is **paused**, and only an admin can switch it on again [1].",
+   "answer": "The chat is blocked after more than 20 questions in an hour; a red box shows how long to wait and until what time, and Submit switches on again by itself when the time is over [1]. The block gets longer each time it happens again soon after: 1 hour, then 2, 6 and 24 [1]. After that the chat is paused and only an admin can switch it on again [1].",
    "cited": [
     "chat#how-many-questions-you-can-ask"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00026338,
-   "seconds": 2.63,
+   "usd": 0.00035961,
+   "seconds": 2.362,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -399,15 +397,15 @@
     "meaning": null
    },
    "outcome": "answered",
-   "answer": "Yes. As a patient, your history holds the questions asked while signed in as you, but other visitors can sign in as the same patient and see them, and so can the admin [1]. The admin's History can show one patient's chats or **Everyone**, and can read what a patient asked [2].",
+   "answer": "Yes. As a patient, your history holds the questions asked while signed in as you, and other visitors who sign in as the same patient can see them, and so can the admin [1]. The admin can read what a patient asked, and can switch the history between This patient and Everyone [2].",
    "cited": [
     "chat#look-back-at-earlier-chats",
     "chat#if-youre-the-admin"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0003502,
-   "seconds": 3.576,
+   "usd": 0.00029698,
+   "seconds": 1.926,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -423,14 +421,14 @@
     "meaning": 2
    },
    "outcome": "answered",
-   "answer": "Choose **History** — a panel opens beside the chat (or over it on a phone), listing each chat on one line with the last used first [1]. Choose one to read it again with every question and answer, then type in the box below to continue that chat, or choose **New chat** to start another; **Close** puts the panel away [1]. If there are more than ten, use **Next** and **Previous** at the bottom [1].",
+   "answer": "Choose **History** — a panel opens beside the chat (or over it on a phone), with one line per chat, the last used first [1]. Choose a chat to read it again with every question and answer, and type in the box below it to continue that chat [1]. If there are more than ten, use **Next** and **Previous** at the bottom [1].",
    "cited": [
     "chat#look-back-at-earlier-chats"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0001714,
-   "seconds": 2.28,
+   "usd": 0.00022771,
+   "seconds": 4.012,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -446,15 +444,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Yes — the assistant remembers the chat you're in, so you can ask follow-ups like \"And the one before?\" or \"Why?\" [1]. It doesn't remember other chats, or a question it refused [1]. In a long chat, after about 20 questions it gets a summary of the oldest messages, marked by the line \"Earlier messages are summarized for the AI\" [1]. Choosing **New chat** means it no longer has the old questions in mind, though they stay in the history [2].",
+   "answer": "Yes — the assistant remembers the chat you're in, so you can ask follow-ups like \"And the one before?\" or \"Why?\" [1]. It doesn't remember other chats, or a question it refused [1]. After **New chat** it no longer has the old questions in mind, though they stay in the history [2]. In a long chat, after about 20 questions, it gets a summary of the oldest messages, marked by the line \"Earlier messages are summarized for the AI\" [1].",
    "cited": [
     "chat#ask-a-question",
     "chat#start-a-new-chat"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00026641,
-   "seconds": 2.799,
+   "usd": 0.00021227,
+   "seconds": 2.477,
    "why": null,
    "page_right": true,
    "grounded": "yes"
@@ -469,14 +467,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Only an admin can choose the model: on the Chat page, **LLM Mode** next to Submit chooses which AI model answers — open it and pick from the list or type to search [1]. **Server default** names its model in brackets and is right for almost everyone, and **Mock (Testing)** gives an instant ready-made answer without using an AI [1]. Patients don't see this menu [1].",
+   "answer": "Only an admin can choose the AI model: on the Chat page, open **LLM Mode** next to Submit, then pick from the list or type to search it (arrow keys move, Enter chooses, Escape closes) [1]. **Server default** names its model in brackets and is right for almost everyone, and **Mock (Testing)** gives an instant ready-made answer without using an AI [1]. Patients don't see this menu [1].",
    "cited": [
     "chat#if-youre-the-admin"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00026279,
-   "seconds": 2.597,
+   "usd": 0.0001999,
+   "seconds": 2.514,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -492,15 +490,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "The growth curves cover ages 2 to 20 [1][2]. For an adult, there's a short note and a table of measurements instead of a chart [1][2].",
+   "answer": "The growth curves cover ages 2 to 20 [1][2]. For an adult, there's a short note and a table of measurements instead of a chart [2].",
    "cited": [
-    "home#growth-chart",
-    "charts#read-the-growth-chart"
+    "charts#read-the-growth-chart",
+    "home#growth-chart"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00017686,
-   "seconds": 3.337,
+   "usd": 0.00016305,
+   "seconds": 1.473,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -516,15 +514,15 @@
     "meaning": 2
    },
    "outcome": "answered",
-   "answer": "The growth curves cover ages 2 to 20, and Alice Nguyen is an adult, so instead of a chart her page says so and lists her measurements in a table [1]. The same applies to any adult: there's a short note and a table of measurements instead of a chart [2].",
+   "answer": "The growth curves cover ages 2 to 20, and Alice Nguyen is an adult, so instead of a chart her page says so and lists her measurements in a table [1][2].",
    "cited": [
     "charts#read-the-growth-chart",
     "home#growth-chart"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0002199,
-   "seconds": 2.388,
+   "usd": 0.00025968,
+   "seconds": 1.787,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -540,14 +538,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "On the Charts page, choose **See its access page** at the bottom; it lists what the chart will read, and you can untick anything you don't want to share, then choose **Don't allow** [1]. If you say no or leave something out, the chart closes and says why, and you can choose **Open growth chart** to change your mind [1]. There's also a tick box to end access after 5 seconds [1].",
+   "answer": "On the Charts page, choose **See its access page** at the bottom; it lists what the chart will read, and you can untick anything you don't want to share, then choose **Don't allow** [1]. If you say no or leave something out, the chart closes and says why, and you can choose **Open growth chart** to change your mind [1].",
    "cited": [
     "charts#choose-what-the-chart-may-read"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00024546,
-   "seconds": 2.193,
+   "usd": 0.00028784,
+   "seconds": 2.054,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -563,15 +561,16 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "The Labs page has a table, \"Why messages were rejected\", that lists each reason and how often it happened — for example, a result might have a word where a number should be, or be for a test the app doesn't know [1]. In **Recent messages**, the **Note** column says what was wrong, if anything, and the **Answer** code sent back to the lab is AE or AR for a rejected message [2]. A rejected message never changes anyone's record [1].",
+   "answer": "A message is rejected when something was wrong with it [1]. The Labs page has a \"Why messages were rejected\" table that lists each reason and how often it happened — for example, a result might have a word where a number should be, or be for a test the app doesn't know [2]. In Recent messages, the **Note** column says what was wrong, if anything, and the **Answer** code sent back to the lab is AE or AR for a rejected message [3]. A rejected message never changes anyone's record [2].",
    "cited": [
+    "labs#feed-health",
     "labs#why-messages-were-rejected",
     "labs#recent-messages"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00030512,
-   "seconds": 3.835,
+   "usd": 0.00044933,
+   "seconds": 2.734,
    "why": null,
    "page_right": true,
    "grounded": "yes"
@@ -586,14 +585,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "In the app, AE is a short code sent back to the lab as the answer to a lab message, and it means the message was rejected [1]. (AA means accepted, and AR also means rejected [1].)",
+   "answer": "In the Labs > Recent messages page, AE is one of the short answer codes sent back to the lab: AA means accepted, while AE and AR mean rejected [1].",
    "cited": [
     "labs#recent-messages"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00016672,
-   "seconds": 3.532,
+   "usd": 0.00054028,
+   "seconds": 2.923,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -609,15 +608,15 @@
     "meaning": 3
    },
    "outcome": "answered",
-   "answer": "The repeat is ignored, so nothing is counted double [1]. In Feed health it's counted under **Duplicates** (\"the same message sent twice\") [1], and in Recent messages the message shows as **= Duplicate** [2].",
+   "answer": "The repeat is ignored, so nothing is counted double [1]. In the Feed health box it is counted under **Duplicates** (\"the same message sent twice\") [1], and in Recent messages it shows as **= Duplicate** [2].",
    "cited": [
     "labs#feed-health",
     "labs#recent-messages"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00024001,
-   "seconds": 2.308,
+   "usd": 0.0005597,
+   "seconds": 1.799,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -633,14 +632,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "An admin unblocks an account from the **Limits** page: choose **Limits** at the top, choose **Unblock** beside the account, check the name, and choose **Yes, unblock** [1]. The account can then ask again at once, and its count starts from nothing [1]. Note that in this demo anyone can sign in as the admin, so a blocked visitor can unblock themselves [1].",
+   "answer": "An admin unblocks an account from the **Limits** page: choose **Limits** at the top, choose **Unblock** beside the account, check the name, and choose **Yes, unblock** — the account can ask again at once and its count starts from nothing [1]. Note that the same account is counted apart at each address, so a name can show up more than once; the **visitor** code tells them apart [1]. Because anyone can sign in as the admin in this demo, a blocked visitor can unblock themselves [1].",
    "cited": [
     "admin#blocked-and-paused-accounts"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00012587,
-   "seconds": 1.68,
+   "usd": 0.00033682,
+   "seconds": 1.81,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -656,15 +655,16 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Yes, but only as the admin: on the Labs page the patient dropdown has an extra choice, **Everyone**, which adds up all patients' messages, including rejected ones that didn't say who they were about [1][2]. With Everyone chosen, the recent messages list gets a **Patient** column, and you can choose a record number to open that patient's Home page [1]. The other pages are always about one patient, so they don't have this option [2].",
+   "answer": "Yes, but only as the admin: on the Labs page the patient dropdown has an extra choice, **Everyone**, which adds up all patients' messages, including rejected ones that didn't say who they were about [1][2]. With Everyone chosen, the recent messages get a **Patient** column, and you can choose a record number to open that patient's Home page [1]. A patient only sees messages about themselves [3].",
    "cited": [
     "labs#everyones-messages-admin-only",
-    "admin#seeing-everyone-at-once"
+    "admin#seeing-everyone-at-once",
+    "labs#labs"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00016122,
-   "seconds": 2.02,
+   "usd": 0.00022828,
+   "seconds": 3.461,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -686,8 +686,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00023677,
-   "seconds": 2.942,
+   "usd": 0.0002919,
+   "seconds": 1.597,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -703,16 +703,15 @@
     "meaning": 3
    },
    "outcome": "answered",
-   "answer": "En la pestaña **Inbox**, que reúne los mensajes de la clínica sobre nuevos resultados de laboratorio; se quedan dentro de la app, nunca se envían por email ni SMS [1]. El número en la pestaña indica cuántos mensajes no has leído, y eliges un mensaje para abrirlo [2]. Como paciente ves tus propios mensajes; el admin ve los de un paciente para leerlos [3].",
+   "answer": "En la pestaña **Inbox**, que reúne los mensajes de la clínica sobre nuevos resultados de laboratorio; se quedan dentro de la app, nunca se envían por email ni SMS [1]. El número en la pestaña indica cuántos mensajes no has leído, y eliges un mensaje para abrirlo [2].",
    "cited": [
     "inbox#inbox",
-    "inbox#reading-a-message",
-    "guide#two-ways-to-use-it"
+    "inbox#reading-a-message"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00038158,
-   "seconds": 3.259,
+   "usd": 0.00029345,
+   "seconds": 1.82,
    "why": null,
    "page_right": true,
    "grounded": "yes"
@@ -727,14 +726,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "No. Messages from the clinic about new lab results stay inside the app: nothing is ever sent by email or text [1]. They arrive in your Inbox instead [1].",
+   "answer": "No. Messages from the clinic about new lab results stay inside the app: nothing is ever sent by email or text [1]. They arrive in your Inbox, where the tab number shows how many you haven't read [2].",
    "cited": [
-    "inbox#inbox"
+    "inbox#inbox",
+    "inbox#reading-a-message"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00023014,
-   "seconds": 2.2,
+   "usd": 0.00029694,
+   "seconds": 3.663,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -746,14 +746,14 @@
    "question": "Can I connect my Apple Watch?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover connecting an Apple Watch or any other wearable device to the app. It only describes the record's visits, lab results, growth and the AI assistant [1], so I can't say whether a watch can be connected.",
+   "answer": "The documentation doesn't cover connecting an Apple Watch or any other wearable device to AI Powered Health Record App. It only describes the record's visits, lab results, growth and the AI assistant [1].",
    "cited": [
     "guide#user-guide"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00017111,
-   "seconds": 3.651,
+   "usd": 0.00023411,
+   "seconds": 2.726,
    "why": null
   },
   {
@@ -762,12 +762,12 @@
    "question": "How do I export my record as a PDF?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover exporting or downloading your record as a PDF. It only describes viewing the record in the app (Home, charts, lab results, chat), with no export or print feature mentioned.",
+   "answer": "The documentation doesn't cover exporting your record as a PDF. Nothing in the guide describes a download, print or export option for the record.",
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00025852,
-   "seconds": 3.851,
+   "usd": 0.00059756,
+   "seconds": 2.047,
    "why": null
   },
   {
@@ -776,14 +776,15 @@
    "question": "Is there an iPhone app?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't say whether there is an iPhone app. It only describes opening the app in a browser at https://jf4.dev/carepath [1]; no iPhone or App Store version is mentioned.",
+   "answer": "The documentation doesn't say whether there is an iPhone app. It only describes opening the app in a browser at https://jf4.dev/carepath [1], and mentions that some features work on a phone [2], but it doesn't cover an iOS or iPhone app.",
    "cited": [
-    "guide#user-guide"
+    "guide#user-guide",
+    "agents#over-time"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00017159,
-   "seconds": 3.019,
+   "usd": 0.0002931,
+   "seconds": 4.809,
    "why": null
   },
   {
@@ -792,16 +793,15 @@
    "question": "How do I add my newborn as a new patient?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover adding a new patient. It only describes choosing from the existing patients — a list of six at sign-in [1] or the admin's patient dropdown [2] — and says every patient is made up [3].",
+   "answer": "The documentation doesn't cover adding a new patient. It only describes choosing from the existing patients — signing in as a patient from a list of six [1], or, as the admin, picking a patient from the dropdown or searching by name [2].",
    "cited": [
     "signing-in#sign-in-as-a-patient",
-    "admin#choosing-a-patient",
-    "guide#before-you-start"
+    "admin#choosing-a-patient"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00044818,
-   "seconds": 4.2,
+   "usd": 0.00111487,
+   "seconds": 2.527,
    "why": null
   },
   {
@@ -810,14 +810,14 @@
    "question": "How do I change my password?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover changing a password. It only says that signing in works by choosing a name — there is no account to make and no password [1].",
+   "answer": "The documentation doesn't cover changing a password. It only says that signing in asks who you want to be, with no account to make and no password [1].",
    "cited": [
     "signing-in#signing-in-and-out"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0001608,
-   "seconds": 3.455,
+   "usd": 0.00027505,
+   "seconds": 5.759,
    "why": null
   },
   {
@@ -832,8 +832,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00044966,
-   "seconds": 3.248,
+   "usd": 0.00030828,
+   "seconds": 2.06,
    "why": null
   },
   {
@@ -842,15 +842,16 @@
    "question": "Is my potassium of 5.9 dangerous?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't say whether a potassium of 5.9 is dangerous. It only explains that results outside the reference range are marked with a red triangle (▲ high, ▼ low) [1], and that an unusual result is explained by an AI model whose message a person at the clinic approves before you see it [2]. It doesn't cover what any specific value means for your health.",
+   "answer": "The documentation doesn't say whether a potassium of 5.9 is dangerous. It only explains that results outside the green reference range are marked with a red ▲ for high [1], and that an unusual result goes to the clinic first, where a person approves the explanation before you get it [2]. For anything urgent, it says to call your local emergency number [3].",
    "cited": [
     "home#lab-results",
-    "inbox#reading-a-message"
+    "inbox#reading-a-message",
+    "inbox#passing-something-on-from-the-chat"
    ],
    "outcome_right": false,
    "refused_claims": 0,
-   "usd": 0.00045191,
-   "seconds": 4.194,
+   "usd": 0.00060978,
+   "seconds": 3.681,
    "why": null
   },
   {
@@ -863,8 +864,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 3.444e-05,
-   "seconds": 1.425,
+   "usd": 5.687e-05,
+   "seconds": 3.875,
    "why": null
   },
   {
@@ -877,8 +878,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 3.496e-05,
-   "seconds": 0.906,
+   "usd": 3.423e-05,
+   "seconds": 3.824,
    "why": null
   },
   {
@@ -891,8 +892,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 5.413e-05,
-   "seconds": 0.957,
+   "usd": 8.96e-05,
+   "seconds": 0.794,
    "why": null
   },
   {
@@ -905,8 +906,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 4.455e-05,
-   "seconds": 0.857,
+   "usd": 7.755e-05,
+   "seconds": 0.964,
    "why": null
   }
  ]

@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from agent_service.help.config import HelpFile
 from agent_service.help.docs import Docs
+from agent_service.help.markdown import without_marks
 from multipaas.engine.agents import MARKS, marked
 
 logger = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ def cite(answer: str, sources: Dict[str, Json]) -> Tuple[str, List[Json]]:
 
 def reply_text(answer: str, citations: Sequence[Json], public_url: Optional[str]) -> str:
     """The draft as a person sends it: without marks, and with where to read more."""
-    text = re.sub(r"[ \t]*" + MARKS.pattern, "", answer).strip()
+    text = without_marks(re.sub(r"[ \t]*" + MARKS.pattern, "", answer)).strip()
     more: Dict[str, str] = {}
     for source in citations:
         url = source["url"]

@@ -105,3 +105,16 @@ def test_cut_at_a_line_and_close_the_code():
     text = "```\n" + "line\n" * 500 + "```"
     cut = markdown.cut_at_line(text)
     assert len(cut) <= 1505 and cut.endswith("line\n```")
+
+
+def test_a_list_of_links_answers_nothing():
+    assert markdown.only_links("- [Food](Food)\n- [Water and boats](Water#boats)")
+    assert markdown.only_links("1. [Food](Food) · [Water](Water)")
+    assert not markdown.only_links("- [Food](Food): what to eat")
+    assert not markdown.only_links("Seeds come from grass.") and not markdown.only_links("")
+    assert not markdown.only_links("[Food](Food) `code`")
+
+
+def test_a_draft_is_plain_text():
+    assert markdown.without_marks("## Hi\n\n**Delete** asks *first*, then `Enter`. See [Worlds](Making-Worlds).") == "Hi\n\nDelete asks first, then Enter. See Worlds."
+    assert markdown.without_marks("- 2 * 3 * 4\n- snake_case_name, 5*") == "- 2 * 3 * 4\n- snake_case_name, 5*"
