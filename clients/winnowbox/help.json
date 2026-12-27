@@ -1,0 +1,41 @@
+{
+  "app": "Winnowbox",
+  "about": "Questions about Winnowbox, a web app that shows one Gmail inbox in groups by label and puts buttons on every email: the inbox and its groups, archiving, deleting and labelling, AI suggestions and confirming them, Claude skills as buttons, replying, hierarchy outlines and job lists, the phone and desktop apps, accounts, signing in, privacy and terms, the help assistant, setting up, connecting and running a copy of your own, and whether Winnowbox has or will have something.",
+  "not_about": "The person's own emails, labels, settings or account: the assistant can't see any of them. It can say how to do something with them. Not general help with Gmail, Claude or writing, unless it is about using them with Winnowbox.",
+  "refusal": "I can only help with questions about using Winnowbox. I can't see your emails.",
+  "greeting": "Hi! Ask me how to do something in Winnowbox. I can't see your mail.",
+  "suggestions": [
+    "How do I confirm an AI suggestion?",
+    "Can Winnowbox delete an email for good?",
+    "What is kept about my email?",
+    "How do I use it on my phone?"
+  ],
+  "public_url": "https://winnowbox-358109219573.us-central1.run.app",
+  "reply": {
+    "sign_off": "The Winnowbox team",
+    "tone": "Plain, friendly and short. No sales talk, and no promise about anything the documentation doesn't say."
+  },
+  "samples": [
+    {
+      "title": "Is my deleted mail gone?",
+      "message": "Hi, I pressed Delete on an email in Winnowbox and now I need it. Is it gone for good?\n\nSam"
+    },
+    {
+      "title": "Purple group",
+      "message": "Some of my emails are sitting in a purple group with a question mark on the label. What is that, and did something file them without asking me?"
+    },
+    {
+      "title": "Phone app",
+      "message": "Hello, is there an app for my Android phone, or do I have to use the browser? Thanks, Priya"
+    },
+    {
+      "title": "Forgot the password",
+      "message": "I run my own copy and I can't remember my password any more. How do I get back in?"
+    },
+    {
+      "title": "Not in the docs: Outlook",
+      "message": "Hi there, can I connect my Outlook mailbox as well as Gmail? We use both at work.\n\nRegards, Daniel"
+    }
+  ],
+  "evaluation": "help-evaluation.json"
+}
