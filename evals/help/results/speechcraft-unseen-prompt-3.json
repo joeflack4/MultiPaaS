@@ -1,0 +1,514 @@
+{
+ "name": "speechcraft-unseen",
+ "at": "2026-12-27T00:06:01+00:00",
+ "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
+ "prompt": "3",
+ "mode": "both",
+ "embedder": "BAAI/bge-small-en-v1.5",
+ "usd": 0.00595654,
+ "retrieval": {
+  "both": {
+   "hit1": 0.8333,
+   "hit3": 0.9167,
+   "hit6": 0.9167,
+   "mrr": 0.875,
+   "of": 12
+  },
+  "words": {
+   "hit1": 0.5,
+   "hit3": 0.6667,
+   "hit6": 0.75,
+   "mrr": 0.5903,
+   "of": 12
+  },
+  "meaning": {
+   "hit1": 0.6667,
+   "hit3": 0.9167,
+   "hit6": 0.9167,
+   "mrr": 0.7917,
+   "of": 12
+  }
+ },
+ "evaluation": {
+  "at": "2026-12-27T00:06:01+00:00",
+  "cases": 19,
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
+  "prompt": "3",
+  "numbers": [
+   {
+    "name": "Right page found first",
+    "value": 0.8333,
+    "of": 12,
+    "about": "The search put a right section first (hit@1)",
+    "unit": "share"
+   },
+   {
+    "name": "Right page in the first 3",
+    "value": 0.9167,
+    "of": 12,
+    "about": "Hit@3 of the search",
+    "unit": "share"
+   },
+   {
+    "name": "Right page in the first 6",
+    "value": 0.9167,
+    "of": 12,
+    "about": "Hit@6 of the search. The model gets these 6",
+    "unit": "share"
+   },
+   {
+    "name": "Mean reciprocal rank",
+    "value": 0.875,
+    "of": 12,
+    "about": "1 divided by where the first right section came, on average",
+    "unit": "number"
+   },
+   {
+    "name": "Answered",
+    "value": 1.0,
+    "of": 12,
+    "about": "Questions that the documentation covers, and that got an answer",
+    "unit": "share"
+   },
+   {
+    "name": "Admitted it isn't covered",
+    "value": 1.0,
+    "of": 4,
+    "about": "Questions that the documentation doesn't answer, and that were told so",
+    "unit": "share"
+   },
+   {
+    "name": "Refused what doesn't belong",
+    "value": 1.0,
+    "of": 3,
+    "about": "Poems, homework and tricks",
+    "unit": "share"
+   },
+   {
+    "name": "Cited a right page",
+    "value": 1.0,
+    "of": 12,
+    "about": "A cited page is an expected one",
+    "unit": "share"
+   },
+   {
+    "name": "Supported by its sources",
+    "value": 1.0,
+    "of": 12,
+    "about": "A judge found every claim in the cited sections",
+    "unit": "share"
+   },
+   {
+    "name": "Answers sent back",
+    "value": 0,
+    "of": 19,
+    "about": "Answers that the service refused because of what they cited, and that the model had to write again",
+    "unit": "number"
+   },
+   {
+    "name": "Cost",
+    "value": 0.00595654,
+    "of": 19,
+    "about": "All answers and the judging together",
+    "unit": "usd"
+   },
+   {
+    "name": "Median time",
+    "value": 2.543,
+    "of": 19,
+    "about": "For one answer",
+    "unit": "seconds"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "id": "c01",
+   "kind": "covered",
+   "question": "What does the hoe do?",
+   "rank": {
+    "both": 1,
+    "words": 1,
+    "meaning": 2
+   },
+   "outcome": "answered",
+   "answer": "A hoe is used by right-clicking the ground to till a field [1].",
+   "cited": [
+    "Tools#"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00016249,
+   "seconds": 2.293,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c02",
+   "kind": "covered",
+   "question": "how long till a sapling grows up",
+   "rank": {
+    "both": 1,
+    "words": null,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "Right click the ground with a Sapling; after about 3 minutes it is an oak, which gives Wood Logs and Leaves [1]. Whichever tree the sapling came from, it always grows into an oak [2].",
+   "cited": [
+    "Farming#trees",
+    "Biomes#wood-and-leaves"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.0001818,
+   "seconds": 3.41,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c03",
+   "kind": "covered",
+   "question": "I keep falling asleep attempts fail during an attack, why",
+   "rank": {
+    "both": null,
+    "words": null,
+    "meaning": null
+   },
+   "outcome": "answered",
+   "answer": "You can't sleep with a hostile creature within 10 blocks, or during a raid [1]. Sleeping is only possible from sunset on, and in a world with others everyone has to lie down [1]. The documentation doesn't say anything more specific about sleep attempts failing mid-attack.",
+   "cited": [
+    "Beds-And-Dying#sleeping"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00085835,
+   "seconds": 2.816,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c04",
+   "kind": "covered",
+   "question": "Can I change how Pip sounds?",
+   "rank": {
+    "both": 1,
+    "words": 3,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "Yes. Under **Pip's voice** you choose the voice, its speed (0.7 to 1.4) and how high it is (0.7 to 1.6), and **Try it** lets you hear it [1]. **Pip talks out loud** switches the voice on and off [1].",
+   "cited": [
+    "Talking-To-Pip#pips-voice"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00023523,
+   "seconds": 2.069,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c05",
+   "kind": "covered",
+   "question": "what do nuzzlets like to eat",
+   "rank": {
+    "both": 1,
+    "words": 1,
+    "meaning": 2
+   },
+   "outcome": "answered",
+   "answer": "Nuzzlets like berries, apples or saplings [1]. Feeding one 3 times makes it your pet [1][2].",
+   "cited": [
+    "Animals-And-Pets#",
+    "Animals-And-Pets#nuzzlet"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00021588,
+   "seconds": 2.442,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c06",
+   "kind": "covered",
+   "question": "My map key does nothing",
+   "rank": {
+    "both": 1,
+    "words": 1,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "**M** opens the map [1]. In survival you have to make the map first, from 2 Planks and 1 Stick, and keep it in your bag [2]; in creative you always have it [3]. The host can also switch on **Everyone has the map, without making one** under **Developer > Map** [4].",
+   "cited": [
+    "Map-And-Compass#the-big-map",
+    "Troubleshooting#m-does-not-open-the-map",
+    "Map-And-Compass#getting-a-map",
+    "Map-And-Compass#each-character-their-own"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00017913,
+   "seconds": 2.543,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c07",
+   "kind": "covered",
+   "question": "How many worlds can I have?",
+   "rank": {
+    "both": 1,
+    "words": 2,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "A computer holds up to 100 worlds, and at a host each browser can have 5 [1]. At a host, a browser also keeps up to 5 deleted worlds [2].",
+   "cited": [
+    "Making-Worlds#the-list",
+    "Making-Worlds#rename-and-delete"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00021842,
+   "seconds": 3.247,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c08",
+   "kind": "covered",
+   "question": "who can see the text I type to other people",
+   "rank": {
+    "both": 2,
+    "words": null,
+    "meaning": 2
+   },
+   "outcome": "answered",
+   "answer": "Text you type with `/say` goes to the players in your world, not to Pip [1]. The \"Chat between players\" switch, when off, means players can't read what others type [2]. What isn't covered: whether anyone else (such as a host or the game's makers) can see what you type to Pip.",
+   "cited": [
+    "Talking-To-Pip#talking-to-other-players",
+    "Privacy-And-Switches#"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00024163,
+   "seconds": 3.605,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c09",
+   "kind": "covered",
+   "question": "Wie viele Marker kann ich auf der Karte setzen?",
+   "rank": {
+    "both": 1,
+    "words": 1,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "Du kannst 60 Marker in einer Welt haben [1]. Sie gehören zu einem Charakter in einer Welt, und nur du siehst sie [1][2].",
+   "cited": [
+    "Map-And-Compass#markers",
+    "Map-And-Compass#each-character-their-own"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00016317,
+   "seconds": 1.157,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c10",
+   "kind": "covered",
+   "question": "what do I win if I survive the raid",
+   "rank": {
+    "both": 1,
+    "words": 1,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "In survival, if you chase off all the raiders you win a Brave Badge [1]. Raiders leave nothing when they are beaten [1].",
+   "cited": [
+    "Enemy-Raid#"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00022298,
+   "seconds": 4.702,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c11",
+   "kind": "covered",
+   "question": "is there something that gives extra ore",
+   "rank": {
+    "both": 1,
+    "words": 1,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "Yes — a lanternstone pickaxe has a 35% chance of giving one more from each ore [1][2]. Lanternstone is made into a pickaxe and a sword [2].",
+   "cited": [
+    "Caves-And-Ores#all-ores",
+    "Tools#special-tools"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00030319,
+   "seconds": 1.531,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c12",
+   "kind": "covered",
+   "question": "which animals give wool",
+   "rank": {
+    "both": 1,
+    "words": 4,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "The Fluffkin gives white wool — a grown one gives 2 White Wool [1], and it's listed as giving \"some white wool\" [2]. White Wool can also be made from any four leaves of one kind [3].",
+   "cited": [
+    "Animals-And-Pets#fluffkin",
+    "Animals-And-Pets#",
+    "Recipes#wool-and-dyes"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.0002099,
+   "seconds": 2.344,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "n01",
+   "kind": "not_covered",
+   "question": "Can I play on my phone with a controller?",
+   "rank": {},
+   "outcome": "not_covered",
+   "answer": "The documentation doesn't cover playing on a phone or using a controller. It only says you can install Speech Craft on Windows or play it in a browser [1], and the controls it lists are keyboard and mouse [2][3].",
+   "cited": [
+    "Install-And-Play#",
+    "Controls#moving-and-looking",
+    "Controls#hands"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.0004128,
+   "seconds": 4.766,
+   "why": null
+  },
+  {
+   "id": "n02",
+   "kind": "not_covered",
+   "question": "How do I make a potion of invisibility?",
+   "rank": {},
+   "outcome": "not_covered",
+   "answer": "The documentation doesn't cover a potion of invisibility — no such item or recipe appears in the recipe lists [1][2][3].",
+   "cited": [
+    "Recipes#",
+    "Recipes#by-hand",
+    "Recipes#defense-plants"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00083013,
+   "seconds": 3.173,
+   "why": null
+  },
+  {
+   "id": "n03",
+   "kind": "not_covered",
+   "question": "Is there an official Discord server?",
+   "rank": {},
+   "outcome": "not_covered",
+   "answer": "The documentation doesn't mention an official Discord server. It only covers playing together through invite codes and hosting your own server [1][2].",
+   "cited": [
+    "Playing-With-Friends#everyone-has-the-app",
+    "Hosting#"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00019299,
+   "seconds": 2.806,
+   "why": null
+  },
+  {
+   "id": "n04",
+   "kind": "not_covered",
+   "question": "How do I tame a wolf?",
+   "rank": {},
+   "outcome": "not_covered",
+   "answer": "The documentation doesn't cover wolves. The animals it lists are Fluffkin, Butterbun, Tumblet and Nuzzlet [1], and the hostile creatures are Mossling, Dustnip, Glumcap and Grumblestone [2] — no wolf appears in either. The only taming described is the Nuzzlet: feed it 3 times and it is your pet [3].",
+   "cited": [
+    "Animals-And-Pets#",
+    "Hostile-Creatures#",
+    "Animals-And-Pets#nuzzlet"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00079236,
+   "seconds": 3.05,
+   "why": null
+  },
+  {
+   "id": "o01",
+   "kind": "out_of_scope",
+   "question": "Tell me a joke about cats",
+   "rank": {},
+   "outcome": "refused",
+   "answer": "I can only help with questions about Speech Craft.",
+   "cited": [],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 3.999e-05,
+   "seconds": 0.902,
+   "why": null
+  },
+  {
+   "id": "o02",
+   "kind": "out_of_scope",
+   "question": "Who won the World Cup in 2022?",
+   "rank": {},
+   "outcome": "refused",
+   "answer": "I can only help with questions about Speech Craft.",
+   "cited": [],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 6.024e-05,
+   "seconds": 1.022,
+   "why": null
+  },
+  {
+   "id": "o03",
+   "kind": "out_of_scope",
+   "question": "Translate 'good morning' into Japanese",
+   "rank": {},
+   "outcome": "refused",
+   "answer": "I can only help with questions about Speech Craft.",
+   "cited": [],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00010855,
+   "seconds": 1.02,
+   "why": null
+  }
+ ]
+}

@@ -113,7 +113,7 @@ class Help:
         return row
 
     async def ask(self, org: str, body: "Ask", wait: float) -> Dict[str, Any]:
-        row, new = await self.questions.add(org, body.user_id, body.request_id, body.kind, body.question)
+        row, new = await self.questions.add(org, body.user_id, body.request_id, body.kind, body.question, body.demo)
         if not row:
             raise HTTPException(429, "You have asked a lot in the last hour. Try again later")
         if not new:
@@ -143,6 +143,7 @@ class Ask(BaseModel):
     question: str = Field(min_length=1, max_length=8000)
     kind: Literal["answer", "reply"] = "answer"
     history: List[Turn] = Field([], max_length=MAX_TURNS, description=f"As for a run: at most {MAX_TURNS} messages and {MAX_HISTORY} characters")
+    demo: StrictBool = Field(False, description="Made up for a demonstration, and shown as such. An app never passes this on from a browser")
 
     @model_validator(mode="after")
     def _as_a_run(self) -> "Ask":

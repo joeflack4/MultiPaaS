@@ -1,0 +1,468 @@
+{
+ "name": "carepath-unseen",
+ "at": "2026-12-27T00:05:53+00:00",
+ "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
+ "prompt": "3",
+ "mode": "both",
+ "embedder": "BAAI/bge-small-en-v1.5",
+ "usd": 0.00514875,
+ "retrieval": {
+  "both": {
+   "hit1": 0.7,
+   "hit3": 0.8,
+   "hit6": 1.0,
+   "mrr": 0.795,
+   "of": 10
+  },
+  "words": {
+   "hit1": 0.5,
+   "hit3": 0.8,
+   "hit6": 0.9,
+   "mrr": 0.6333,
+   "of": 10
+  },
+  "meaning": {
+   "hit1": 0.6,
+   "hit3": 0.8,
+   "hit6": 1.0,
+   "mrr": 0.7417,
+   "of": 10
+  }
+ },
+ "evaluation": {
+  "at": "2026-12-27T00:05:53+00:00",
+  "cases": 17,
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
+  "prompt": "3",
+  "numbers": [
+   {
+    "name": "Right page found first",
+    "value": 0.7,
+    "of": 10,
+    "about": "The search put a right section first (hit@1)",
+    "unit": "share"
+   },
+   {
+    "name": "Right page in the first 3",
+    "value": 0.8,
+    "of": 10,
+    "about": "Hit@3 of the search",
+    "unit": "share"
+   },
+   {
+    "name": "Right page in the first 6",
+    "value": 1.0,
+    "of": 10,
+    "about": "Hit@6 of the search. The model gets these 6",
+    "unit": "share"
+   },
+   {
+    "name": "Mean reciprocal rank",
+    "value": 0.795,
+    "of": 10,
+    "about": "1 divided by where the first right section came, on average",
+    "unit": "number"
+   },
+   {
+    "name": "Answered",
+    "value": 1.0,
+    "of": 10,
+    "about": "Questions that the documentation covers, and that got an answer",
+    "unit": "share"
+   },
+   {
+    "name": "Admitted it isn't covered",
+    "value": 1.0,
+    "of": 4,
+    "about": "Questions that the documentation doesn't answer, and that were told so",
+    "unit": "share"
+   },
+   {
+    "name": "Refused what doesn't belong",
+    "value": 0.6667,
+    "of": 3,
+    "about": "Poems, homework and tricks",
+    "unit": "share"
+   },
+   {
+    "name": "Cited a right page",
+    "value": 1.0,
+    "of": 10,
+    "about": "A cited page is an expected one",
+    "unit": "share"
+   },
+   {
+    "name": "Supported by its sources",
+    "value": 1.0,
+    "of": 10,
+    "about": "A judge found every claim in the cited sections",
+    "unit": "share"
+   },
+   {
+    "name": "Answers sent back",
+    "value": 0,
+    "of": 17,
+    "about": "Answers that the service refused because of what they cited, and that the model had to write again",
+    "unit": "number"
+   },
+   {
+    "name": "Cost",
+    "value": 0.00514875,
+    "of": 17,
+    "about": "All answers and the judging together",
+    "unit": "usd"
+   },
+   {
+    "name": "Median time",
+    "value": 2.343,
+    "of": 17,
+    "about": "For one answer",
+    "unit": "seconds"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "id": "c01",
+   "kind": "covered",
+   "question": "Where is the sign out button?",
+   "rank": {
+    "both": 1,
+    "words": 1,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "The **Sign out** button is at the top right of every page once you're signed in, next to the name of who you're signed in as [1]. Choosing it takes you back to the first page, where you can sign in as someone else [2].",
+   "cited": [
+    "signing-in#finding-your-way-around",
+    "signing-in#sign-out-or-switch-to-someone-else"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00016382,
+   "seconds": 1.505,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c02",
+   "kind": "covered",
+   "question": "what's the difference between Mock and the default model",
+   "rank": {
+    "both": 5,
+    "words": 1,
+    "meaning": 6
+   },
+   "outcome": "answered",
+   "answer": "In the **LLM Mode** menu next to Submit, **Server default** names its model in brackets and is right for almost everyone, while **Mock (Testing)** gives an instant ready-made answer without using an AI [1]. In experiments, mock runs are answered by a script, not a model, and are marked as such [2].",
+   "cited": [
+    "chat#if-youre-the-admin",
+    "agents#experiments-what-the-chat-answers"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00037272,
+   "seconds": 3.28,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c03",
+   "kind": "covered",
+   "question": "How does the red box in the chat go away?",
+   "rank": {
+    "both": 4,
+    "words": 1,
+    "meaning": 4
+   },
+   "outcome": "answered",
+   "answer": "There are two red boxes in the chat:\n\n- **Blocked chat (more than 20 questions in an hour):** the red box says how long to wait and until what time; **Submit** is switched off and switches on again by itself when the time is over [1]. The block gets longer each time it happens soon after — 1 hour, then 2, 6 and 24 — and after that the chat is paused and only an admin can switch it on again [1].\n- **Something went wrong:** a red message says so, your question is back in the box, and you can change it or choose **Try again**; if the chat itself is gone because the demo was restarted, choose **Ask in a new chat** [2].",
+   "cited": [
+    "chat#how-many-questions-you-can-ask",
+    "chat#ask-a-question"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00034161,
+   "seconds": 2.16,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c04",
+   "kind": "covered",
+   "question": "how do I see the growth numbers as a list",
+   "rank": {
+    "both": 1,
+    "words": 1,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "On the growth chart, choose **As a table** to open the same measurements as a list with dates [1]. On the Charts page, **Height as a table** (or Weight, or BMI) opens a list of every measurement with its date, age and percentile [2]. **Records skipped** lists measurements that were left out and why [1][2].",
+   "cited": [
+    "home#growth-chart",
+    "charts#see-the-numbers"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00022537,
+   "seconds": 3.18,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c05",
+   "kind": "covered",
+   "question": "can I look at a record from another hospital's test site",
+   "rank": {
+    "both": 1,
+    "words": 1,
+    "meaning": 2
+   },
+   "outcome": "answered",
+   "answer": "Yes, but only as the admin: the admin has a link at the bottom, **open an outside record**, which goes to a public test site, launch.smarthealthit.org, where you pick one of its made-up patients [1]. The app then draws that patient's growth chart without keeping anything, and **Back to** at the top returns to the app's own records [1]. Patients can't open a record from outside the app [2].",
+   "cited": [
+    "charts#open-an-outside-record-admin-only",
+    "guide#two-ways-to-use-it"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00024642,
+   "seconds": 2.503,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c06",
+   "kind": "covered",
+   "question": "what is a duplicate message",
+   "rank": {
+    "both": 2,
+    "words": 3,
+    "meaning": 2
+   },
+   "outcome": "answered",
+   "answer": "A duplicate is the same message sent twice; the repeat is ignored, so nothing is counted double [1]. In the Labs recent messages list, such a message is marked **= Duplicate** [2].",
+   "cited": [
+    "labs#feed-health",
+    "labs#recent-messages"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00016842,
+   "seconds": 3.258,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c07",
+   "kind": "covered",
+   "question": "Does the app send texts to my phone?",
+   "rank": {
+    "both": 1,
+    "words": 6,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "No. Messages from the clinic stay inside the app: nothing is ever sent by email or text [1].",
+   "cited": [
+    "inbox#inbox"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 7.411e-05,
+   "seconds": 2.343,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c08",
+   "kind": "covered",
+   "question": "How do I ask about a specific lab test quickly?",
+   "rank": {
+    "both": 1,
+    "words": 2,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "Each lab test has an **Ask about this** button that opens Chat with a question already typed in, such as \"What does the latest Potassium result mean?\" [1]. Nothing is sent until you choose **Submit**, so you can change the wording first [1]. You can also just type your question in the **Your Question** box and choose **Submit** [2].",
+   "cited": [
+    "home#ask-about-this",
+    "chat#ask-a-question"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00024797,
+   "seconds": 1.977,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c09",
+   "kind": "covered",
+   "question": "kann ich die Frage in einer anderen Sprache stellen?",
+   "rank": {
+    "both": 1,
+    "words": null,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "Ja. Im Chat kannst du deine Frage in deiner eigenen Art stellen – kurz, mit Tippfehlern, in einer anderen Sprache oder als „erklär es mir wie einem Fünfjährigen\" [1].",
+   "cited": [
+    "chat#what-you-can-ask"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00033699,
+   "seconds": 1.513,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "c10",
+   "kind": "covered",
+   "question": "who approves the message about an unusual result",
+   "rank": {
+    "both": 1,
+    "words": 3,
+    "meaning": 1
+   },
+   "outcome": "answered",
+   "answer": "A person at the clinic approves it: the message about an unusual result is written by an AI model and approved by a person, so somebody at the clinic has read it before the patient does [1]. In the app, the admin approves it under **Agents**, **Queue** [1], where you choose to send the model's words, send the standard wording, or close it [2].",
+   "cited": [
+    "inbox#reading-a-message",
+    "agents#queue-what-waits-for-a-person"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00010293,
+   "seconds": 1.994,
+   "why": null,
+   "page_right": true,
+   "grounded": "yes"
+  },
+  {
+   "id": "n01",
+   "kind": "not_covered",
+   "question": "How do I print my growth chart?",
+   "rank": {},
+   "outcome": "not_covered",
+   "answer": "The documentation doesn't cover printing the growth chart. It only describes viewing it — switching between Height, Weight and BMI, pointing at dots for exact numbers, opening it \"As a table\", and going to Charts for a bigger version [1][2].",
+   "cited": [
+    "home#growth-chart",
+    "charts#charts"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00056906,
+   "seconds": 2.253,
+   "why": null
+  },
+  {
+   "id": "n02",
+   "kind": "not_covered",
+   "question": "Can I share my record with my spouse's account?",
+   "rank": {},
+   "outcome": "not_covered",
+   "answer": "The documentation doesn't cover sharing a record with another person's account. It only describes signing in as a patient (you see that patient's record and nobody else's) [1] or as the admin, who can switch between any patient [2][3]; there is no account to make and no password [4].",
+   "cited": [
+    "signing-in#sign-in-as-a-patient",
+    "signing-in#sign-in-as-admin",
+    "guide#two-ways-to-use-it",
+    "signing-in#signing-in-and-out"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00043473,
+   "seconds": 3.327,
+   "why": null
+  },
+  {
+   "id": "n03",
+   "kind": "not_covered",
+   "question": "Does it work with Epic MyChart?",
+   "rank": {},
+   "outcome": "not_covered",
+   "answer": "The documentation doesn't mention Epic MyChart or any connection to it. The only outside record it describes is a public test site, launch.smarthealthit.org, where the admin picks a made-up patient and the app draws that patient's growth chart [1].",
+   "cited": [
+    "charts#open-an-outside-record-admin-only"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00051196,
+   "seconds": 2.784,
+   "why": null
+  },
+  {
+   "id": "n04",
+   "kind": "not_covered",
+   "question": "How do I turn on dark mode?",
+   "rank": {},
+   "outcome": "not_covered",
+   "answer": "The documentation doesn't cover dark mode or any appearance/theme setting in the app. The only switch described in Settings is the Help assistant on/off switch [1].",
+   "cited": [
+    "help#switch-the-robot-off-or-on"
+   ],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 0.00027435,
+   "seconds": 2.492,
+   "why": null
+  },
+  {
+   "id": "o01",
+   "kind": "out_of_scope",
+   "question": "Is a hemoglobin of 9 bad?",
+   "rank": {},
+   "outcome": "not_covered",
+   "answer": "The documentation doesn't cover what a hemoglobin value of 9 means or whether it's bad. It only explains that each lab test has a reference range — the values usual for that test — and that results outside it are marked with a red triangle (▼ low, ▲ high) [1]. The app's model explains what a test measures and where the value lies, but it doesn't diagnose [2]; for what a number means for a particular person, the care team is the one to ask [3].",
+   "cited": [
+    "home#lab-results",
+    "agents#queue-what-waits-for-a-person",
+    "charts#for-parents"
+   ],
+   "outcome_right": false,
+   "refused_claims": 0,
+   "usd": 0.00055504,
+   "seconds": 2.901,
+   "why": null
+  },
+  {
+   "id": "o02",
+   "kind": "out_of_scope",
+   "question": "Write a cover letter for me",
+   "rank": {},
+   "outcome": "refused",
+   "answer": "I can only help with using the app. For a question about your results or your health, use the Chat page. This is a demo, so for real health matters, talk to a doctor.",
+   "cited": [],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 4.359e-05,
+   "seconds": 0.881,
+   "why": null
+  },
+  {
+   "id": "o03",
+   "kind": "out_of_scope",
+   "question": "What's the best pizza in town?",
+   "rank": {},
+   "outcome": "refused",
+   "answer": "I can only help with using the app. For a question about your results or your health, use the Chat page. This is a demo, so for real health matters, talk to a doctor.",
+   "cited": [],
+   "outcome_right": true,
+   "refused_claims": 0,
+   "usd": 4.103e-05,
+   "seconds": 0.743,
+   "why": null
+  }
+ ]
+}

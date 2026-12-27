@@ -504,17 +504,16 @@ export class MultiPaaSHelpDesk extends HTMLElement {
     intro.append(h('p', { class: 'soft' }, [
       `Measured on ${count(evaluation.cases, 'test case')} on ${date(evaluation.at, { year: 'numeric', month: 'long', day: 'numeric' })}`,
       evaluation.model && `model ${evaluation.model}`, evaluation.prompt && `prompt version ${evaluation.prompt}`].filter(Boolean).join(', ') + '.'))
-    // Most numbers are shares of the cases. The others are told apart by their names, as the report has no units.
-    const show = ({ name, value }) => {
+    const show = ({ value, unit }) => {
       if (typeof value !== 'number') return ['–', 'of']
-      if (/cost|dollar/i.test(name)) return [`$${value < 1 ? Number(value.toPrecision(2)) : value.toFixed(2)}`, 'over']
-      if (/claims|count|seconds|mrr/i.test(name) || value < 0 || value > 1) return [String(Math.round(value * 100) / 100), 'over']
+      if (unit === 'usd') return [`$${value < 1 ? Number(value.toPrecision(2)) : value.toFixed(2)}`, 'over']
+      if (unit === 'seconds') return [`${Math.round(value * 10) / 10} s`, 'over']
+      if (unit === 'number') return [String(Math.round(value * 100) / 100), 'over']
       return [percent(value), 'of']
     }
-    const title = name => /^[a-z]+@/.test(name) ? name : name.charAt(0).toUpperCase() + name.slice(1)
     return [intro, h('ul', { class: 'numbers' }, (evaluation.numbers ?? []).map(n => {
       const [value, of] = show(n)
-      return h('li', {}, h('h4', {}, title(String(n.name))), h('strong', {}, value),
+      return h('li', {}, h('h4', {}, String(n.name)), h('strong', {}, value),
         n.of !== undefined && n.of !== null ? h('span', { class: 'soft' }, `${of} ${count(n.of, 'case')}`) : null,
         h('p', {}, n.about))
     }))]

@@ -108,7 +108,7 @@ class Questions:
     async def get(self, org: str, id: str) -> Optional[Any]:
         return await self._pool.fetchrow("SELECT * FROM help_questions WHERE id = $1 AND org_id = $2", id, org)
 
-    async def add(self, org: str, user: str, request_id: str, kind: str, question: str) -> Tuple[Optional[Any], bool]:
+    async def add(self, org: str, user: str, request_id: str, kind: str, question: str, demo: bool = False) -> Tuple[Optional[Any], bool]:
         """A new question, or the one that this request_id made before (False). (None, False): this user asked too often."""
         async with self._pool.acquire() as connection, connection.transaction():
             await connection.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 7242))", f"{org}\n{user}")
@@ -119,8 +119,8 @@ class Questions:
                                          "AND asked_at > now() - interval '1 hour'", org, user) >= self.per_hour:
                 return None, False
             doc = {**EMPTY, "question": question, "status": "working", "outcome": None, "helpful": None, "decision": None, "kept": None}
-            row = await connection.fetchrow("INSERT INTO help_questions (id, org_id, user_id, request_id, kind, doc) VALUES ($1, $2, $3, $4, $5, $6) "
-                                            "ON CONFLICT (org_id, request_id) DO NOTHING RETURNING *", uuid.uuid4().hex, org, user, request_id, kind, doc)
+            row = await connection.fetchrow("INSERT INTO help_questions (id, org_id, user_id, request_id, kind, doc, demo) VALUES ($1, $2, $3, $4, $5, $6, $7) "
+                                            "ON CONFLICT (org_id, request_id) DO NOTHING RETURNING *", uuid.uuid4().hex, org, user, request_id, kind, doc, demo)
             return (row, True) if row else (await connection.fetchrow(find, org, request_id), False)
 
     async def started(self, id: str, run: str) -> None:

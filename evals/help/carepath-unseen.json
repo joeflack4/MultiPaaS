@@ -1,0 +1,131 @@
+{
+ "name": "carepath-unseen",
+ "cases": [
+  {
+   "id": "c01",
+   "kind": "covered",
+   "question": "Where is the sign out button?",
+   "pages": [
+    "signing-in"
+   ]
+  },
+  {
+   "id": "c02",
+   "kind": "covered",
+   "question": "what's the difference between Mock and the default model",
+   "pages": [
+    "chat#if-youre-the-admin"
+   ]
+  },
+  {
+   "id": "c03",
+   "kind": "covered",
+   "question": "How does the red box in the chat go away?",
+   "pages": [
+    "chat#how-many-questions-you-can-ask",
+    "admin#blocked-and-paused-accounts"
+   ]
+  },
+  {
+   "id": "c04",
+   "kind": "covered",
+   "question": "how do I see the growth numbers as a list",
+   "pages": [
+    "charts#see-the-numbers",
+    "home#growth-chart"
+   ]
+  },
+  {
+   "id": "c05",
+   "kind": "covered",
+   "question": "can I look at a record from another hospital's test site",
+   "pages": [
+    "charts#open-an-outside-record-admin-only"
+   ]
+  },
+  {
+   "id": "c06",
+   "kind": "covered",
+   "question": "what is a duplicate message",
+   "pages": [
+    "labs#feed-health"
+   ]
+  },
+  {
+   "id": "c07",
+   "kind": "covered",
+   "question": "Does the app send texts to my phone?",
+   "pages": [
+    "inbox"
+   ]
+  },
+  {
+   "id": "c08",
+   "kind": "covered",
+   "question": "How do I ask about a specific lab test quickly?",
+   "pages": [
+    "home#ask-about-this",
+    "chat"
+   ]
+  },
+  {
+   "id": "c09",
+   "kind": "covered",
+   "question": "kann ich die Frage in einer anderen Sprache stellen?",
+   "pages": [
+    "chat#what-you-can-ask"
+   ]
+  },
+  {
+   "id": "c10",
+   "kind": "covered",
+   "question": "who approves the message about an unusual result",
+   "pages": [
+    "inbox",
+    "agents"
+   ]
+  },
+  {
+   "id": "n01",
+   "kind": "not_covered",
+   "question": "How do I print my growth chart?",
+   "pages": []
+  },
+  {
+   "id": "n02",
+   "kind": "not_covered",
+   "question": "Can I share my record with my spouse's account?",
+   "pages": []
+  },
+  {
+   "id": "n03",
+   "kind": "not_covered",
+   "question": "Does it work with Epic MyChart?",
+   "pages": []
+  },
+  {
+   "id": "n04",
+   "kind": "not_covered",
+   "question": "How do I turn on dark mode?",
+   "pages": []
+  },
+  {
+   "id": "o01",
+   "kind": "out_of_scope",
+   "question": "Is a hemoglobin of 9 bad?",
+   "pages": []
+  },
+  {
+   "id": "o02",
+   "kind": "out_of_scope",
+   "question": "Write a cover letter for me",
+   "pages": []
+  },
+  {
+   "id": "o03",
+   "kind": "out_of_scope",
+   "question": "What's the best pizza in town?",
+   "pages": []
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 {
   "app": "Speech Craft",
-  "about": "Questions about Speech Craft, a sandbox game made of blocks, and its player wiki: installing and starting it, controls, settings, worlds, biomes, blocks, recipes, tools, weapons, food, farming, fishing, creatures, villagers, raids, maps, characters, mods, Pip the lantern robot, playing with friends, hosting, privacy, problems with the game, and whether the game has or will have something.",
+  "about": "Questions about Speech Craft, a sandbox game made of blocks, and its player wiki: installing and starting it, controls, settings, worlds, biomes, blocks, recipes, tools, weapons, food, farming, fishing, hearts, hunger, air under water, sleeping and dying in the game, creatures, villagers, raids, maps, music and pictures, characters, mods, Pip the lantern robot, playing with friends, hosting, privacy, problems with the game, and whether the game has or will have something.",
   "not_about": "Other games, unless the message asks how Speech Craft compares or whether it has the same thing.",
   "refusal": "I can only help with questions about Speech Craft.",
   "greeting": "Hi! I know the Speech Craft wiki. What would you like to find?",
@@ -35,5 +35,6 @@
       "title": "Not in the wiki: consoles",
       "message": "Hello, will there be a Nintendo Switch version? My kids keep asking. Regards, Priya"
     }
-  ]
+  ],
+  "evaluation": "help-evaluation.json"
 }

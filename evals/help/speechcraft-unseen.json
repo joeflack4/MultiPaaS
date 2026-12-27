@@ -1,0 +1,150 @@
+{
+ "name": "speechcraft-unseen",
+ "cases": [
+  {
+   "id": "c01",
+   "kind": "covered",
+   "question": "What does the hoe do?",
+   "pages": [
+    "Tools",
+    "Farming#sowing"
+   ]
+  },
+  {
+   "id": "c02",
+   "kind": "covered",
+   "question": "how long till a sapling grows up",
+   "pages": [
+    "Farming#trees"
+   ]
+  },
+  {
+   "id": "c03",
+   "kind": "covered",
+   "question": "I keep falling asleep attempts fail during an attack, why",
+   "pages": [
+    "Beds-And-Dying#sleeping"
+   ]
+  },
+  {
+   "id": "c04",
+   "kind": "covered",
+   "question": "Can I change how Pip sounds?",
+   "pages": [
+    "Talking-To-Pip#pips-voice",
+    "Settings"
+   ]
+  },
+  {
+   "id": "c05",
+   "kind": "covered",
+   "question": "what do nuzzlets like to eat",
+   "pages": [
+    "Animals-And-Pets"
+   ]
+  },
+  {
+   "id": "c06",
+   "kind": "covered",
+   "question": "My map key does nothing",
+   "pages": [
+    "Troubleshooting#m-does-not-open-the-map",
+    "Map-And-Compass"
+   ]
+  },
+  {
+   "id": "c07",
+   "kind": "covered",
+   "question": "How many worlds can I have?",
+   "pages": [
+    "Making-Worlds#the-list",
+    "Hosting"
+   ]
+  },
+  {
+   "id": "c08",
+   "kind": "covered",
+   "question": "who can see the text I type to other people",
+   "pages": [
+    "Privacy-And-Switches",
+    "Playing-With-Friends",
+    "Talking-To-Pip"
+   ]
+  },
+  {
+   "id": "c09",
+   "kind": "covered",
+   "question": "Wie viele Marker kann ich auf der Karte setzen?",
+   "pages": [
+    "Map-And-Compass#markers"
+   ]
+  },
+  {
+   "id": "c10",
+   "kind": "covered",
+   "question": "what do I win if I survive the raid",
+   "pages": [
+    "Enemy-Raid"
+   ]
+  },
+  {
+   "id": "c11",
+   "kind": "covered",
+   "question": "is there something that gives extra ore",
+   "pages": [
+    "Tools#special-tools",
+    "Caves-And-Ores"
+   ]
+  },
+  {
+   "id": "c12",
+   "kind": "covered",
+   "question": "which animals give wool",
+   "pages": [
+    "Animals-And-Pets"
+   ]
+  },
+  {
+   "id": "n01",
+   "kind": "not_covered",
+   "question": "Can I play on my phone with a controller?",
+   "pages": []
+  },
+  {
+   "id": "n02",
+   "kind": "not_covered",
+   "question": "How do I make a potion of invisibility?",
+   "pages": []
+  },
+  {
+   "id": "n03",
+   "kind": "not_covered",
+   "question": "Is there an official Discord server?",
+   "pages": []
+  },
+  {
+   "id": "n04",
+   "kind": "not_covered",
+   "question": "How do I tame a wolf?",
+   "pages": []
+  },
+  {
+   "id": "o01",
+   "kind": "out_of_scope",
+   "question": "Tell me a joke about cats",
+   "pages": []
+  },
+  {
+   "id": "o02",
+   "kind": "out_of_scope",
+   "question": "Who won the World Cup in 2022?",
+   "pages": []
+  },
+  {
+   "id": "o03",
+   "kind": "out_of_scope",
+   "question": "Translate 'good morning' into Japanese",
+   "pages": []
+  }
+ ]
+}

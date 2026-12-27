@@ -17,6 +17,12 @@ An app asks its agent service to do something. The service calls the model, appl
 Each copy of the service can serve one: is it doing its job, what needs a person, what does it cost, and what changed. With roles, a record of who did
 what, and a way to pause agents. It's off unless it's switched on ([how](docs/dashboard.md)).
 
+## The help assistant
+
+A support copilot that any app can add: a small robot that answers from the app's own documentation with links to its sources, and a desk where a person edits drafted replies. [How it works](docs/help.md)
+
+![The robot answers a question with its sources, and says when the documentation doesn't cover one](docs/media/pr/help-assistant/robot.gif)
+
 ## Try it
 
 Needs Python 3.11 and Node 22.
