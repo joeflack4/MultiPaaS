@@ -92,6 +92,7 @@ class Dashboard(_Strict):
     shows: Union[Literal["all", "none"], List[Literal[tuple(PARTS)]]] = "none"
     from_app: Literal["off", "viewer", "operator"] = "off"
     factor: Literal["optional", "required"] = "optional"  # With the secret DASHBOARD_FACTOR_KEY
+    reviews: Literal["off", "quarterly"] = "off"
 
 
 class Control(_Strict):

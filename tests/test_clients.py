@@ -61,7 +61,7 @@ def test_the_files_here_are_right(capsys):
 def test_every_setting_of_the_service_has_its_place():
     """A new one has to be added to the files too, or named here with why not."""
     full = file(model={"name": "m", "url": "https://models.example/v1", "backups": ["n", "o"], "seconds": 30},
-                dashboard={"url": "https://a.example", "note": "n", "shows": ["tokens", "limit"], "from_app": "viewer", "factor": "required"},
+                dashboard={"url": "https://a.example", "note": "n", "shows": ["tokens", "limit"], "from_app": "viewer", "factor": "required", "reviews": "quarterly"},
                 help={"file": "help.json", "per_user_per_hour": 5},
                 control={"node": "n1", "connection": "read", "url": "https://control.example"}, alerts={"kind": "ntfy"},
                 traces={"endpoint": "https://otel.example", "with_org": True},
@@ -154,6 +154,7 @@ def test_ordinary_names_are_not_taken_for_keys():
     ({"model": {"name": "a b;rm"}}, "model.name"),
     ({"model": {"name": "mock", "backups": ["a,b"]}}, "model.backups"),
     ({"dashboard": {"from_app": "viewer"}}, "dashboard_from_app needs dashboard_url"),
+    ({"dashboard": {"reviews": "quarterly"}}, "dashboard_reviews needs dashboard_url"),
     ({"dashboard": {"from_app": "owner"}}, "dashboard.from_app"),
     ({"dashboard": {"shows": ["salaries"]}}, "dashboard.shows"),
     ({"dashboard": {"note": "a\nb"}}, "dashboard.note"),

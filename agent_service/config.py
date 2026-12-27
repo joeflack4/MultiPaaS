@@ -65,6 +65,7 @@ class Settings(EngineSettings, BaseSettings):
     # A second factor (docs/dashboard.md#a-second-factor). There is none without the key: 32 bytes as base64url
     dashboard_factor_key: Optional[SecretStr] = None
     dashboard_factor: Literal["optional", "required"] = "optional"  # required: of owners and whoever may read text
+    dashboard_reviews: Literal["off", "quarterly"] = "off"  # Access reviews: each quarter an owner confirms who may get in
     # MultiPaaS Control (docs/control.md). Keys and node: both or neither. They need the dashboard
     control_public_keys: Optional[str] = None  # {"kid": "base64url of 32 bytes"}: who may sign what Control asks
     control_node: Optional[str] = None  # This node's id
@@ -182,6 +183,8 @@ class Settings(EngineSettings, BaseSettings):
             raise ValueError("dashboard_factor required needs dashboard_factor_key")
         if self.dashboard_from_app != "off" and not self.dashboard_url:
             raise ValueError("dashboard_from_app needs dashboard_url")
+        if self.dashboard_reviews != "off" and not self.dashboard_url:
+            raise ValueError("dashboard_reviews needs dashboard_url")
         if bool(self.control_public_keys) != bool(self.control_node) or (self.control_node and not self.dashboard_url):
             raise ValueError("MultiPaaS Control needs control_public_keys, control_node and the dashboard")
         if bool(self.control_url) != bool(self.control_event_key) or (self.control_url and not self.control_node):
