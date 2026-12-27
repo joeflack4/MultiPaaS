@@ -1,0 +1,4 @@
+# Only what the image needs: .local/ has secrets
+*
+!realm.json
+!start.sh

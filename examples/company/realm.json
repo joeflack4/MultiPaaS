@@ -1,0 +1,360 @@
+{
+  "realm": "northwind",
+  "displayName": "Northwind",
+  "enabled": true,
+  "sslRequired": "external",
+  "defaultSignatureAlgorithm": "RS256",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 10,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "ssoSessionIdleTimeout": 900,
+  "ssoSessionMaxLifespan": 3600,
+  "accessTokenLifespan": 300,
+  "eventsEnabled": false,
+  "adminEventsEnabled": false,
+  "groups": [
+    {
+      "name": "dash-viewers"
+    },
+    {
+      "name": "dash-operators"
+    },
+    {
+      "name": "dash-owners"
+    },
+    {
+      "name": "warehouse"
+    }
+  ],
+  "users": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "username": "vic.viewer",
+      "enabled": true,
+      "email": "vic.viewer@northwind.example",
+      "emailVerified": true,
+      "firstName": "Vic",
+      "lastName": "Viewer",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${NORTHWIND_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/dash-viewers"
+      ],
+      "attributes": {
+        "saml.persistent.name.id.for.${DASHBOARD_URL}/dashboard/company/saml/metadata": [
+          "G-00000000-0000-4000-8000-000000000001"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "username": "opal.operator",
+      "enabled": true,
+      "email": "opal.operator@northwind.example",
+      "emailVerified": true,
+      "firstName": "Opal",
+      "lastName": "Operator",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${NORTHWIND_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/dash-operators"
+      ],
+      "attributes": {
+        "saml.persistent.name.id.for.${DASHBOARD_URL}/dashboard/company/saml/metadata": [
+          "G-00000000-0000-4000-8000-000000000002"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "username": "owen.owner",
+      "enabled": true,
+      "email": "owen.owner@northwind.example",
+      "emailVerified": true,
+      "firstName": "Owen",
+      "lastName": "Owner",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${NORTHWIND_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/dash-owners"
+      ],
+      "attributes": {
+        "saml.persistent.name.id.for.${DASHBOARD_URL}/dashboard/company/saml/metadata": [
+          "G-00000000-0000-4000-8000-000000000003"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "username": "wendy.warehouse",
+      "enabled": true,
+      "email": "wendy.warehouse@northwind.example",
+      "emailVerified": true,
+      "firstName": "Wendy",
+      "lastName": "Warehouse",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${NORTHWIND_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/warehouse"
+      ],
+      "attributes": {
+        "saml.persistent.name.id.for.${DASHBOARD_URL}/dashboard/company/saml/metadata": [
+          "G-00000000-0000-4000-8000-000000000004"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "username": "lee.leaver",
+      "enabled": true,
+      "email": "lee.leaver@northwind.example",
+      "emailVerified": true,
+      "firstName": "Lee",
+      "lastName": "Leaver",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${NORTHWIND_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/dash-operators"
+      ],
+      "attributes": {
+        "saml.persistent.name.id.for.${DASHBOARD_URL}/dashboard/company/saml/metadata": [
+          "G-00000000-0000-4000-8000-000000000005"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "username": "sam.saml",
+      "enabled": true,
+      "email": "sam.saml@northwind.example",
+      "emailVerified": true,
+      "firstName": "Sam",
+      "lastName": "Saml",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${NORTHWIND_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/dash-viewers"
+      ],
+      "attributes": {
+        "saml.persistent.name.id.for.${DASHBOARD_URL}/dashboard/company/saml/metadata": [
+          "G-00000000-0000-4000-8000-000000000006"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "username": "ida.it",
+      "enabled": true,
+      "email": "ida.it@northwind.example",
+      "emailVerified": true,
+      "firstName": "Ida",
+      "lastName": "It",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${NORTHWIND_IT_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [],
+      "attributes": {
+        "saml.persistent.name.id.for.${DASHBOARD_URL}/dashboard/company/saml/metadata": [
+          "G-00000000-0000-4000-8000-000000000007"
+        ]
+      },
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "query-groups",
+          "query-users",
+          "view-realm"
+        ]
+      }
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "multipaas",
+      "name": "Dashboard (OpenID Connect)",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${NORTHWIND_OIDC_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "${DASHBOARD_URL}/dashboard/company/oidc"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${DASHBOARD_URL}/dashboard/",
+        "id.token.signed.response.alg": "RS256",
+        "access.token.signed.response.alg": "RS256",
+        "oauth2.device.authorization.grant.enabled": "false"
+      },
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "${DASHBOARD_URL}/dashboard/company/saml/metadata",
+      "name": "Dashboard (SAML)",
+      "protocol": "saml",
+      "enabled": true,
+      "fullScopeAllowed": false,
+      "frontchannelLogout": false,
+      "redirectUris": [
+        "${DASHBOARD_URL}/dashboard/company/saml"
+      ],
+      "defaultClientScopes": [],
+      "optionalClientScopes": [],
+      "attributes": {
+        "saml_assertion_consumer_url_post": "${DASHBOARD_URL}/dashboard/company/saml",
+        "saml.force.post.binding": "true",
+        "saml.server.signature": "true",
+        "saml.assertion.signature": "true",
+        "saml.signature.algorithm": "RSA_SHA256",
+        "saml_signature_canonicalization_method": "http://www.w3.org/2001/10/xml-exc-c14n#",
+        "saml_name_id_format": "persistent",
+        "saml_force_name_id_format": "true",
+        "saml.client.signature": "false",
+        "saml.encrypt": "false",
+        "saml.authnstatement": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "saml",
+          "protocolMapper": "saml-group-membership-mapper",
+          "config": {
+            "attribute.name": "groups",
+            "attribute.nameformat": "Basic",
+            "single": "true",
+            "full.path": "false"
+          }
+        },
+        {
+          "name": "email",
+          "protocol": "saml",
+          "protocolMapper": "saml-user-property-mapper",
+          "config": {
+            "user.attribute": "email",
+            "attribute.name": "email",
+            "attribute.nameformat": "Basic"
+          }
+        }
+      ]
+    }
+  ],
+  "components": {
+    "org.keycloak.keys.KeyProvider": [
+      {
+        "name": "northwind-signing",
+        "providerId": "rsa",
+        "config": {
+          "privateKey": [
+            "${NORTHWIND_SIGNING_KEY}"
+          ],
+          "certificate": [
+            "${NORTHWIND_SIGNING_CERT}"
+          ],
+          "algorithm": [
+            "RS256"
+          ],
+          "keyUse": [
+            "SIG"
+          ],
+          "priority": [
+            "200"
+          ],
+          "enabled": [
+            "true"
+          ],
+          "active": [
+            "true"
+          ]
+        }
+      },
+      {
+        "name": "hmac-generated",
+        "providerId": "hmac-generated",
+        "config": {
+          "priority": [
+            "100"
+          ],
+          "algorithm": [
+            "HS512"
+          ]
+        }
+      },
+      {
+        "name": "aes-generated",
+        "providerId": "aes-generated",
+        "config": {
+          "priority": [
+            "100"
+          ]
+        }
+      }
+    ]
+  }
+}
