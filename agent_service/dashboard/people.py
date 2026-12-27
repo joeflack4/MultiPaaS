@@ -576,10 +576,14 @@ class People:
             if not await connection.fetchval("UPDATE dash_people SET role = CASE WHEN starts_with(name, $5) THEN role ELSE $2 END, see_text = $3, active = $4 "
                                              "WHERE name = $1 RETURNING name", name, role, see_text, active, FROM_APP):
                 raise Wrong("There is nobody with this name")
-            if not await connection.fetchval("SELECT count(*) FROM dash_people WHERE role = $1 AND active AND password IS NOT NULL", OWNER):
-                raise Wrong("There has to be at least one owner")
+            await self._owner_stays(connection)
             if not active:
                 await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
+
+    async def _owner_stays(self, connection: Any) -> None:
+        """Asked after a change, in its transaction: there is still an active owner with a password, or the change is undone."""
+        if not await connection.fetchval("SELECT count(*) FROM dash_people WHERE role = $1 AND active AND password IS NOT NULL", OWNER):
+            raise Wrong("There has to be at least one owner")
 
     async def invite_again(self, name: str, needs_owner: bool = True) -> str:
         """For a forgotten password. The old one stops working at once. Without `needs_owner` it may be the last owner's."""
@@ -595,8 +599,8 @@ class People:
         if not await connection.fetchval("UPDATE dash_people SET password = NULL, invite = $2, invite_until = now() + $3::interval "
                                          "WHERE name = $1 RETURNING name", name, _sha(invite), INVITE):
             raise Wrong("There is nobody with this name")
-        if needs_owner and not await connection.fetchval("SELECT count(*) FROM dash_people WHERE role = $1 AND active AND password IS NOT NULL", OWNER):
-            raise Wrong("There has to be at least one owner")
+        if needs_owner:
+            await self._owner_stays(connection)
         await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
         return invite
 
