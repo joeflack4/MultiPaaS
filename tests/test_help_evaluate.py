@@ -40,8 +40,8 @@ def test_an_evaluation_with_the_mock_model(vectors, tmp_path, monkeypatch):
     result = json.loads((tmp_path / "out.json").read_text())
     assert set(result["retrieval"]) == {"both", "words", "meaning"} and result["retrieval"]["both"]["hit6"] == 1
     numbers = {one["name"]: one for one in result["evaluation"]["numbers"]}
-    assert numbers["hit@6"]["value"] == 1 and numbers["outcome right, covered"]["value"] == 1 and numbers["outcome right, not_covered"]["value"] == 1
-    assert numbers["facts present"]["value"] == 1 and numbers["cost in dollars"]["value"] == 0 and "grounded" not in numbers
+    assert numbers["Right page in the first 6"]["value"] == 1 and numbers["Answered"]["value"] == 1 and numbers["Admitted it isn't covered"]["value"] == 1
+    assert numbers["Expected facts present"]["value"] == 1 and numbers["Cost"]["value"] == 0 and "Supported by its sources" not in numbers
     assert set(result["evaluation"]) == {"at", "cases", "model", "prompt", "numbers"} and result["evaluation"]["cases"] == 4
     (tmp_path / "pages.json").write_text(json.dumps(documents()))
     given[3] = str(tmp_path / "pages.json")

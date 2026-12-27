@@ -141,7 +141,7 @@ A management page will list clients, set up new ones and do routine work. Settin
 2. **Done.** The service, on one computer.
 3. **Built, not yet used online.** [Client files](clients.md), and deploying to Cloud Run with or without Neon.
 4. **Done.** CarePath's clinic service agent: 110 of 110 test runs right, as with its own loop ([#6](https://github.com/joeflack4/MultiPaaS/issues/6)).
-5. Chat features: several turns, live streaming, document search.
+5. Chat features: several turns and [document search with the help assistant](help.md) are done. Live streaming is left.
 6. The next client app.
 7. **Done.** Metrics, evaluations and a [dashboard](dashboard.md) in each copy. A page for all clients together is a separate service, MultiPaaS Control.
 8. AWS, when a client needs it.

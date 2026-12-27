@@ -22,7 +22,8 @@ the client's copy of MultiPaaS ── the agents "help" and "help_reply", their 
 1. **Its help file,** `help.json` ([below](#the-help-file)), beside `agents.json` in its node's image.
 2. **Its documents.** The app sends its Markdown pages with `PUT /v1/help/docs` when it starts, if their revision isn't the one that is there already. Pages come with the app's own
    image, so nobody asks GitHub when a question comes in.
-3. **It passes requests on** from `/api/help/...` in its own address to `/v1/help/...` here, with the app key, the company and a user id that it made itself.
+3. **It passes requests on** from `/api/help/...` in its own address to `/v1/help/...` here, with the app key, the company and a user id that it made itself. **It always replaces the `user_id`
+   and `by` that a browser sent.**
    What is for staff only (marked below) it allows only for staff.
 4. **It shows the robot:** `<script type="module" src="/api/help/static/widget.js"></script>` and `<multipaas-help></multipaas-help>`.
 5. **A switch in the user's settings** turns the robot on or off. It's on at first.
@@ -47,7 +48,7 @@ one well-tested copy of the search is worth more than one in each app.
 ### Search
 
 Words (Postgres full text, titles and headings count more) and meaning (cosine distance of `BAAI/bge-small-en-v1.5` vectors, pgvector) each give their best 20 passages. They are joined by
-reciprocal rank fusion, at most 2 passages of a section, and the best 6 are used. If the embedding model can't be reached, words alone are used.
+reciprocal rank fusion, in which words count half ([measured](#measured)), at most 2 passages of a section, and the best 6 are used. If the embedding model can't be reached, words alone are used.
 
 ## Answers
 
@@ -72,7 +73,7 @@ All need the app key and `X-Org-Id`, as [the others](api.md). JSON in and out. E
 | `GET /v1/help/search?q=&limit=6&mode=both` | `{"results": [Source]}`. No language model. `mode`: `both`, `words`, `meaning` | everyone |
 | `GET /v1/help/articles` | `{"articles": [{"slug", "title", "url", "parent", "position", "summary"}]}` | everyone |
 | `GET /v1/help/articles/{slug}` | The article: `slug`, `title`, `url`, `parent`, `sections` (`anchor`, `heading`, `level`, `breadcrumb`, `markdown`, `url`), `linked_from`, `next`, `previous` | everyone |
-| `POST /v1/help/questions?wait=25` | Asks: `{"request_id", "user_id", "question", "kind": "answer" or "reply", "history": []}`. Gives a Question | `reply`: staff |
+| `POST /v1/help/questions?wait=25` | Asks: `{"request_id", "user_id", "question", "kind": "answer" or "reply", "history": []}`, and `"demo": true` for a made-up example. Gives a Question | `reply`: staff |
 | `GET /v1/help/questions/{id}?wait=` | The Question | everyone, their own (`X-User-Id`, if sent, must be the one who asked) |
 | `POST /v1/help/questions/{id}/rating` | `{"helpful": true or false}` | everyone, their own |
 | `POST /v1/help/questions/{id}/decision` | What a person did with a draft: `{"decision": "used", "edited" or "discarded", "text", "by"}`. `used` with a changed text is recorded as `edited` | staff |
@@ -113,7 +114,7 @@ All need the app key and `X-Org-Id`, as [the others](api.md). JSON in and out. E
   "unanswered": [ { "question": "...", "count": 3, "others": ["..."], "last_at": "...", "ids": ["..."], "closest": Source } ],
   "top_pages": [ { "title": "Farming", "url": "/Farming", "count": 4 } ],
   "recent_drafts": [ Question ],
-  "evaluation": { "at": "...", "cases": 40, "model": "...", "prompt": "2", "numbers": [ { "name": "...", "value": 0.95, "of": 40, "about": "..." } ] } }
+  "evaluation": { "at": "...", "cases": 40, "model": "...", "prompt": "2", "numbers": [ { "name": "...", "value": 0.95, "of": 40, "about": "...", "unit": "share, number, usd or seconds" } ] } }
 ```
 
 - `kept`: how much of the drafts' text stayed in the edited replies, on average.
@@ -147,8 +148,30 @@ All need the app key and `X-Org-Id`, as [the others](api.md). JSON in and out. E
 | `AGENTS_HELP_DATABASE_URL` | Where the documents are kept. Without it, the service's own database |
 | `AGENTS_HELP_EMBEDDING_URL` | The hosted embedding model. `mock` makes simple vectors from words, for tests. The default is `mock` with the mock model, and Hugging Face otherwise |
 | `AGENTS_HELP_PER_USER_PER_HOUR` | Questions of one user in an hour. 30 |
+| `AGENTS_HELP_PROMPT` | Which version of the instructions: `1`, `2` or `3`. 3 |
 
 It needs `AGENTS_DATABASE_URL`, and pgvector where the documents are.
+
+## Measured
+
+`python -m agent_service.help.evaluate run evals/help/NAME.json --docs PAGES --help-file HELP.json --out OUT.json` asks real questions with known source pages, some of them not covered by the documentation
+and some that don't belong. It measures the search alone, and the answers. 2026-12-26, DeepSeek V4.1 Flash, [all results](../evals/help/results).
+
+| | Speech Craft, instructions 1 | 2 | 3 | CarePath, 1 | 2 | 3 |
+|---|---|---|---|---|---|---|
+| Answered what is covered (36 and 26) | 92% | 92% | 100% | 88% | 96% | 100% |
+| Admitted what isn't covered (8 and 6) | 50% | 63% | 75% | 50% | 50% | 100% |
+| Cited a right page | 92% | 89% | 97% | 88% | 96% | 100% |
+| Every claim is in the cited sections, says a judge | 100% | 97% | 97% | 100% | 100% | 100% |
+
+- **What changed in 3:** the scope check and the agent are told that whoever writes is using the app. Before, "How do I ride a horse?" was refused as if it had nothing to do with a game, instead of "the documentation doesn't cover it".
+- **The search:** meaning found more than words (right section in the first 3: 81% and 92% by meaning, 64% and 65% by words). Together, with words at half, 83% and 85%. Words stay because they find names and work without the
+  embedding model.
+- **Questions that weren't used for tuning** (`NAME-unseen.json`, 19 and 17): with instructions 3, all covered ones answered with a right page cited, all uncovered ones admitted, and 5 of 6 that don't belong refused.
+- **An answer takes** about 2.3 seconds and costs about $0.0003.
+
+**What this doesn't show:** the same author wrote the questions, the instructions and the expected pages. The sets are small, so one question is several percent, and the same run gives slightly different numbers each time. The judge is
+the same model as the one that answers.
 
 ## The pages
 

@@ -1241,6 +1241,12 @@
       "title": "History",
       "description": "As for a run: at most 20 messages and 24000 characters",
       "default": []
+     },
+     "demo": {
+      "type": "boolean",
+      "title": "Demo",
+      "description": "Made up for a demonstration, and shown as such. An app never passes this on from a browser",
+      "default": false
      }
     },
     "additionalProperties": false,

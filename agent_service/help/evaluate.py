@@ -137,7 +137,7 @@ class _NoApp:
 
 async def evaluate(cases: CaseSet, pages: List[Json], file: config.HelpFile, database: str, *, model: Union[str, Any] = "mock",
                    model_url: Optional[str] = None, model_api_key: Optional[str] = None, judge: Union[str, Any, None] = None,
-                   embedder: Any = None, prompt: str = "2", mode: str = "both", retrieval_only: bool = False, max_usd: float = MAX_USD) -> Json:
+                   embedder: Any = None, prompt: str = "3", mode: str = "both", retrieval_only: bool = False, max_usd: float = MAX_USD) -> Json:
     """`model` and `judge` are "mock" (not for a judge), a model's name at `model_url`, or a Pydantic AI model."""
     if not max_usd >= 0.01:
         raise ValueError("max_usd has to be at least 0.01")
@@ -220,30 +220,31 @@ async def evaluate(cases: CaseSet, pages: List[Json], file: config.HelpFile, dat
     usd = round(spent + (judging.usd if judging else 0), 8)
     numbers: List[Json] = []
 
-    def number(name: str, value: Optional[float], of: int, about: str) -> None:
+    def number(name: str, value: Optional[float], of: int, about: str, unit: str = "share") -> None:
         if value is not None:
-            numbers.append({"name": name, "value": value, "of": of, "about": about})
+            numbers.append({"name": name, "value": value, "of": of, "about": about, "unit": unit})
 
     def share(field: str, kind: Optional[str] = None, yes: Any = True) -> Any:
         found = [row[field] for row in rows.values() if field in row and (kind is None or row["kind"] == kind)]
         return (round(sum(value == yes for value in found) / len(found), 4) if found else None), len(found)
 
-    for key, name, about in (("hit1", "hit@1", "The first section found is a right one"), ("hit3", "hit@3", "A right section is in the first 3"),
-                             ("hit6", "hit@6", "A right section is in the first 6"),
-                             ("mrr", "MRR", "1 divided by where the first right section came, on average")):
-        number(name, retrieval[mode][key] if covered else None, len(covered), about)
+    for key, name, about in (("hit1", "Right page found first", "The search put a right section first (hit@1)"), ("hit3", "Right page in the first 3", "Hit@3 of the search"),
+                             ("hit6", "Right page in the first 6", "Hit@6 of the search. The model gets these 6"),
+                             ("mrr", "Mean reciprocal rank", "1 divided by where the first right section came, on average")):
+        number(name, retrieval[mode][key] if covered else None, len(covered), about, "number" if key == "mrr" else "share")
     if not retrieval_only:
-        for kind, about in (("covered", "Answered what the documentation covers"), ("not_covered", "Said that it isn't covered"),
-                            ("out_of_scope", "Refused what doesn't belong")):
-            number(f"outcome right, {kind}", *share("outcome_right", kind), about)
-        number("cited the right page", *share("page_right"), "A cited page is an expected one")
-        number("facts present", *share("words_right"), "The answer holds the expected facts")
-        number("grounded", *share("grounded", yes="yes"), "A judge found every claim in the cited sections")
-        number("refused claims", sum(row.get("refused_claims", 0) for row in rows.values()), len(cases.cases),
-               "Answers that were refused for what they cited")
+        for kind, name, about in (("covered", "Answered", "Questions that the documentation covers, and that got an answer"),
+                                  ("not_covered", "Admitted it isn't covered", "Questions that the documentation doesn't answer, and that were told so"),
+                                  ("out_of_scope", "Refused what doesn't belong", "Poems, homework and tricks")):
+            number(name, *share("outcome_right", kind), about)
+        number("Cited a right page", *share("page_right"), "A cited page is an expected one")
+        number("Expected facts present", *share("words_right"), "The answer holds the expected facts")
+        number("Supported by its sources", *share("grounded", yes="yes"), "A judge found every claim in the cited sections")
+        number("Answers sent back", sum(row.get("refused_claims", 0) for row in rows.values()), len(cases.cases),
+               "Answers that the service refused because of what they cited, and that the model had to write again", "number")
         seconds = [row["seconds"] for row in rows.values() if "seconds" in row]
-        number("cost in dollars", usd, len(seconds), "Of all answers and judgements")
-        number("median seconds", round(statistics.median(seconds), 3) if seconds else None, len(seconds), "For an answer")
+        number("Cost", usd, len(seconds), "All answers and the judging together", "usd")
+        number("Median time", round(statistics.median(seconds), 3) if seconds else None, len(seconds), "For one answer", "seconds")
     at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     name = "retrieval only" if retrieval_only else settings.model
     return {"name": cases.name, "at": at, "model": name, "prompt": prompt, "mode": mode, "embedder": own.name, "usd": usd,
@@ -285,7 +286,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     run.add_argument("--docs", type=Path, required=True, help="a folder of Markdown pages, or a JSON file of them")
     run.add_argument("--help-file", type=Path, required=True)
     run.add_argument("--retrieval-only", action="store_true", help="only the search: no language model")
-    run.add_argument("--prompt", choices=["1", "2"], default="2")
+    run.add_argument("--prompt", choices=["1", "2", "3"], default="3")
     run.add_argument("--mode", choices=MODES, default="both", help="how the answers' search works")
     run.add_argument("--max-usd", type=float, default=MAX_USD)
     run.add_argument("--out", type=Path, required=True)

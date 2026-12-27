@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 Json = Dict[str, Any]
 MODES = ("both", "words", "meaning")
 EACH, PER_SECTION, BEST, RRF = 20, 2, 6, 60  # From each search, of one section, in all, and the constant of reciprocal rank fusion
+WORDS = 0.5  # What a hit by words counts beside one by meaning. Measured: evals/help, docs/help.md#measured
 LOCK = 7241101
 ROUND = 128  # Passages embedded and saved at a time
 
@@ -277,20 +278,20 @@ class Docs:
         lists = []
         async with self._pool.acquire() as connection:
             if mode != "meaning":  # Any of the words: a whole question is rarely all in one passage
-                lists.append(await connection.fetch(
+                lists.append((WORDS, await connection.fetch(
                     f"SELECT p.id, p.section_id, p.position, p.text FROM {s}.passages p, "
                     "(SELECT nullif(replace(plainto_tsquery('english', $1)::text, ' & ', ' | '), '')::tsquery AS q) w "
-                    f"WHERE p.tsv @@ w.q ORDER BY ts_rank_cd(p.tsv, w.q, 1) DESC, p.id LIMIT {EACH}", query))
+                    f"WHERE p.tsv @@ w.q ORDER BY ts_rank_cd(p.tsv, w.q, 1) DESC, p.id LIMIT {EACH}", query)))
             if vector:
                 near = await connection.fetch(
                     f"SELECT id, section_id, position, text, embedding <=> $1::text::vector AS distance FROM {s}.passages "
                     f"WHERE embedding IS NOT NULL AND model = $2 ORDER BY embedding <=> $1::text::vector LIMIT {EACH}", vector, self.embedder.name)
-                lists.append([row for row in near if row["distance"] < 0.999999])  # Nothing in common at all
+                lists.append((1.0, [row for row in near if row["distance"] < 0.999999]))  # Nothing in common at all
         rows, scores = {}, {}
-        for one in lists:
+        for weight, one in lists:
             for rank, row in enumerate(one, 1):
                 rows[row["id"]] = row
-                scores[row["id"]] = scores.get(row["id"], 0.0) + 1 / (RRF + rank)
+                scores[row["id"]] = scores.get(row["id"], 0.0) + weight / (RRF + rank)
         chosen: List[Json] = []
         taken: Dict[int, int] = {}
         for id in sorted(scores, key=lambda id: (-scores[id], id)):

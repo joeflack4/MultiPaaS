@@ -92,12 +92,12 @@ let unanswered = [
   { question: 'Do you sell timber?', count: 1, others: [], last_at: ago(100), ids: ['u4'], closest: source('Safety', 'the-rules') },
 ]
 const evaluation = { at: ago(48), cases: 40, model: 'demo-model-large', prompt: '2', numbers: [
-  { name: 'Found the right page', value: 0.95, of: 40, about: 'How often the page that answers the question was among those the search gave.' },
-  { name: 'Answered correctly', value: 0.9, of: 32, about: 'Of the questions the documentation covers, how many got a right answer.' },
-  { name: 'Said it did not know', value: 0.875, of: 8, about: 'Of the questions it does not cover, how many were called not covered instead of guessed at.' },
-  { name: 'Cited its sources', value: 1, of: 32, about: 'Answers whose every source was one the search gave.' },
-  { name: 'refused claims', value: 2, of: 40, about: 'Answers that were refused for what they cited.' },
-  { name: 'cost in dollars', value: 0.0184, of: 40, about: 'Of all answers and judgements.' },
+  { name: 'Right page in the first 6', value: 0.95, of: 32, about: 'Hit@6 of the search. The model gets these 6.', unit: 'share' },
+  { name: 'Answered', value: 0.97, of: 32, about: 'Questions that the documentation covers, and that got an answer.', unit: 'share' },
+  { name: "Admitted it isn't covered", value: 0.875, of: 8, about: "Questions that the documentation doesn't answer, and that were told so.", unit: 'share' },
+  { name: 'Answers sent back', value: 2, of: 40, about: 'Answers that the service refused because of what they cited.', unit: 'number' },
+  { name: 'Cost', value: 0.0184, of: 40, about: 'All answers and the judging together.', unit: 'usd' },
+  { name: 'Median time', value: 2.1, of: 40, about: 'For one answer.', unit: 'seconds' },
 ] }
 
 function report(days) {
