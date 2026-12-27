@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sets up what the demo needs in Google Cloud, once. Then each change on main deploys it. For the owner of the accounts.
+# Sets up what the demo needs in Google Cloud, once. Then image.yml deploys it, by hand (docs/releasing.md). For the owner of the accounts.
 #   demo/setup.sh --dry-run    # Shows each change, and makes none
 #   demo/setup.sh              # Asks for a new Neon project's connection string, without showing it. Or reads it from standard input
 # It makes one sign-in for each role. The passwords are never shown: they're in this Mac's Keychain and in Secret Manager, as

@@ -1,10 +1,9 @@
 name: Python package
 on:
-  pull_request:
-    paths: ["packages/python/**", "contract/**", "agent_service/**", "examples/shop/**", "requirements.txt", ".github/workflows/python-package.yml"]
   push:
     branches: [main]
-    paths: ["packages/python/**", "contract/**", "agent_service/**", "examples/shop/**", "requirements.txt", ".github/workflows/python-package.yml"]
+    paths: ["packages/python/**", "contract/**", "requirements.txt", ".github/workflows/python-package.yml"]
+  workflow_dispatch: # Also tests the newer Python: do this before the package is published
 permissions:
   contents: read
 jobs:
@@ -13,7 +12,7 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        python: ["3.11", "3.13"]
+        python: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["3.11", "3.13"]' || '["3.11"]') }}
     services:
       postgres:
         image: postgres:17

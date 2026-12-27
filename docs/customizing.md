@@ -65,7 +65,7 @@ CarePath, VizPilot and a client's app already do it this way, except for step 2.
 
 ### Keep a copy of the pinned version
 
-**The registry deletes images after a day,** except the newest two of each name. MultiPaaS publishes one for each change, so a pinned `multipaas:COMMIT` is soon gone, and the client's next build fails with "manifest unknown". A node that is already running isn't affected.
+**The registry deletes images after a day,** except the newest two of each name. MultiPaaS publishes one at each deploy ([started by hand](releasing.md)), so a pinned `multipaas:COMMIT` is soon gone, and the client's next build fails with "manifest unknown". A node that is already running isn't affected.
 
 So copy the version to a name that only this client uses, on the day it's published:
 

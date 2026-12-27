@@ -1,7 +1,11 @@
+# Tests main after each change of the code. Not pull requests: whoever makes one runs the tests first (docs/releasing.md). It deploys nothing
 name: CI
 on:
-  pull_request:
-  workflow_call: # From image.yml for main, and from clients.yml for the version that a client's file names
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", "trials/**", "packages/node/**"]
+  workflow_dispatch: # By hand, for any branch
+  workflow_call: # From image.yml, and from clients.yml for the version that a client's file names
     inputs:
       ref: { type: string, default: "" } # What to test. Empty: what started the run
       keep-image: { type: boolean, default: false } # Keep the tested image for the run's deploys
@@ -36,7 +40,8 @@ jobs:
         with: { python-version: "3.11", cache: "${{ inputs.ref == '' && 'pip' || '' }}", cache-dependency-path: "requirements*.txt" }
       - run: pip install -q -r requirements-dev.txt
       - run: pip check
-      - run: python -m pytest -q -W ignore tests
+      # Side by side, unless it's a version from before the tests could do that
+      - run: python -m pytest -q -W ignore $(grep -q pytest-xdist requirements-dev.txt && echo "-n 4 --dist worksteal") tests
       - run: python -m multipaas.engine.evals run evals/shop-mock.json --agents examples/shop/agents.json # The mock model, so it costs nothing
       - run: node --check examples/shop/app.mjs
       - if: hashFiles('agent_service/clients.py') != ''

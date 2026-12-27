@@ -1,8 +1,11 @@
 """Every test that touches runs is done twice: in memory, and on Postgres.
 
+`pytest -n 4 --dist worksteal tests` runs them side by side: each worker has a database of its own on the same server.
+
 Postgres: TEST_DATABASE_URL, or a throwaway server made here if Postgres is installed. Without either, those tests are skipped,
 and CI fails if they are (REQUIRE_POSTGRES).
 """
+import asyncio
 import glob
 import os
 import shutil
@@ -19,8 +22,38 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ["PYDANTIC_AI_NO_BANNER"] = "1"
 
 
+def pytest_configure(config):
+    config.addinivalue_line("markers", "real_hashing: passwords are hashed as slowly as in production")
+
+
+@pytest.fixture(autouse=True)
+def quick_passwords(request, monkeypatch):
+    """A password's hash takes about 0.1 s on purpose, and the tests make over a thousand. Here it's the same function with less work.
+    Only in the tests' own process: what they start as a program hashes as in production."""
+    from agent_service.dashboard import people
+
+    if not request.node.get_closest_marker("real_hashing"):
+        monkeypatch.setattr(people, "N", 2 ** 4)
+
+
+def _free_port() -> int:
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        return free.getsockname()[1]
+
+
+async def _run(address: str, sql: str) -> None:
+    import asyncpg
+
+    connection = await asyncpg.connect(address)
+    try:
+        await connection.execute(sql)
+    finally:
+        await connection.close()
+
+
 @pytest.fixture(scope="session")
-def postgres(tmp_path_factory):
+def _server(tmp_path_factory):
     if url := os.environ.get("TEST_DATABASE_URL"):
         yield url
         return
@@ -30,8 +63,9 @@ def postgres(tmp_path_factory):
             pytest.fail("Postgres is needed here")
         pytest.skip("Postgres isn't installed")
     home, tools = tmp_path_factory.mktemp("pg"), Path(tool).parent
-    quiet = {"check": True, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-    port = "54329"
+    quiet = {"check": True, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
+             "env": {**os.environ, "LC_ALL": "C"}}  # On a Mac it doesn't start without a language
+    port = _free_port()
     subprocess.run([tools / "initdb", "-D", home / "data", "-U", "test", "-A", "trust", "--no-sync"], **quiet)
     subprocess.run([tools / "pg_ctl", "-D", home / "data", "-l", home / "log", "-w", "-o",
                     f"-p {port} -c listen_addresses=127.0.0.1 -c unix_socket_directories= -c fsync=off", "start"], **quiet)
@@ -39,6 +73,18 @@ def postgres(tmp_path_factory):
         yield f"postgresql://test@127.0.0.1:{port}/postgres"
     finally:
         subprocess.run([tools / "pg_ctl", "-D", home / "data", "-m", "immediate", "stop"], **quiet)
+
+
+@pytest.fixture(scope="session")
+def postgres(_server):
+    """The address of a database. Tests that run side by side (pytest-xdist) never share one: many of them empty its tables."""
+    if not (worker := os.environ.get("PYTEST_XDIST_WORKER")):
+        yield _server
+        return
+    name = f"{worker}_{uuid.uuid4().hex[:12]}"
+    asyncio.run(_run(_server, f"CREATE DATABASE {name}"))
+    yield _server.rsplit("/", 1)[0] + f"/{name}"
+    asyncio.run(_run(_server, f"DROP DATABASE {name} WITH (FORCE)"))
 
 
 @pytest.fixture(params=["memory", "postgres"])
@@ -67,9 +113,7 @@ def pg_tools():
 def cluster(tools: Path, home: Path, login: str):
     """A server of its own, with passwords, and one database that `login` owns. The login may make databases, but is no superuser. As near to a Neon project as it gets
     here. Yields the address of that database."""
-    with socket.socket() as free:
-        free.bind(("127.0.0.1", 0))
-        port = free.getsockname()[1]
+    port = _free_port()
     password, admin = uuid.uuid4().hex, uuid.uuid4().hex
     home.mkdir(parents=True)
     (home / "admin").write_text(admin)
@@ -91,29 +135,15 @@ def cluster(tools: Path, home: Path, login: str):
 @pytest.fixture
 def own_database(postgres):
     """A new, empty database on the shared server, gone after the test. For tests that look at everything in it."""
-    import asyncio
-
-    import asyncpg
-
     name = f"own_{uuid.uuid4().hex[:12]}"
-
-    async def run(sql: str) -> None:
-        connection = await asyncpg.connect(postgres)
-        try:
-            await connection.execute(sql)
-        finally:
-            await connection.close()
-
-    asyncio.run(run(f"CREATE DATABASE {name}"))
+    asyncio.run(_run(postgres, f"CREATE DATABASE {name}"))
     yield postgres.rsplit("/", 1)[0] + f"/{name}"
-    asyncio.run(run(f"DROP DATABASE {name} WITH (FORCE)"))
+    asyncio.run(_run(postgres, f"DROP DATABASE {name} WITH (FORCE)"))
 
 
 @pytest.fixture
 def vectors(postgres, request):
     """A new, empty database on a server that has pgvector, for the help assistant."""
-    import asyncio
-
     import asyncpg
 
     async def has() -> bool:
