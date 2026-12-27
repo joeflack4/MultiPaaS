@@ -784,7 +784,7 @@ def test_everything_but_the_open_paths_needs_a_sign_in_and_the_factor(postgres):
             stranger, olga = Browser(client.web), client.who["olga"]
             added = ["/api/added/", "/api/added/x", "/api/added/deep/er", "/api/raw", "/api/mounted", "/api/mounted/x", "/files/x", "/files/app.js"]
             routes = own + [(path, "GET") for path in [*added, "/nothing", "/api/nothing", "/api/me/", "//api/hello", "/api/hello/x"]]
-            open_ = {"/", "/app.js", "/charts.js", "/style.css", "/api/hello", "/api/sign-in", "/api/sign-in/code", "/api/join", "/api/enter", "/api/sign-out"}
+            open_ = {"/", "/app.js", "/charts.js", "/reviews.js", "/style.css", "/api/hello", "/api/sign-in", "/api/sign-in/code", "/api/join", "/api/enter", "/api/sign-out"}
             assert open_ == set(OPEN)
             for path, method in routes:
                 if path == "/{file}":

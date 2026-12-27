@@ -1,6 +1,7 @@
 import {
   DASH, amount, badge, button, card, columnChart, count, duration, empty, h, hideTooltip, icon, input, link, money, pairs, pct, select, shownValue, table, words,
 } from './charts.js';
+import { reviewBanner, reviewsPage } from './reviews.js';
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -188,7 +189,7 @@ const can = (right) => me.rights.includes(right);
 
 const PAGES = [
   ['', 'Overview'], ['metrics', 'Metrics'], ['waiting', 'People needed'], ['runs', 'Runs'], ['agents', 'Agents'], ['evaluations', 'Evaluations'],
-  ['people', 'People', 'people'], ['record', 'Record', 'record'], ['node', 'MultiPaaS Control', 'record'],
+  ['people', 'People', 'people'], ['reviews', 'Access review', 'people'], ['record', 'Record', 'record'], ['node', 'MultiPaaS Control', 'record'],
 ];
 
 function address() {
@@ -225,7 +226,7 @@ async function render({ quiet = false } = {}) {
   markNav(page);
   let view;
   try {
-    view = await (VIEWS[page] || VIEWS.missing)(query, id);
+    [view] = await Promise.all([(VIEWS[page] || VIEWS.missing)(query, id), freshReview()]);
   } catch (error) {
     if (error instanceof SignedOut || own !== generation) return;
     if (quiet) {
@@ -247,7 +248,8 @@ function put([title, ...content], moved) {
   hideTooltip();
   const head = h('h1', { tabindex: -1 }, title);
   const notice = flash ? h('p', { class: flashWarns ? 'flash warns' : 'flash', role: 'status' }, icon(flashWarns ? 'warning' : 'good'), flash) : null;
-  main.replaceChildren(...[head, notice, ...content].flat(Infinity).filter(Boolean));
+  const reminder = address().page === 'reviews' ? null : reviewBanner(me.review); // That page says it itself
+  main.replaceChildren(...[reminder, head, notice, ...content].flat(Infinity).filter(Boolean));
   main.classList.remove('loading');
   document.title = `${title} - MultiPaaS`;
   main.querySelectorAll('details[data-key]').forEach((one) => { if (open.has(one.dataset.key)) one.open = true; });
@@ -302,7 +304,7 @@ function frame() {
   side.append(
     h('div', { class: 'brand' }, h('p', {}, h('strong', {}, 'MultiPaaS'), h('small', {}, me.client)), toggle),
     h('div', { class: 'fold', id: 'nav' },
-      h('nav', { 'aria-label': 'Pages' }, h('ul', {}, PAGES.filter(([, , right]) => !right || can(right)).map(([page, name]) => h('li', {}, link(`#/${page}`, name, { 'data-page': page }))))),
+      h('nav', { 'aria-label': 'Pages' }, h('ul', {}, PAGES.filter(([page, , right]) => (!right || can(right)) && (page !== 'reviews' || me.review !== undefined)).map(([page, name]) => h('li', {}, link(`#/${page}`, name, { 'data-page': page }))))),
       own));
   main = h('main', { id: 'main' });
   const skip = (event) => { event.preventDefault(); main.querySelector('h1')?.focus(); };
@@ -1152,6 +1154,20 @@ async function peoplePage() {
     h('p', { class: 'hint' }, 'Reading the text of runs is set for each person. New operators and owners get it, new viewers don\u2019t.')];
 }
 
+// ---- Access reviews (reviews.js). `me.review` is there where they are on: what is left of this quarter's, or null
+
+// Asked with each page, since answers, and changes under People, move it
+async function freshReview() {
+  if (me.review === undefined) return;
+  const { review } = await api('me');
+  if (me) me.review = review;
+}
+
+const reviews = () => reviewsPage({
+  api, attempt, confirmButton, announce, notify, render: () => render({ quiet: true }), when, me: me.name, on: me.review !== undefined && can('people'),
+  changed: (now) => { me.review = now.done_at ? null : now; },
+});
+
 // ---- The record
 
 const ACTIONS = {
@@ -1161,11 +1177,13 @@ const ACTIONS = {
   'factor.add': 'Set up a second factor', 'factor.remove': 'Removed a second factor', 'factor.codes': 'Made new recovery codes',
   'factor.recovery': 'Used a recovery code', 'factor.wrong': 'Wrong code after a right password', 'factor.blocked': 'Too many wrong codes',
   'node.switch': 'Changed what Control may do', 'node.test': 'Tested the link to Control',
+  'review.open': 'Opened an access review', 'review.keep': 'Kept somebody in a review', 'review.remove': 'Removed somebody in a review',
+  'review.done': 'Finished an access review', 'review.missed': 'Closed a review that wasn\u2019t finished',
 };
-const DETAILS = { left: 'Recovery codes left', see_text: 'May read text', may_write: 'May write', good: 'Right', why: 'Reason', on: 'On', before: 'Before', mode: 'Now', text: 'May read text' };
+const DETAILS = { left: 'Recovery codes left', see_text: 'May read text', may_write: 'May write', good: 'Right', why: 'Reason', on: 'On', before: 'Before', mode: 'Now', text: 'May read text', own: 'Confirmed themselves', kept: 'Kept', removed: 'Removed', people: 'People' };
 
 function recordRow(line) {
-  const value = (one) => (one === null ? 'none' : typeof one === 'boolean' ? (one ? 'yes' : 'no') : words(one));
+  const value = (one) => (one === null ? 'none' : typeof one === 'boolean' ? (one ? 'yes' : 'no') : /^\d{4}-Q\d$/.test(one) ? one : words(one));
   const detail = Object.entries(line.detail).filter(([name]) => name !== 'approval').map(([name, one]) => h('span', { class: 'line' }, `${DETAILS[name] || words(name)}: ${value(one)}`));
   return [when(line.at), person(line.who), ACTIONS[line.action] || words(line.action),
     line.action.startsWith('run.') && line.target ? link(`#/runs/${line.target}`, short(line.target), { class: 'chip' }) : line.target || DASH, detail.length ? detail : DASH];
@@ -1288,6 +1306,7 @@ const VIEWS = {
   agents: agentsPage,
   evaluations: (query, id) => (id ? evaluation(query, id) : evaluationList()),
   people: peoplePage,
+  reviews,
   record: recordPage,
   node: controlPage,
   password: passwordPage,

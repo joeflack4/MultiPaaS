@@ -27,7 +27,7 @@ from multipaas.errors import ServiceError
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 FILES = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript"), "charts.js": ("charts.js", "text/javascript"),
-         "style.css": ("style.css", "text/css")}
+         "reviews.js": ("reviews.js", "text/javascript"), "style.css": ("style.css", "text/css")}
 MAX_BODY = 16 * 1024
 SAMPLE, HANDOVERS = 20, 4  # One of so many ordinary runs, and of those that were handed over, goes to the review list
 GOOD_WHYS, BAD_WHYS = ("right",), ("wrong", "incomplete", "unsafe", "should_have_asked", "tone", "other")

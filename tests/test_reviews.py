@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 
 from agent_service.dashboard.people import FROM_APP, Wrong
 from agent_service.dashboard.reviews import Reviews
-from tests.test_dashboard import PASSWORD, Browser, dashboard
+from tests.helpers import DONE, running, says
+from tests.test_dashboard import HOME, PASSWORD, Browser, dashboard
 
 ON = {"dashboard_reviews": "quarterly"}
 Q1, Q2 = "2027-Q1", "2027-Q2"
@@ -351,4 +352,12 @@ def test_no_request_sets_the_time_and_nothing_happens_without_the_record(postgre
             client.people._note = broken
             assert (await answer(olga, "vera", keep=False)).status_code == 500
             assert (await client.who["vera"].get("/me")).status_code == 200 and of(await state(olga), "vera")["answer"] is None
+    asyncio.run(go())
+
+
+def test_the_pages_file_is_open_like_the_others(postgres):
+    async def go():
+        async with running(postgres, says([DONE]), dashboard_url=HOME) as client:
+            page = await client.http.get("/dashboard/reviews.js", headers={"Authorization": ""})
+            assert page.status_code == 200 and page.headers["content-type"].startswith("text/javascript")
     asyncio.run(go())
