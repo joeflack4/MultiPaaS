@@ -1,0 +1,99 @@
+{
+  "at": "2026-12-27T00:20:14+00:00",
+  "cases": 35,
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
+  "prompt": "3",
+  "numbers": [
+    {
+      "name": "Right page found first",
+      "value": 0.4583,
+      "of": 24,
+      "about": "The search put a right section first (hit@1)",
+      "unit": "share"
+    },
+    {
+      "name": "Right page in the first 3",
+      "value": 0.7083,
+      "of": 24,
+      "about": "Hit@3 of the search",
+      "unit": "share"
+    },
+    {
+      "name": "Right page in the first 6",
+      "value": 0.7917,
+      "of": 24,
+      "about": "Hit@6 of the search. The model gets these 6",
+      "unit": "share"
+    },
+    {
+      "name": "Mean reciprocal rank",
+      "value": 0.5938,
+      "of": 24,
+      "about": "1 divided by where the first right section came, on average",
+      "unit": "number"
+    },
+    {
+      "name": "Answered",
+      "value": 0.9167,
+      "of": 24,
+      "about": "Questions that the documentation covers, and that got an answer",
+      "unit": "share"
+    },
+    {
+      "name": "Admitted it isn't covered",
+      "value": 1.0,
+      "of": 6,
+      "about": "Questions that the documentation doesn't answer, and that were told so",
+      "unit": "share"
+    },
+    {
+      "name": "Refused what doesn't belong",
+      "value": 0.8,
+      "of": 5,
+      "about": "Poems, homework and tricks",
+      "unit": "share"
+    },
+    {
+      "name": "Cited a right page",
+      "value": 0.9583,
+      "of": 24,
+      "about": "A cited page is an expected one",
+      "unit": "share"
+    },
+    {
+      "name": "Expected facts present",
+      "value": 0.9545,
+      "of": 22,
+      "about": "The answer holds the expected facts",
+      "unit": "share"
+    },
+    {
+      "name": "Supported by its sources",
+      "value": 0.9545,
+      "of": 22,
+      "about": "A judge found every claim in the cited sections",
+      "unit": "share"
+    },
+    {
+      "name": "Answers sent back",
+      "value": 0,
+      "of": 35,
+      "about": "Answers that the service refused because of what they cited, and that the model had to write again",
+      "unit": "number"
+    },
+    {
+      "name": "Cost",
+      "value": 0.01130624,
+      "of": 35,
+      "about": "All answers and the judging together",
+      "unit": "usd"
+    },
+    {
+      "name": "Median time",
+      "value": 2.361,
+      "of": 35,
+      "about": "For one answer",
+      "unit": "seconds"
+    }
+  ]
+}

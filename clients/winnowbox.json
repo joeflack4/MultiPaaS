@@ -1,0 +1,33 @@
+{
+  "client": "winnowbox",
+  "enabled": true,
+  "host": "cloudrun",
+  "database": "neon",
+  "version": "main",
+  "tools_url": "https://winnowbox-358109219573.us-central1.run.app/api/no-tools",
+  "model": {
+    "name": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
+    "url": "https://router.huggingface.co/v1",
+    "backups": [
+      "deepseek-ai/DeepSeek-V4.1-Flash-1214:cloudflare"
+    ]
+  },
+  "help": {
+    "file": "help.json"
+  },
+  "limits": {
+    "usd_per_run": 0.01,
+    "usd_per_day": 0.1,
+    "usd_per_day_per_company": 0.1,
+    "runs_per_minute": 20,
+    "model_calls_per_run": 6,
+    "keep_text_days": 90,
+    "keep_facts_days": 365
+  },
+  "secrets": {
+    "APP_KEY": "winnowbox-agents-app-key:1",
+    "PASS_KEY": "winnowbox-agents-pass-key:1",
+    "DATABASE_URL": "winnowbox-agents-database-url:1",
+    "MODEL_API_KEY": "winnowbox-agents-model-key:1"
+  }
+}
