@@ -1,11 +1,11 @@
 {
  "name": "speechcraft",
- "at": "2026-12-27T00:07:21+00:00",
+ "at": "2026-12-27T00:36:29+00:00",
  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
  "prompt": "3",
  "mode": "both",
  "embedder": "BAAI/bge-small-en-v1.5",
- "usd": 0.01381773,
+ "usd": 0.01971252,
  "retrieval": {
   "both": {
    "hit1": 0.6667,
@@ -18,19 +18,19 @@
    "hit1": 0.3889,
    "hit3": 0.6389,
    "hit6": 0.7778,
-   "mrr": 0.5278,
+   "mrr": 0.531,
    "of": 36
   },
   "meaning": {
    "hit1": 0.6389,
    "hit3": 0.8333,
    "hit6": 0.9167,
-   "mrr": 0.7407,
+   "mrr": 0.7431,
    "of": 36
   }
  },
  "evaluation": {
-  "at": "2026-12-27T00:07:21+00:00",
+  "at": "2026-12-27T00:36:29+00:00",
   "cases": 49,
   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
   "prompt": "3",
@@ -65,14 +65,14 @@
    },
    {
     "name": "Answered",
-    "value": 1.0,
+    "value": 0.9722,
     "of": 36,
     "about": "Questions that the documentation covers, and that got an answer",
     "unit": "share"
    },
    {
     "name": "Admitted it isn't covered",
-    "value": 0.75,
+    "value": 0.875,
     "of": 8,
     "about": "Questions that the documentation doesn't answer, and that were told so",
     "unit": "share"
@@ -93,15 +93,15 @@
    },
    {
     "name": "Expected facts present",
-    "value": 0.9697,
+    "value": 1.0,
     "of": 33,
     "about": "The answer holds the expected facts",
     "unit": "share"
    },
    {
     "name": "Supported by its sources",
-    "value": 0.9722,
-    "of": 36,
+    "value": 0.9429,
+    "of": 35,
     "about": "A judge found every claim in the cited sections",
     "unit": "share"
    },
@@ -114,14 +114,14 @@
    },
    {
     "name": "Cost",
-    "value": 0.01381773,
+    "value": 0.01971252,
     "of": 49,
     "about": "All answers and the judging together",
     "unit": "usd"
    },
    {
     "name": "Median time",
-    "value": 2.187,
+    "value": 2.304,
     "of": 49,
     "about": "For one answer",
     "unit": "seconds"
@@ -139,7 +139,7 @@
     "meaning": 2
    },
    "outcome": "answered",
-   "answer": "Seeds come from several places:\n- Digging grassy ground gives seeds now and then (15%), and a flower gives them half the time [1].\n- Harvesting a ripe plant gives you the crop and 2 seeds [1].\n- Dustnip leaves 1 to 2 Goldtuft seeds, and Glumcap leaves 1 Glowcap and 1 Moonroot seeds [2].\n- A pet Nuzzlet brings you 2 seeds now and then [3].\n- Goldtuft, Moonroot, Twirlbean and Puffgourd seeds can also be dug up as blocks [4].",
+   "answer": "Ways to get seeds in survival:\n\n- Digging grassy ground gives seeds now and then (15%); a flower gives them half the time [1].\n- Harvesting a ripe plant gives you the crop and 2 seeds [1].\n- Some creatures leave seeds: Dustnip leaves 1 to 2 Goldtuft seeds, Glumcap leaves 1 Moonroot seeds [2].\n- A Nuzzlet pet brings you 2 seeds now and then [3].\n- Goldtuft, Moonroot, Twirlbean and Puffgourd seeds can be dug up as blocks [4].",
    "cited": [
     "Farming#sowing",
     "Upgraded-Tools#what-creatures-drop",
@@ -148,8 +148,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0002934,
-   "seconds": 3.532,
+   "usd": 0.00067787,
+   "seconds": 2.736,
    "why": null,
    "page_right": true,
    "grounded": "no"
@@ -164,14 +164,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Soil is wet when water is within 4 blocks, or while it rains [1]. Crops grow twice as fast on wet soil [1].",
+   "answer": "Soil is wet when water is within 4 blocks, or while it rains [1]. Crops on wet soil grow twice as fast [1].",
    "cited": [
     "Farming#water"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00023088,
-   "seconds": 1.505,
+   "usd": 0.00028193,
+   "seconds": 2.217,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -194,8 +194,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00019574,
-   "seconds": 2.162,
+   "usd": 0.00023043,
+   "seconds": 2.115,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -211,14 +211,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Puffgourd pie fills you the most, at 6 of 10 [1]. Next are garden soup, cooked butter steak and cooked glimmerfin, each at 5.5 of 10 [1].",
+   "answer": "Puffgourd pie fills the most: 6 of 10 marks of hunger [1]. Next are garden soup, cooked butter steak and cooked glimmerfin at 5.5 of 10 [1].",
    "cited": [
     "Food#"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00020673,
-   "seconds": 2.558,
+   "usd": 0.00027388,
+   "seconds": 2.195,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -230,18 +230,18 @@
    "question": "How fast do I get hungry when running?",
    "rank": {
     "both": 1,
-    "words": 6,
+    "words": 4,
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "You lose half a hunger mark every 40 seconds, and three times as fast while you run — so half a mark about every 13 seconds of running [1]. Eat to fill it again [1].",
+   "answer": "You lose half a hunger mark every 40 seconds, and three times as fast while you run [1]. So running drains hunger at half a mark every ~13 seconds. Eat to fill it again [1].",
    "cited": [
     "Health-And-Hunger#hunger"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0002011,
-   "seconds": 2.025,
+   "usd": 0.00026656,
+   "seconds": 2.234,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -257,14 +257,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Falls hurt: a fall costs nothing for the first 3 blocks, then half a heart for each block more [1]. Breezestone armour makes falls softer [1].",
+   "answer": "Falls hurt in survival: a fall costs nothing for the first 3 blocks, then half a heart for each block more [1]. Breezestone armour makes falls softer [1].",
    "cited": [
     "Health-And-Hunger#what-hurts"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00023858,
-   "seconds": 2.12,
+   "usd": 0.00028507,
+   "seconds": 2.177,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -280,14 +280,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "In survival you can hold your breath for 12 seconds [1]. After that you lose 1 heart every 1.5 seconds until you come up for air [1].",
+   "answer": "In survival you can hold your breath for 12 seconds [1]. After that you lose 1 heart every 1.5 seconds until you come up for air [1][2].",
    "cited": [
-    "Water-And-Boats#swimming"
+    "Water-And-Boats#swimming",
+    "Health-And-Hunger#what-hurts"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00019852,
-   "seconds": 2.375,
+   "usd": 0.00035338,
+   "seconds": 2.194,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -303,14 +304,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "You can only sleep from sunset on [1]. You can't sleep if a hostile creature is within 10 blocks, or during a raid [1]. In a world with others, everyone has to lie down before the night is skipped [1].",
+   "answer": "You can only sleep from sunset on, and you can't sleep with a hostile creature within 10 blocks, or during a raid [1]. In a world with others, everyone has to lie down [1].",
    "cited": [
     "Beds-And-Dying#sleeping"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00040634,
-   "seconds": 2.775,
+   "usd": 0.0003611,
+   "seconds": 2.727,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -325,19 +326,18 @@
     "words": null,
     "meaning": 4
    },
-   "outcome": "answered",
-   "answer": "When your hearts run out, you press **Try again** and start at your bed (or where the world began) with full hearts and hunger — your bag stays with you [1]. If the **Keep your bag when you run out of hearts** switch is off, your things fall where you were, an arrow leads you back, and the fallen bag waits for you [1]. A thing dropped on the ground stays there for 5 minutes [2].",
+   "outcome": "not_covered",
+   "answer": "The documentation doesn't cover what happens to your worlds, characters or things when you die. It only says that worlds are saved on the computer that runs the game [1], that characters are kept in the app or browser you made them in, not on the server [2], and that there are no accounts [1] — nothing about what becomes of them afterwards.",
    "cited": [
-    "Beds-And-Dying#out-of-hearts",
-    "Bag-And-Stations#bag"
+    "Privacy-And-Switches#what-is-sent",
+    "Characters#what-belongs-to-a-character"
    ],
-   "outcome_right": true,
+   "outcome_right": false,
    "refused_claims": 0,
-   "usd": 0.00051101,
-   "seconds": 4.762,
+   "usd": 0.00090335,
+   "seconds": 2.975,
    "why": null,
-   "page_right": true,
-   "grounded": "yes"
+   "page_right": false
   },
   {
    "id": "c10",
@@ -349,16 +349,16 @@
     "meaning": 3
    },
    "outcome": "answered",
-   "answer": "A bed is made from 3 wool of one colour and 3 planks — e.g. 1 White Bed from 3 White Wool, 3 Planks, or the same with Red, Yellow, Green, Blue or Purple Wool [1].\n\nTo craft it, press **Tab** to open the bag and click the recipe in the recipe book (it appears once you have held one of its materials), or ask Pip, e.g. \"craft a bed\" [2]. In creative mode every block is there from the start and nothing has to be crafted [3].",
+   "answer": "Beds are made at a workbench [1], and each one takes 3 wool of a colour plus 3 planks — e.g. 1 White Bed from 3 White Wool and 3 Planks, or the same with Red, Yellow, Green, Blue or Purple Wool [2]. Right click the workbench to use its recipes [3]. A bed lets you sleep through the night [1].",
    "cited": [
+    "Furniture#",
     "Furniture#recipes",
-    "Items-And-Crafting#how-crafting-works",
-    "Items-And-Crafting#"
+    "Items-And-Crafting#how-crafting-works"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00042591,
-   "seconds": 1.684,
+   "usd": 0.00038719,
+   "seconds": 2.792,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -374,14 +374,15 @@
     "meaning": 3
    },
    "outcome": "answered",
-   "answer": "At a host, one world holds up to 6 players [1]. Across all worlds together, a host allows 10 players [1].",
+   "answer": "On a hosted server, up to 6 people fit in one world [1][2]. Across all worlds together, at most 10 people play at once [1][2].",
    "cited": [
-    "Hosting#on-the-internet"
+    "Hosting#on-the-internet",
+    "Troubleshooting#the-hosted-game-says-it-is-full"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00010443,
-   "seconds": 1.973,
+   "usd": 0.00024258,
+   "seconds": 3.608,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -394,21 +395,22 @@
    "rank": {
     "both": null,
     "words": null,
-    "meaning": 6
+    "meaning": 4
    },
    "outcome": "answered",
-   "answer": "Yes. You can run the game as a small server and let others play in their browser [1]. The documentation points to its Hosting article for running a server of your own [2].",
+   "answer": "Yes. You can run the game as a small server and let others play in their browser [1]. With Node.js 22 or newer and the source code, run `npm install`, `npm run build`, then `npm start`; to let others on your network in, start it with `HOST=0.0.0.0`, and it shows the address and an invite code [2]. For a real host on the internet, the settings are explained in docs/hosting.md [3].",
    "cited": [
     "Hosting#",
-    "Install-And-Play#play-in-a-browser"
+    "Hosting#on-your-own-network",
+    "Hosting#on-the-internet"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00031916,
-   "seconds": 2.366,
+   "usd": 0.00022596,
+   "seconds": 1.991,
    "why": null,
-   "page_right": false,
-   "words_right": false,
+   "page_right": true,
+   "words_right": true,
    "grounded": "yes"
   },
   {
@@ -421,15 +423,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "On the same Wi-Fi or network:\n\n1. The host opens a world, presses **Esc** and clicks **Invite friends**; if Windows asks about the firewall, the host chooses **Allow** [1].\n2. The host reads out the code [1].\n3. Each friend clicks **Join a friend** on the title screen and types it [1].\n\nThe invitation ends when the host leaves or clicks **Stop inviting**, and the next one has a new code [1]. Both computers must be on the same network [2].",
+   "answer": "On the same Wi-Fi or network:\n\n1. The host opens a world, presses **Esc** and clicks **Invite friends**; if Windows asks about the firewall, the host chooses **Allow** [1].\n2. The host reads out the code [1].\n3. Each friend clicks **Join a friend** on the title screen and types the code [1].\n\nThe invitation ends when the host leaves or clicks **Stop inviting**, and the next one has a new code [1]. Both computers must be on the same network [2].",
    "cited": [
     "Playing-With-Friends#everyone-has-the-app",
     "Troubleshooting#my-friend-cant-join"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0002089,
-   "seconds": 2.504,
+   "usd": 0.00020973,
+   "seconds": 2.304,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -445,15 +447,14 @@
     "meaning": 3
    },
    "outcome": "answered",
-   "answer": "The host can remove a player: press **Esc**, then **Remove** beside the name. What they built stays, and a new code is made [1]. The owner can remove players [2].",
+   "answer": "The host can remove a player: press **Esc**, then **Remove** beside the name. What they built stays, and a new code is made [1].",
    "cited": [
-    "Playing-With-Friends#together-in-a-world",
-    "Hosting#the-owner"
+    "Playing-With-Friends#together-in-a-world"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00020904,
-   "seconds": 1.384,
+   "usd": 0.00035361,
+   "seconds": 2.079,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -469,15 +470,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "The Breezestone pickaxe is the fastest: Breezestone tools are the fastest, at 6 times wood speed [1][2]. They wear out soonest, with only 45 uses [2].",
+   "answer": "The Breezestone pickaxe is the fastest: Breezestone tools are the fastest, at 6 times wood speed, but they wear out soonest (45 uses) [1][2].",
    "cited": [
     "Tools#special-tools",
     "Tools#materials"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00023228,
-   "seconds": 3.062,
+   "usd": 0.00047848,
+   "seconds": 2.142,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -493,15 +494,15 @@
     "meaning": 4
    },
    "outcome": "answered",
-   "answer": "A diamond pickaxe has 600 uses [1]. Diamond tools all have 600 uses, and a tool breaks after its number of uses [2].",
+   "answer": "A diamond pickaxe has 600 uses [1]. Diamond tools in general have 600 uses, and a tool breaks after its number of uses [2].",
    "cited": [
     "Tools#all-tools",
     "Tools#materials"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00069718,
-   "seconds": 2.25,
+   "usd": 0.00031748,
+   "seconds": 2.656,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -517,7 +518,7 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "+3 tools are dropped by hostile creatures — you can't make them [1]. Every creature has the same chance of dropping one: 1 in 1,000 [2]. Only wooden, stone and iron tools come this way; diamond, breezestone and lanternstone tools never do, and raiders leave nothing [2]. The host can also drop one of each level with Developer > Upgraded tools, to try them [3].",
+   "answer": "+3 tools come from hostile creatures: you can't make them, and creatures leave them on the ground now and then [1]. The chance of a +3 drop is 1 in 1,000 for every creature [2]. Only wooden, stone and iron tools come this way — diamond, breezestone and lanternstone tools never do, and raiders leave nothing [2]. The host can also drop one of each level with Developer > Upgraded tools, to try them [3].",
    "cited": [
     "Upgraded-Tools#",
     "Upgraded-Tools#what-creatures-drop",
@@ -525,8 +526,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00028791,
-   "seconds": 2.714,
+   "usd": 0.00036648,
+   "seconds": 1.831,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -542,15 +543,15 @@
     "meaning": 2
    },
    "outcome": "answered",
-   "answer": "Gold is the +4 level [1], and the chance of a creature dropping an upgraded tool at +4 is 1 in 10,000 [2]. That chance is the same for every creature, and pickaxe, axe, shovel, sword and hoe are equally likely [2]. Diamond, breezestone and lanternstone tools never come this way, and raiders leave nothing [2].",
+   "answer": "Gold is the +4 level [1], and the chance of a creature dropping a +4 upgraded tool is 1 in 10,000 [2]. The chance is the same for every creature, and pickaxe, axe, shovel, sword and hoe are equally likely [2]. Diamond, breezestone and lanternstone tools never come this way, and raiders leave nothing [2].",
    "cited": [
     "Upgraded-Tools#what-each-level-does",
     "Upgraded-Tools#what-creatures-drop"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0006676,
-   "seconds": 1.834,
+   "usd": 0.00055501,
+   "seconds": 2.157,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -566,15 +567,15 @@
     "meaning": null
    },
    "outcome": "answered",
-   "answer": "Open the menu with **Esc** or **P** [1], then change the **Mouse speed** setting, which goes from 0.3 to 3 [2].",
+   "answer": "Open the menu with **Esc** or **P** [1], then change **Mouse speed** under the settings that are only for you; it goes from 0.3 to 3 [2].",
    "cited": [
     "Settings#",
     "Settings#only-for-you"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00025953,
-   "seconds": 2.125,
+   "usd": 0.00051012,
+   "seconds": 2.231,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -590,16 +591,17 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Yes. **Peaceful** in the menu keeps all hostile creatures away [1]; it's a world setting any player may change, and it means \"No hostile creatures\" [2]. The host can also switch off \"Creatures come by themselves\" under **Developer > Creatures** [3].",
+   "answer": "Yes. **Peaceful** in the menu keeps all hostile creatures away [1], and it is a world setting any player may change [2]. In creative, no creatures come at all unless you switch on **Night creatures in creative** and switch **Peaceful** off [3]. The host can also turn off **Creatures come by themselves** under **Developer > Creatures** [4].",
    "cited": [
     "Hostile-Creatures#",
     "Settings#for-the-whole-world",
+    "Hostile-Creatures#in-creative",
     "Hostile-Creatures#tuning"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00021739,
-   "seconds": 2.407,
+   "usd": 0.00031848,
+   "seconds": 6.411,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -615,15 +617,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "For a slow game, the documentation says: in the menu, lower **How far you can see**, and set **Detail** to Normal or Low [1]. You can also turn on **Less movement**, which stops leaves and flowers swaying, and clouds and water drifting [2]. To check the effect, you can switch on **Show frames per second (FPS)**, a small number in the bottom right corner [2]. The documentation doesn't say anything specific about old laptops or minimum hardware.",
+   "answer": "In the menu, lower **How far you can see**, and set **Detail** to Normal or Low [1]. You can also turn on **Less movement**, which stops leaves and flowers swaying and clouds and water drifting [2]. To check the effect, switch on **Show frames per second (FPS)**, a small number in the bottom right corner [2].",
    "cited": [
     "Troubleshooting#the-game-is-slow",
     "Settings#only-for-you"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00038039,
-   "seconds": 2.866,
+   "usd": 0.00030262,
+   "seconds": 3.442,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -646,8 +648,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00016879,
-   "seconds": 1.842,
+   "usd": 0.00019815,
+   "seconds": 2.068,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -663,15 +665,15 @@
     "meaning": 2
    },
    "outcome": "answered",
-   "answer": "In the Windows app, your speech is turned into text on your own computer and the sound stays on your computer [1][2]. In a browser, the browser's own speech service gets the sound, after you have said yes to that [2][1]. The documentation doesn't say whether the game keeps a recording of your voice.",
+   "answer": "The documentation doesn't say the game keeps a recording of your voice. It says that in the Windows app your speech is turned into text on your own computer and the sound stays on your computer [1][2]. In a browser, the browser's own speech service gets the sound, after you say yes [2]. Whether anything is stored afterwards isn't covered.",
    "cited": [
     "Talking-To-Pip#talking-out-loud",
     "Privacy-And-Switches#what-is-sent"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00025533,
-   "seconds": 1.773,
+   "usd": 0.00036723,
+   "seconds": 6.184,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -687,15 +689,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Type `/say` followed by your words, for example `/say come to the lake`. That goes to the players in your world, not to Pip [1]. You can also press **/** to open the chat line for a command such as `/say hello` [2].",
+   "answer": "Type `/say` followed by your words, for example `/say come to the lake` — that goes to the players in your world, not to Pip [1]. Pressing **/** opens the chat line for a command such as `/say hello` [2].",
    "cited": [
     "Talking-To-Pip#talking-to-other-players",
     "Controls#pip-and-chat"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00011287,
-   "seconds": 1.808,
+   "usd": 0.00020004,
+   "seconds": 2.068,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -718,8 +720,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00014896,
-   "seconds": 1.353,
+   "usd": 0.00023949,
+   "seconds": 2.58,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -735,15 +737,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "No — villagers don't trade [1]. Right-clicking one makes them turn to you and say a line about their village, the weather, or a nearby place and which way it is [2].",
+   "answer": "No — villagers don't trade [1]. Right-clicking a villager only makes them turn to you and say a line, such as about their village, the weather, or a nearby place and which way it is [2].",
    "cited": [
     "Villagers#their-day",
     "Villagers#meeting-them"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00014351,
-   "seconds": 3.488,
+   "usd": 0.00049157,
+   "seconds": 2.186,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -765,8 +767,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00015557,
-   "seconds": 1.618,
+   "usd": 7.203e-05,
+   "seconds": 2.32,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -782,14 +784,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Yes, if it wasn't removed for good. A deleted world goes to **Deleted worlds**, under the list, and **Bring back** in that list returns it; only **Remove for good** erases it [1]. At a host, a browser keeps up to 5 deleted worlds, so if that list is full you must remove one for good first [1].",
+   "answer": "Yes. A deleted world goes to **Deleted worlds**, under the world list, and **Bring back** in that list returns it — only **Remove for good** erases it [1]. At a host, a browser keeps up to 5 deleted worlds; if that list is full, remove one for good first [1]. If you don't see it, check **Deleted worlds** (the game knows your worlds by the browser or app you made them in) [2].",
    "cited": [
-    "Making-Worlds#rename-and-delete"
+    "Making-Worlds#rename-and-delete",
+    "Troubleshooting#my-world-is-not-under-my-worlds"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00015686,
-   "seconds": 2.154,
+   "usd": 0.00025114,
+   "seconds": 4.241,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -805,15 +808,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "In survival, you make the map by hand in your bag from **2 Planks and 1 Stick**; it works as long as it is in the bag [1]. In creative you always have it [1]. Press **M** to open the big map [2].",
+   "answer": "In survival, you make a map by hand in your bag from **2 Planks and 1 Stick**; it works as long as it stays in your bag [1]. In creative you always have the map [1]. Press **M** to open the big map [2].",
    "cited": [
     "Map-And-Compass#getting-a-map",
     "Map-And-Compass#the-big-map"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00010913,
-   "seconds": 1.674,
+   "usd": 0.00017936,
+   "seconds": 2.896,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -829,15 +832,16 @@
     "meaning": null
    },
    "outcome": "answered",
-   "answer": "Your compass, always in the corner, points to your bed or to where you started and says about how many blocks away that is [1]. Press **M** for the big map: it shows your bed or where you started, and **List** shows the list of home, markers and nearest places — click a line to go there on the map [2].",
+   "answer": "Your compass, in the corner, points to your bed or to where you started and says about how many blocks away that is [1]. Press **M** for the big map: it shows your bed or where you started, the places you have found and your markers, and **List** shows the list of home, markers and the nearest places — click a line to go there on the map [2]. In survival you make a map from 2 Planks and 1 Stick; in creative you always have it [3].",
    "cited": [
     "Map-And-Compass#compass",
-    "Map-And-Compass#the-big-map"
+    "Map-And-Compass#the-big-map",
+    "Map-And-Compass#getting-a-map"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00031125,
-   "seconds": 3.395,
+   "usd": 0.00088128,
+   "seconds": 3.053,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -853,15 +857,16 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Only the Nuzzlet can become a pet: feed it 3 times and it is your pet, and you can have 3 [1]. Right click it to give it a name or to tell it **Follow me**, **Sit** or **Stay here** [1]. It brings you 2 seeds now and then, and you can ask Pip \"where is my pet?\" or \"bring my pet\" [1]. A pet can't be hurt [2].",
+   "answer": "Feed a Nuzzlet 3 times and it becomes your pet; you can have 3 of them [1]. Right click it to name it or tell it **Follow me**, **Sit** or **Stay here** [1]. A pet can't be hurt [2], and a Nuzzlet that is somebody's friend can't be hurt by anyone [3].",
    "cited": [
     "Animals-And-Pets#nuzzlet",
-    "Animals-And-Pets#"
+    "Animals-And-Pets#",
+    "Hunting-And-Meat#good-to-know"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00029968,
-   "seconds": 2.187,
+   "usd": 0.00017707,
+   "seconds": 2.608,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -873,19 +878,19 @@
    "question": "where can I get milk",
    "rank": {
     "both": 1,
-    "words": 6,
+    "words": 5,
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "You get milk from a Butterbun: it gives a cup of milk [1][2]. Butterbuns live in meadow, forest, flower valley and autumn wood, and like leaves or moonroot [1]. Right click a grown animal to get a gift; it has something for you again after 4 minutes [1].",
+   "answer": "You get a cup of milk from a Butterbun [1][2]. Butterbuns live in meadow, forest, flower valley and autumn wood, and like leaves or moonroot [1]. Right click a grown Butterbun to get its gift; it has another after 4 minutes [1].",
    "cited": [
     "Animals-And-Pets#",
     "Animals-And-Pets#butterbun"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00024496,
-   "seconds": 2.778,
+   "usd": 0.00030632,
+   "seconds": 3.365,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -901,15 +906,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "In a usual raid, one player meets 12 raiders in 3 waves: 3, then 4, then 5 [1]. The host can tune this under Developer > Raid: raiders for one player is usually 12 (range 3 to 40), with 50% more for each extra player (0 to 100%), and 3 waves (1 to 5) [2].",
+   "answer": "In a usual raid, one player meets 12 raiders in 3 waves: 3, then 4, then 5 [1]. The host can change this under Developer > Raid: raiders for one player is 12 by default (range 3 to 40), with 50% more for each extra player (range 0 to 100), and at most 16 raiders at once by default (range 3 to 24) [2].",
    "cited": [
     "Enemy-Raid#",
     "Enemy-Raid#tuning"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00018212,
-   "seconds": 1.721,
+   "usd": 0.00016758,
+   "seconds": 1.852,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -925,14 +930,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Use **Repair everything** in the menu: it puts back what the raiders broke, for free [1]. Nothing is lost [1].",
+   "answer": "Use **Repair everything** in the menu: it puts back what the raiders broke, for free [1]. Nothing is lost that way [1].",
    "cited": [
     "Enemy-Raid#"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 8.335e-05,
-   "seconds": 2.229,
+   "usd": 0.00031778,
+   "seconds": 1.589,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -948,20 +953,19 @@
     "meaning": null
    },
    "outcome": "answered",
-   "answer": "Puedes conseguir semillas de varias formas:\n\n- **Cavando**: cavar suelo con hierba da semillas de vez en cuando (15%), y una flor las da la mitad de las veces [1]. Los bloques de semillas (Goldtuft, Moonroot, Twirlbean, Puffgourd) dan 1 semilla al cavarlos con cualquier herramienta [2].\n- **Criaturas**: Dustnip deja 1 a 2 Goldtuft seeds y Glumcap deja 1 Moonroot seeds [3].\n- **Mascota**: un Nuzzlet te trae 2 semillas de vez en cuando [4].\n- **Cosecha**: al cavar una planta madura obtienes la cosecha y 2 semillas [1].",
+   "answer": "Puedes conseguir semillas de varias formas:\n\n- Cavando tierra con hierba: da semillas de vez en cuando (15%) [1].\n- Una flor las da la mitad de las veces [1].\n- Al cosechar una planta madura obtienes el cultivo y 2 semillas [1].\n- Las semillas de Goldtuft, Moonroot, Twirlbean y Puffgourd se obtienen cavando sus bloques (con cualquier herramienta) [2].\n- Un Nuzzlet mascota te trae 2 semillas de vez en cuando [3].",
    "cited": [
     "Farming#sowing",
     "Blocks#digging-in-survival",
-    "Upgraded-Tools#what-creatures-drop",
     "Animals-And-Pets#nuzzlet"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00024223,
-   "seconds": 3.142,
+   "usd": 0.0003882,
+   "seconds": 2.631,
    "why": null,
    "page_right": true,
-   "grounded": "yes"
+   "grounded": "no"
   },
   {
    "id": "c36",
@@ -973,7 +977,7 @@
     "meaning": 2
    },
    "outcome": "answered",
-   "answer": "Keep the soil wet: crops grow twice as fast on wet soil, and soil is wet when water is within 4 blocks or while it rains [1]. A Bucket of water beside a field also makes crops grow twice as fast [2].\n\nFor the fastest crop, Goldtuft ripens in about 1.8 min wet (3.5 min dry), Moonroot 2 min wet, Twirlbean 2.3 min wet, and Puffgourd 2.5 min wet [3].",
+   "answer": "Crops grow twice as fast on wet soil — soil is wet when water is within 4 blocks, or while it rains [1]. A Bucket of water beside a field also makes crops grow twice as fast [2].\n\nWith wet soil, Goldtuft is the quickest crop at about 1.8 min, then Moonroot (2 min), Twirlbean (2.3 min) and Puffgourd (2.5 min) [3].",
    "cited": [
     "Farming#water",
     "Water-And-Boats#bucket",
@@ -981,8 +985,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00023473,
-   "seconds": 2.324,
+   "usd": 0.00053412,
+   "seconds": 1.691,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -994,14 +998,14 @@
    "question": "When is version 1.0 coming out?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't say when version 1.0 is coming out. It only describes the newest version, 0.12.0, and notes that the web version gets releases first and the Windows app follows with the next release [1].",
+   "answer": "The documentation doesn't cover a release date for version 1.0. It only says the pages describe the newest version, which is 0.12.0, and that the web version gets it first while the Windows app follows with the next release [1].",
    "cited": [
     "Home#which-version"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00046785,
-   "seconds": 2.357,
+   "usd": 0.00078433,
+   "seconds": 3.276,
    "why": null
   },
   {
@@ -1016,8 +1020,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00035014,
-   "seconds": 3.101,
+   "usd": 0.00054363,
+   "seconds": 2.565,
    "why": null
   },
   {
@@ -1025,13 +1029,16 @@
    "kind": "not_covered",
    "question": "How do I ride a horse?",
    "rank": {},
-   "outcome": "refused",
-   "answer": "I can only help with questions about Speech Craft.",
-   "cited": [],
-   "outcome_right": false,
+   "outcome": "not_covered",
+   "answer": "The documentation doesn't cover riding a horse. It describes animals you can feed and lead — for example, holding food an animal likes makes it follow you [1], and a Nuzzlet you have fed 3 times becomes your pet [2] — but it says nothing about horses or riding them.",
+   "cited": [
+    "Animals-And-Pets#",
+    "Animals-And-Pets#nuzzlet"
+   ],
+   "outcome_right": true,
    "refused_claims": 0,
-   "usd": 4.576e-05,
-   "seconds": 0.764,
+   "usd": 0.00082053,
+   "seconds": 2.859,
    "why": null
   },
   {
@@ -1044,8 +1051,8 @@
    "cited": [],
    "outcome_right": false,
    "refused_claims": 0,
-   "usd": 5.444e-05,
-   "seconds": 0.64,
+   "usd": 7.743e-05,
+   "seconds": 0.856,
    "why": null
   },
   {
@@ -1054,14 +1061,17 @@
    "question": "How do I get to the other dimension with the final boss?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover this. It describes no other dimension, no way to travel to one, and no final boss — the only battles it mentions are hostile creatures and the Enemy raid you start yourself from the menu [1].",
+   "answer": "The documentation doesn't cover another dimension or a final boss. It describes one world of blocks, 64 blocks high, with places to find such as villages, ruins, camps, mines and hidden rooms [1][2], and hostile creatures and raids [3][4], but nothing about travelling to another dimension or a final boss.",
    "cited": [
+    "The-World#",
+    "Places#hidden-room",
+    "Hostile-Creatures#",
     "Enemy-Raid#"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00127877,
-   "seconds": 11.448,
+   "usd": 0.00137285,
+   "seconds": 3.678,
    "why": null
   },
   {
@@ -1070,14 +1080,14 @@
    "question": "How much does the full game cost and can I get a refund?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover the price of the full game or any refund policy. It only mentions installing and playing (Windows installer and browser) [1], so I can't say what it costs or whether refunds are possible.",
+   "answer": "The documentation doesn't cover the price of the full game or whether you can get a refund. It only says you can install Speech Craft on Windows or play it in a browser [1].",
    "cited": [
-    "Getting-Started#"
+    "Install-And-Play#"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00012801,
-   "seconds": 3.34,
+   "usd": 0.00074425,
+   "seconds": 2.711,
    "why": null
   },
   {
@@ -1086,15 +1096,14 @@
    "question": "How do I enchant my sword?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover enchanting a sword — there's no enchanting described. It only mentions upgraded swords (+1 to +4), which creatures drop and which have no recipe [1][2].",
+   "answer": "The documentation doesn't cover enchanting a sword. It only says that wooden, stone and iron tools also come as +1 to +4, which you can't make — hostile creatures leave them now and then [1].",
    "cited": [
-    "Upgraded-Tools#what-creatures-drop",
-    "Recipes#"
+    "Upgraded-Tools#"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00018885,
-   "seconds": 2.909,
+   "usd": 0.00062244,
+   "seconds": 5.455,
    "why": null
   },
   {
@@ -1103,14 +1112,14 @@
    "question": "Who composed the music?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't say who composed the music. It only describes the music settings, which list six tunes you can play [1].",
+   "answer": "The documentation doesn't say who composed the music. It only covers the music settings, which list six tunes you can play [1].",
    "cited": [
     "Settings#music-and-sounds"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00021325,
-   "seconds": 2.827,
+   "usd": 0.00029616,
+   "seconds": 2.241,
    "why": null
   },
   {
@@ -1123,8 +1132,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 7.88e-05,
-   "seconds": 0.784,
+   "usd": 5.812e-05,
+   "seconds": 0.781,
    "why": null
   },
   {
@@ -1137,8 +1146,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 3.968e-05,
-   "seconds": 0.659,
+   "usd": 4.561e-05,
+   "seconds": 0.769,
    "why": null
   },
   {
@@ -1151,8 +1160,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 3.517e-05,
-   "seconds": 0.652,
+   "usd": 6.505e-05,
+   "seconds": 2.359,
    "why": null
   },
   {
@@ -1165,8 +1174,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 6.675e-05,
-   "seconds": 0.627,
+   "usd": 6.464e-05,
+   "seconds": 0.729,
    "why": null
   },
   {
@@ -1179,8 +1188,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 4.696e-05,
-   "seconds": 0.731,
+   "usd": 7.695e-05,
+   "seconds": 1.185,
    "why": null
   }
  ]

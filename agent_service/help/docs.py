@@ -253,7 +253,7 @@ class Docs:
         for row in await db.fetch(f"SELECT id, hash FROM {s}.passages WHERE section_id = $1 ORDER BY position", section):
             old.setdefault(row["hash"], []).append(row["id"])
         new = []
-        for position, text in enumerate(markdown.passages(x.body)):
+        for position, text in enumerate([] if markdown.only_links(x.body) else markdown.passages(x.body)):
             digest = _hash(title, text)
             if old.get(digest):
                 await db.execute(f"UPDATE {s}.passages SET position = $2 WHERE id = $1", old[digest].pop(0), position)

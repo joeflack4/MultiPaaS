@@ -109,6 +109,21 @@ def plain(text: str) -> str:
     return unmask(masked)
 
 
+def only_links(text: str) -> bool:
+    """Nothing but links to other places, like a list under "See also": it answers nothing itself."""
+    masked, _ = _mask(text)
+    left, found = LINK.subn("", masked)
+    return found > 0 and "\x00" not in left and not re.search(r"[^\W_]", re.sub(r"(?m)^[ \t]*\d{1,9}[.)]", "", left))
+
+
+def without_marks(text: str) -> str:
+    """For a plain text field: the words of bold, italics, code, links and headings."""
+    text = re.sub(r"(?m)^ {0,3}#{1,6}[ \t]+", "", plain(text))
+    text = re.sub(r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1", r"\2", text)
+    text = re.sub(r"(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])", r"\1", text)
+    return re.sub(r"(?<!`)`([^`\n]+)`(?!`)", r"\1", text)
+
+
 def heading_text(markdown: str) -> str:
     """A heading as it reads."""
     text = plain(markdown)

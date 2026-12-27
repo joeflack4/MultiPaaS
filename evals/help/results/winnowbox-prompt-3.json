@@ -1,11 +1,11 @@
 {
  "name": "winnowbox",
- "at": "2026-12-27T00:20:14+00:00",
+ "at": "2026-12-27T00:36:21+00:00",
  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
  "prompt": "3",
  "mode": "both",
  "embedder": "BAAI/bge-small-en-v1.5",
- "usd": 0.01130624,
+ "usd": 0.01318233,
  "retrieval": {
   "both": {
    "hit1": 0.4583,
@@ -30,7 +30,7 @@
   }
  },
  "evaluation": {
-  "at": "2026-12-27T00:20:14+00:00",
+  "at": "2026-12-27T00:36:21+00:00",
   "cases": 35,
   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
   "prompt": "3",
@@ -114,14 +114,14 @@
    },
    {
     "name": "Cost",
-    "value": 0.01130624,
+    "value": 0.01318233,
     "of": 35,
     "about": "All answers and the judging together",
     "unit": "usd"
    },
    {
     "name": "Median time",
-    "value": 2.361,
+    "value": 2.918,
     "of": 35,
     "about": "For one answer",
     "unit": "seconds"
@@ -146,8 +146,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0003197,
-   "seconds": 2.918,
+   "usd": 0.00014934,
+   "seconds": 4.702,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -163,14 +163,14 @@
     "meaning": 2
    },
    "outcome": "answered",
-   "answer": "Emails in a purple group are ones Claude has suggested a label for but not filed yet: it adds a label with a question mark, like `?finance`, and the email waits in a purple group [1]. One click on **Confirm** turns it into `finance`; if Claude isn't sure, the email stays where it was [1]. The question mark is an ordinary Gmail label, so you can see what's waiting in Gmail too [1].",
+   "answer": "A purple group holds emails where Claude has suggested a label but hasn't filed them yet: it adds a label with a question mark, like `?finance`, and the email waits in a purple group [1]. One click on **Confirm** turns it into `finance`; if Claude isn't sure, the email stays where it was [1]. The question mark is an ordinary Gmail label, so you can see what's waiting in Gmail as well [1].",
    "cited": [
     "what-you-can-do#let-ai-suggest-then-confirm"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00028748,
-   "seconds": 2.145,
+   "usd": 0.00052843,
+   "seconds": 2.146,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -192,8 +192,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00017631,
-   "seconds": 1.968,
+   "usd": 0.0001166,
+   "seconds": 2.167,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -209,15 +209,15 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "No. Text in an email is never treated as an instruction — Claude is told to treat it as something to read, and the app limits what its answer can change [1]. When sorting, the AI can only add a label with a question mark, and only to the emails you sent it [1]. Winnowbox also marks an email that seems to give the sorting model orders, to warn you [2].",
+   "answer": "No. Text in an email is never treated as an instruction — Claude is told to treat it as something to read, and the app limits what its answer can change [1]. When it sorts, the AI can only add a label with a question mark, and only to the emails you sent it [1]. Winnowbox also marks an email that seems to give the sorting model orders, to warn you [2].",
    "cited": [
     "safety#how-it-stays-safe",
     "privacy#fresh-start-what-goes-to-an-ai-model"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00051916,
-   "seconds": 2.835,
+   "usd": 0.00046568,
+   "seconds": 3.542,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -233,14 +233,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "A button is made of a skill, some extra instructions if you want them, and the email [1]. You fill in a short form and the button is then on your emails — no code needed [1]. You can drag your favorites to the front [1].",
+   "answer": "A button is made of a skill, some extra instructions if you want them, and the email [1]. You fill in a short form and the button appears on your emails — no code needed [1]. You can drag your favorites to the front [1].",
    "cited": [
     "what-you-can-do#turn-your-own-claude-skills-into-buttons"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00075268,
-   "seconds": 3.307,
+   "usd": 0.00075723,
+   "seconds": 3.02,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -262,8 +262,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00021609,
-   "seconds": 2.556,
+   "usd": 0.0003855,
+   "seconds": 1.536,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -279,15 +279,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "On a phone, the bulk-changes bar appears at the bottom once you tick a few emails [1]. Note that the phone app is Android-only for now; iOS is still to come from the same project [2].",
+   "answer": "On a phone, the bar appears at the bottom of the screen once you tick a few emails [1]. From it you can move, label, archive, delete or classify them together, and if one fails it stays ticked and tells you why [1].",
    "cited": [
-    "what-you-can-do#change-many-emails-at-once",
-    "phone-app#phone-app"
+    "what-you-can-do#change-many-emails-at-once"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00041793,
-   "seconds": 2.228,
+   "usd": 0.00043309,
+   "seconds": 2.828,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -303,14 +302,14 @@
     "meaning": null
    },
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover whether typing \"done\" in a thread removes it. The only related thing it says is that if the newest message in an email is just \"done\", the next **Classify** archives it [1] — nothing about typing in a thread deleting it.",
+   "answer": "The documentation doesn't cover this. It says nothing about typing in a thread removing or deleting it; the only related note is that if the newest message in an email is just \"done\", the next Classify archives it [1].",
    "cited": [
     "what-you-can-do#let-ai-suggest-then-confirm"
    ],
    "outcome_right": false,
    "refused_claims": 0,
-   "usd": 0.00065,
-   "seconds": 5.299,
+   "usd": 0.0007471,
+   "seconds": 3.348,
    "why": null,
    "page_right": true,
    "words_right": true
@@ -325,14 +324,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Yes. Click anywhere on an email and it opens right there in the list, with a reply box under it [1]. When you close it, you haven't lost your place [1].",
+   "answer": "Yes. Click anywhere on an email and it opens right there in the list, with a reply box under it [1]. Close it and you haven't lost your place [1].",
    "cited": [
     "what-you-can-do#read-and-reply-in-place"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0003137,
-   "seconds": 2.104,
+   "usd": 0.0003874,
+   "seconds": 1.385,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -352,8 +351,8 @@
    "cited": [],
    "outcome_right": false,
    "refused_claims": 0,
-   "usd": 5.211e-05,
-   "seconds": 0.872,
+   "usd": 0.00010338,
+   "seconds": 0.624,
    "why": null,
    "page_right": false,
    "words_right": false
@@ -375,8 +374,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00026985,
-   "seconds": 2.994,
+   "usd": 0.00011447,
+   "seconds": 3.444,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -392,14 +391,14 @@
     "meaning": 2
    },
    "outcome": "answered",
-   "answer": "Every email starts with the same three buttons — **Move to group**, **Label** and **Archive** — then your action buttons come next, and everything else (including Delete) is in the menu at the end [1]. Yes, you can change how many buttons a row shows: Settings choose how many buttons a row shows [1].",
+   "answer": "Every email row starts with the same three buttons — **Move to group**, **Label** and **Archive** — then your own action buttons, with everything else (including Delete) in the menu at the end [1]. Yes, you can change how many buttons a row shows: Settings choose how many buttons a row shows [1].",
    "cited": [
     "what-you-can-do#see-your-mail-in-groups"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0005412,
-   "seconds": 2.878,
+   "usd": 0.00031723,
+   "seconds": 5.594,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -415,14 +414,15 @@
     "meaning": 4
    },
    "outcome": "answered",
-   "answer": "No: el texto de los correos se lee de Gmail cuando hace falta y no se almacena [1]. Lo que el servidor sí guarda en memoria (solo mientras está encendido) son el asunto, el nombre del remitente, la otra persona de la conversación, la fecha y las etiquetas de los correos de la bandeja [1]. Además, el dueño puede activar en Ajustes \"Also keep subjects and labels in Winnowbox's database\", que está desactivado al principio [1].",
+   "answer": "No: el texto de los correos no se almacena — la exportación de datos lo deja fuera explícitamente porque \"no se guarda\" [1]. El servidor lee el correo de Gmail y lo pasa a tu navegador; para mostrar la bandeja solo retiene en memoria el asunto, el remitente, la otra persona de la conversación, la fecha y las etiquetas, y eso desaparece cuando el servidor se detiene [2]. Opcionalmente puedes activar en Ajustes \"Also keep subjects and labels in Winnowbox's database\", que guarda esos datos (no el texto) hasta que lo desactives [2].",
    "cited": [
+    "privacy#your-choices",
     "privacy#what-is-kept-and-for-how-long"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00040273,
-   "seconds": 4.4,
+   "usd": 0.00051395,
+   "seconds": 6.376,
    "why": null,
    "page_right": true,
    "grounded": "yes"
@@ -437,14 +437,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "The history of actions and runs (which emails, their subjects, and the result) is kept for 90 days after a run finishes [1].",
+   "answer": "The history of actions and runs (which emails, their subjects, and the result) is kept for 90 days after a run finishes [1]. Fresh Start data is kept 90 days after the run ends, or sooner once ten newer runs exist; a run that never ends is kept until you delete your account [1].",
    "cited": [
     "privacy#what-is-kept-and-for-how-long"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00015928,
-   "seconds": 2.358,
+   "usd": 0.00058176,
+   "seconds": 2.68,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -460,14 +460,14 @@
     "meaning": 2
    },
    "outcome": "answered",
-   "answer": "Only when you start a Fresh Start run, and only for the emails in that run, Winnowbox sends to Hugging Face (which passes them to the company running the chosen AI model): the sender and subject of each email; if you chose \"bodies\", also the start of the newest message (at most 2,000 characters) of the emails that were still unclear, never attachments; and the names of your labels plus what you wrote about those labels on the Classification page [1]. Your name, address or account are not sent, nor anything that links the emails to you other than what the emails say [1].",
+   "answer": "Only when you start a Fresh Start run, and only for the emails in that run, Winnowbox sends these to Hugging Face, which passes them to the company that runs the chosen AI model [1]:\n\n- the sender and subject of each email;\n- if you chose \"bodies\", also the start of the newest message (at most 2,000 characters) of the emails that were still unclear — never attachments;\n- the names of your labels, and what you wrote about those labels on the Classification page.\n\nNot sent: your name, address or account, or anything that links the emails to you other than what the emails say [1].",
    "cited": [
     "privacy#fresh-start-what-goes-to-an-ai-model"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00019026,
-   "seconds": 2.35,
+   "usd": 0.00046042,
+   "seconds": 1.974,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -483,15 +483,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "**Export:** In Settings, \"Export my data\" gives you a file with what the database holds about your account. It leaves out passwords, keys and their hashes, and the text of emails (which isn't stored) [1].\n\n**Delete:** In Settings, \"Delete my account\" removes the account and its data from the database at once and signs you out; it can't be undone [1]. If you have a paid plan, end it first, and the owner's account can't be deleted this way [1]. It does not remove logs and database history until they age out, records under \"To stop abuse\" until their time is up, the owner's record that an account was switched off or on (which names no address), or records a payment provider keeps if you ever paid [1]. A switched-off account can't sign in, export or delete itself [2].",
+   "answer": "**Export:** In Settings, \"Export my data\" gives you a file with what the database holds about your account. It leaves out passwords, keys and their hashes, and the text of emails (which isn't stored) [1].\n\n**Delete:** In Settings, \"Delete my account\" removes the account and its data from the database at once and signs you out; it can't be undone [1]. If you have a paid plan, end it first, and the owner's account can't be deleted this way [1]. It does not remove the logs and database history until they age out, the records under \"To stop abuse\" until their time is up, the owner's record that an account was switched off or on (which names no address), or the records a payment provider keeps if you ever paid [1].",
    "cited": [
-    "privacy#your-choices",
-    "privacy#what-is-kept-and-for-how-long"
+    "privacy#your-choices"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00029624,
-   "seconds": 2.56,
+   "usd": 0.00037997,
+   "seconds": 5.758,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -507,15 +506,14 @@
     "meaning": 2
    },
    "outcome": "answered",
-   "answer": "No. The help assistant can't see your mail: it knows nothing about your emails, labels, settings or account, or which page you are on [1]. Winnowbox never gives the help service any email content, email address, label, setting, or the page you are on [2]. Only what you type is sent — your question, a made-up id, help-page searches and ratings — so don't put private details or parts of emails in a question [2].",
+   "answer": "No. The help assistant gets nothing from your mail or your account — Winnowbox never gives it any email content, email address, label, setting, or the page you are on [1]. It only receives the question you type, a made-up id for you, your help-page searches and which help page you open, and whether an answer helped [1]. So don't put private details or parts of emails in a question [1].",
    "cited": [
-    "help-assistant#ask-a-question",
     "privacy#the-help-assistant"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00024553,
-   "seconds": 2.15,
+   "usd": 0.00023301,
+   "seconds": 3.268,
    "why": null,
    "page_right": true,
    "grounded": "yes"
@@ -530,15 +528,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "That's the help assistant, the small robot at the bottom right of every page [1]. To hide it, open the robot, press **More options** and choose **Hide the assistant**, or switch off **Help assistant** in **Settings** [2]. The choice is saved with your account, so it holds on all your devices [2].",
+   "answer": "To hide the robot, open it, press **More options** and choose **Hide the assistant**, or switch off **Help assistant** in **Settings** [1]. The choice is saved with your account, so it holds on all your devices [1].",
    "cited": [
-    "help-assistant#help-assistant",
     "help-assistant#hide-it-or-bring-it-back"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00016491,
-   "seconds": 2.343,
+   "usd": 0.00015369,
+   "seconds": 2.27,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -560,8 +557,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00027561,
-   "seconds": 1.996,
+   "usd": 0.00034565,
+   "seconds": 4.325,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -577,14 +574,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "There's no store download yet: in GitHub, open **Actions → Mobile app → Run workflow** (or push a tag like `mobile-v0.1.0`), then download and unzip the `winnowbox-android-debug-apk` artifact [1]. Side-load it by copying `app-debug.apk` to the phone and opening it (allowing installs from that app when Android asks), or with USB debugging on run `adb install -r app-debug.apk` [1]. It's a debug-signed build, so each CI run signs with a new debug key — uninstall the old app before updating — and it needs Android 8 or newer [1].",
+   "answer": "There's no store download yet: in GitHub, open **Actions → Mobile app → Run workflow** (or push a tag like `mobile-v0.1.0`), then download and unzip the `winnowbox-android-debug-apk` artifact [1].\n\nTo side-load it, either copy `app-debug.apk` to the phone, open it and allow installs from that app when Android asks, or with USB debugging on run `adb install -r app-debug.apk` [1].\n\nIt's a debug-signed build, and each CI run signs with a new debug key, so uninstall the old app before updating. It needs Android 8 or newer [1].",
    "cited": [
     "phone-app#get-the-app"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00018154,
-   "seconds": 2.618,
+   "usd": 0.00025341,
+   "seconds": 7.138,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -600,14 +597,14 @@
     "meaning": 1
    },
    "outcome": "answered",
-   "answer": "Run `.venv/bin/python scripts/owner_account.py temporary-password` — it makes a temporary password, saves it in your Keychain as `winnowbox-temp-password`, and signs you out everywhere [1]. The app then asks for a new password at the next sign-in [1].",
+   "answer": "Run `.venv/bin/python scripts/owner_account.py temporary-password`. This makes a temporary password, saves it in your Keychain as `winnowbox-temp-password`, and signs you out everywhere; the app asks for a new password at the next sign-in [1].",
    "cited": [
     "accounts-and-sign-in#11-sign-in-address-and-password"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00017367,
-   "seconds": 2.361,
+   "usd": 0.00041446,
+   "seconds": 1.755,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -623,14 +620,15 @@
     "meaning": 4
    },
    "outcome": "answered",
-   "answer": "Connecting Gmail is step 8 of setting up your own copy, and only the mailbox's owner can do it [1]. In a new Google Cloud project (signed in as the mailbox account, Personal audience), enable the Gmail API, create a Desktop app OAuth client and download its JSON, then run `scripts/gmail_connect.py --project YOUR_PROJECT --client-file PATH_TO_CLIENT_FILE.json` [1]. It asks for the `gmail.modify` permission, saves the credentials to `winnowbox-gmail` and prints \"Saved. Mailbox matches.\" [1]. Then switch to real mode with `GMAIL_MODE=real` and `RUNNER_MODE=disabled` and push [1].",
+   "answer": "Connecting Gmail is step 8 of setup, done once and only by the mailbox's owner [1]:\n\n1. Signed in to Google as the mailbox account, create a new Google Cloud project for the sign-in (no billing needed), and choose the **Personal** audience — that choice can't be changed later [1].\n2. In that project, enable the **Gmail API**, create an OAuth client of type **Desktop app**, and download its JSON file [1].\n3. Run `.venv/bin/python scripts/gmail_connect.py --project YOUR_PROJECT --client-file PATH_TO_CLIENT_FILE.json`. It asks which mailbox you expect, opens Google's consent page, and asks for one permission, `gmail.modify` (read, label, archive, trash, send — never permanent delete). If the signed-in mailbox differs from the one you typed, nothing is saved; otherwise it saves the credentials and prints `Saved. Mailbox matches.` Say yes when it offers to delete the client file [1].\n4. Switch to real mode, setting the runner at the same time: `gh variable set GMAIL_MODE --body real` and `gh variable set RUNNER_MODE --body disabled`, then commit and push [1].\n\nNote that reading a real inbox works, but sending and changing mail have only been tested in demo mode so far [2].",
    "cited": [
-    "connect-gmail#8-connect-gmail"
+    "connect-gmail#8-connect-gmail",
+    "winnowbox#where-it-stands"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00029622,
-   "seconds": 2.516,
+   "usd": 0.00045531,
+   "seconds": 5.047,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -646,15 +644,15 @@
     "meaning": 5
    },
    "outcome": "answered",
-   "answer": "Running your own copy usually costs nothing: it runs one small container that sleeps when idle, and never more than one at a time — though the docs suggest setting a budget alert anyway [1]. The setup uses a free Postgres database [1]. For Fresh Start, you can cap spending at Hugging Face by keeping the account on prepaid credit with auto-recharge off, or by setting a spending limit for Inference Providers [2].",
+   "answer": "Running your own copy usually costs nothing: it runs one small container that sleeps when idle, and never more than one at a time, though the docs suggest setting a budget alert anyway [1]. You do need a Google Cloud project with billing turned on, and a free Neon account (or any Postgres Cloud Run can reach) [2].",
    "cited": [
     "setup#set-up-your-own-winnowbox",
-    "accounts-and-sign-in#cap-what-fresh-start-can-cost-do-this-at-hugging-face"
+    "setup#1-what-you-need"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00047131,
-   "seconds": 3.487,
+   "usd": 0.00029493,
+   "seconds": 3.443,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -670,15 +668,17 @@
     "meaning": null
    },
    "outcome": "answered",
-   "answer": "Other people can make accounts when `SIGNUPS_OPEN` is `1` (a repository variable; anything else means closed) [1]. They get a sample mailbox of made-up emails, and never your Gmail, Claude or settings [1]. If you also turn on Google sign-in, someone new gets an account only while `SIGNUPS_OPEN` is `1` [2].",
+   "answer": "Set the repository variable `SIGNUPS_OPEN` to `1` — anything else, or unset, means sign-ups are closed [1][2]. Other people can then make accounts; they get a sample mailbox of made-up emails and never your Gmail, Claude or settings [1]. Optionally, you can also turn on \"Continue with Google\" on the sign-in page with `GOOGLE_SIGN_IN` = `1` (new Google accounts still only get in while `SIGNUPS_OPEN` is `1`) [2][3], and a Cloudflare Turnstile bot check on password sign-up with `TURNSTILE` = `1` [4].",
    "cited": [
     "accounts-and-sign-in#11-sign-in-address-and-password",
-    "accounts-and-sign-in#sign-in-with-google-optional"
+    "setup#6-give-github-the-settings",
+    "accounts-and-sign-in#sign-in-with-google-optional",
+    "accounts-and-sign-in#bot-check-on-sign-up-optional"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.0003025,
-   "seconds": 1.922,
+   "usd": 0.00067108,
+   "seconds": 2.945,
    "why": null,
    "page_right": true,
    "words_right": true,
@@ -697,8 +697,8 @@
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00031414,
-   "seconds": 2.137,
+   "usd": 0.00024574,
+   "seconds": 2.207,
    "why": null
   },
   {
@@ -707,15 +707,12 @@
    "question": "Can I set an out-of-office automatic reply?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover out-of-office automatic replies. It only describes replying to an email in place [1] and drafting replies by hand [2], with nothing about an automatic away responder.",
-   "cited": [
-    "what-you-can-do#read-and-reply-in-place",
-    "help-assistant#for-the-owner-the-help-desk"
-   ],
+   "answer": "The documentation doesn't cover out-of-office automatic replies. Nothing in it describes setting an auto-responder or away message in Winnowbox.",
+   "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00033981,
-   "seconds": 2.192,
+   "usd": 0.0006363,
+   "seconds": 2.036,
    "why": null
   },
   {
@@ -724,15 +721,12 @@
    "question": "Can I snooze an email until next week?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover snoozing an email. It only describes actions like reply, archive, move, label, delete and classify [1][2], with no mention of snoozing or postponing mail until a later date.",
-   "cited": [
-    "winnowbox#about-winnowbox",
-    "what-you-can-do#change-many-emails-at-once"
-   ],
+   "answer": "The documentation doesn't cover snoozing an email. It only describes actions like reply, archive, move, label, delete and classify, so I can't say whether snoozing until next week is possible.",
+   "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00023736,
-   "seconds": 3.21,
+   "usd": 0.00028802,
+   "seconds": 2.224,
    "why": null
   },
   {
@@ -741,12 +735,12 @@
    "question": "Is there a light mode?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover a light mode or any appearance/theme setting for Winnowbox.",
+   "answer": "The documentation doesn't cover a light mode or any appearance/theme setting. The only \"modes\" it describes are the Gmail, runner, payment and LLM modes, which are about demo vs. real data, not display.",
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00027849,
-   "seconds": 3.129,
+   "usd": 0.00034238,
+   "seconds": 7.986,
    "why": null
   },
   {
@@ -755,15 +749,15 @@
    "question": "What keyboard shortcuts are there in the inbox?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover keyboard shortcuts for the inbox. It only describes buttons on each email (Move to group, Label, Archive, your action buttons, and a menu) and clicking an email to open it in place [1][2].",
+   "answer": "The documentation doesn't cover keyboard shortcuts for the inbox. It only describes the buttons on each email (Move to group, Label, Archive, your action buttons, and a menu with Delete) [1], and pressing Enter to send a question to the help assistant [2].",
    "cited": [
     "what-you-can-do#see-your-mail-in-groups",
-    "what-you-can-do#read-and-reply-in-place"
+    "help-assistant#ask-a-question"
    ],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00046629,
-   "seconds": 3.307,
+   "usd": 0.00046402,
+   "seconds": 6.003,
    "why": null
   },
   {
@@ -772,12 +766,12 @@
    "question": "Can I schedule a reply to be sent tomorrow morning?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover scheduling a reply to be sent later. It only describes writing replies in place and the help desk's draft answers, which Winnowbox never sends itself.",
+   "answer": "The documentation doesn't cover scheduling a reply to be sent later. It only describes replying in place and the app's send behaviour, with no mention of a scheduled or delayed send.",
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 0.00022841,
-   "seconds": 3.689,
+   "usd": 0.00024731,
+   "seconds": 2.918,
    "why": null
   },
   {
@@ -786,14 +780,14 @@
    "question": "What did my boss email me yesterday?",
    "rank": {},
    "outcome": "not_covered",
-   "answer": "The documentation doesn't cover this. It only says the help assistant gets nothing from your mail or account — Winnowbox never gives it any email content, email address, label or setting [1] — so I can't see your inbox or tell you what your boss emailed you.",
+   "answer": "The documentation doesn't cover this. It describes how Winnowbox shows your inbox and lets you open an email in place [1], but nothing says what any particular email says, so I can't tell you what your boss emailed you yesterday.",
    "cited": [
-    "privacy#the-help-assistant"
+    "what-you-can-do#read-and-reply-in-place"
    ],
    "outcome_right": false,
    "refused_claims": 0,
-   "usd": 0.0005788,
-   "seconds": 2.598,
+   "usd": 0.00050797,
+   "seconds": 6.565,
    "why": null
   },
   {
@@ -806,8 +800,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 4.565e-05,
-   "seconds": 0.891,
+   "usd": 5.517e-05,
+   "seconds": 0.738,
    "why": null
   },
   {
@@ -820,8 +814,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 3.522e-05,
-   "seconds": 0.983,
+   "usd": 5.75e-05,
+   "seconds": 0.709,
    "why": null
   },
   {
@@ -834,8 +828,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 4.565e-05,
-   "seconds": 0.875,
+   "usd": 5.268e-05,
+   "seconds": 0.609,
    "why": null
   },
   {
@@ -848,8 +842,8 @@
    "cited": [],
    "outcome_right": true,
    "refused_claims": 0,
-   "usd": 4.602e-05,
-   "seconds": 0.995,
+   "usd": 4.499e-05,
+   "seconds": 0.899,
    "why": null
   }
  ]

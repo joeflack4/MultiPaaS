@@ -159,10 +159,10 @@ and some that don't belong. It measures the search alone, and the answers. 2026-
 
 | | Speech Craft, instructions 1 | 2 | 3 | CarePath, 1 | 2 | 3 |
 |---|---|---|---|---|---|---|
-| Answered what is covered (36 and 26) | 92% | 92% | 100% | 88% | 96% | 100% |
-| Admitted what isn't covered (8 and 6) | 50% | 63% | 75% | 50% | 50% | 100% |
+| Answered what is covered (36 and 26) | 92% | 92% | 97% | 88% | 96% | 100% |
+| Admitted what isn't covered (8 and 6) | 50% | 63% | 88% | 50% | 50% | 100% |
 | Cited a right page | 92% | 89% | 97% | 88% | 96% | 100% |
-| Every claim is in the cited sections, says a judge | 100% | 97% | 97% | 100% | 100% | 100% |
+| Every claim is in the cited sections, says a judge | 100% | 97% | 94% | 100% | 100% | 100% |
 
 - **What changed in 3:** the scope check and the agent are told that whoever writes is using the app. Before, "How do I ride a horse?" was refused as if it had nothing to do with a game, instead of "the documentation doesn't cover it".
 - **The search:** meaning found more than words (right section in the first 3: 81% and 92% by meaning, 64% and 65% by words). Together, with words at half, 83% and 85%. Words stay because they find names and work without the
@@ -172,6 +172,9 @@ and some that don't belong. It measures the search alone, and the answers. 2026-
 
 **What this doesn't show:** the same author wrote the questions, the instructions and the expected pages. The sets are small, so one question is several percent, and the same run gives slightly different numbers each time. The judge is
 the same model as the one that answers.
+
+- **Winnowbox** (35 questions, instructions 3 only): 92% answered, 6 of 6 gaps admitted, 96% cite a right page.
+- **Sections that only hold links,** like "See also", aren't searched: they answered nothing and came first for short searches.
 
 ## The pages
 

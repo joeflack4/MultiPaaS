@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-27T00:07:21+00:00",
+  "at": "2026-12-27T00:36:29+00:00",
   "cases": 49,
   "model": "deepseek-ai/DeepSeek-V4.1-Flash-1214:fireworks-ai",
   "prompt": "3",
@@ -34,14 +34,14 @@
     },
     {
       "name": "Answered",
-      "value": 1.0,
+      "value": 0.9722,
       "of": 36,
       "about": "Questions that the documentation covers, and that got an answer",
       "unit": "share"
     },
     {
       "name": "Admitted it isn't covered",
-      "value": 0.75,
+      "value": 0.875,
       "of": 8,
       "about": "Questions that the documentation doesn't answer, and that were told so",
       "unit": "share"
@@ -62,15 +62,15 @@
     },
     {
       "name": "Expected facts present",
-      "value": 0.9697,
+      "value": 1.0,
       "of": 33,
       "about": "The answer holds the expected facts",
       "unit": "share"
     },
     {
       "name": "Supported by its sources",
-      "value": 0.9722,
-      "of": 36,
+      "value": 0.9429,
+      "of": 35,
       "about": "A judge found every claim in the cited sections",
       "unit": "share"
     },
@@ -83,14 +83,14 @@
     },
     {
       "name": "Cost",
-      "value": 0.01381773,
+      "value": 0.01971252,
       "of": 49,
       "about": "All answers and the judging together",
       "unit": "usd"
     },
     {
       "name": "Median time",
-      "value": 2.187,
+      "value": 2.304,
       "of": 49,
       "about": "For one answer",
       "unit": "seconds"
