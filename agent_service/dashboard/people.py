@@ -24,6 +24,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 import asyncpg
 
 from agent_service.dashboard import factor
+from agent_service.dashboard.company import Company, Found
 from agent_service.dashboard.roles import MAY, OWNER, TEXT, TEXT_AT_FIRST, rights
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,11 @@ IDLE, WHOLE = timedelta(hours=1), timedelta(hours=12)  # A sign-in ends after th
 INVITE = timedelta(days=2)
 ENTER = timedelta(minutes=1)  # A link from the client's app
 FROM_APP = "app:"  # Before the names of people who come from the client's app. Nobody can be added by hand with a colon in the name
+FROM_COMPANY = "company:"  # And of those who sign in with their company account (company.py)
+ELSEWHERE = (FROM_APP, FROM_COMPANY)  # They have no password here, and their role is decided there
+KEEPS_IT_OPEN = "role = $1 AND active AND password IS NOT NULL AND name NOT LIKE '%:%'"  # An owner who gets in whatever happens at the company
+ATTEMPT = timedelta(minutes=10)  # To sign in at the company
+ATTEMPTS = 100  # Begun from one address in that time. High: a whole company may share one address
 TRIES, TRIES_ADDRESS, WINDOW = 5, 30, timedelta(minutes=15)  # Wrong passwords for one name from one address, and from one address
 TRIES_NAME = 50  # For one name from anywhere. High, so that a stranger can't easily lock somebody out
 CODE, SETUP = timedelta(minutes=5), timedelta(minutes=10)  # To type the code after the password, and to set up an app
@@ -50,7 +56,7 @@ CREATE TABLE IF NOT EXISTS dash_people (
     invite text, invite_until timestamptz, made_at timestamptz NOT NULL DEFAULT now(), last_at timestamptz);
 CREATE TABLE IF NOT EXISTS dash_sessions (
     id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE,
-    made_at timestamptz NOT NULL DEFAULT now(), seen_at timestamptz NOT NULL DEFAULT now(), coded boolean NOT NULL DEFAULT false);
+    made_at timestamptz NOT NULL DEFAULT now(), seen_at timestamptz NOT NULL DEFAULT now(), coded boolean NOT NULL DEFAULT false, company text);
 CREATE TABLE IF NOT EXISTS dash_enter (
     id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE, until timestamptz NOT NULL);
 CREATE TABLE IF NOT EXISTS dash_tries (
@@ -83,12 +89,27 @@ CREATE TABLE IF NOT EXISTS dash_factors (
 CREATE TABLE IF NOT EXISTS dash_halves (     -- The password was right, and the code is still to come
     id text PRIMARY KEY, name text NOT NULL REFERENCES dash_people (name) ON DELETE CASCADE, password text NOT NULL, until timestamptz NOT NULL,
     wrong int NOT NULL DEFAULT 0);          -- Wrong codes typed in this code step
+CREATE TABLE IF NOT EXISTS dash_company (    -- People who sign in with their company account
+    identity text PRIMARY KEY,              -- A hash of the way, the company's side, and their id there
+    name text NOT NULL UNIQUE REFERENCES dash_people (name) ON DELETE CASCADE,
+    kind text NOT NULL, shown text NOT NULL, -- Such as their email address. Never used to find somebody
+    groups text[] NOT NULL,                 -- Only those that count here
+    seen_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS dash_attempts (   -- Begun here, and not back from the company yet
+    id text PRIMARY KEY, kind text NOT NULL, mark text NOT NULL, kept jsonb NOT NULL, address text NOT NULL, until timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS dash_attempts_address ON dash_attempts (address);
+CREATE TABLE IF NOT EXISTS dash_once (id text PRIMARY KEY, until timestamptz NOT NULL);  -- SAML assertions that were used
 """
 # Columns that tables of an older version lack. Added only if they're missing: ALTER TABLE locks everybody out of its table, also when there is
 # nothing to add
 ADDED = (("dash_tries", "id", "uuid NOT NULL DEFAULT gen_random_uuid()"), ("dash_tries", "code", "boolean NOT NULL DEFAULT false"),
          ("dash_tries", "recovery", "boolean NOT NULL DEFAULT false"),
-         ("dash_sessions", "coded", "boolean NOT NULL DEFAULT false"))
+         ("dash_sessions", "coded", "boolean NOT NULL DEFAULT false"),
+         ("dash_sessions", "company", "text"))  # The mark of the company's file (company.py) when this sign-in began
+
+
+def _plain(user: str) -> str:
+    return re.sub(r"[^a-z0-9_.-]+", "-", user.partition("@")[0].lower()).strip("-")[:15] or "user"
 
 
 def app_name(user: str) -> str:
@@ -137,6 +158,14 @@ def check_password(password: str, name: str) -> None:
         raise Wrong("This password is too easy to guess")
 
 
+class NotIn(Exception):
+    """The company says who it is, but they may not in. `why`: "group" or "off"."""
+
+    def __init__(self, why: str) -> None:
+        super().__init__(why)
+        self.why = why
+
+
 class Blocked(Wrong):
     def __init__(self) -> None:
         super().__init__("Too many wrong codes. Use a recovery code and change your password, or ask an owner to remove your second factor")
@@ -154,12 +183,13 @@ def _line(n: int, at: str, who: str, action: str, target: str, detail: Any, befo
 
 
 class People:
-    def __init__(self, pool: Any, key: Optional[bytes] = None, required: bool = False, client: str = "") -> None:
+    def __init__(self, pool: Any, key: Optional[bytes] = None, required: bool = False, client: str = "",
+                 company: Optional[Company] = None) -> None:
         """`key` encrypts the secrets of second factors. Without it nobody can set one up, and codes from apps can't be checked. Whoever has one
-        is still asked for it. `required`: of owners and whoever may read text."""
+        is still asked for it. `required`: of owners and whoever may read text. `company`: whose people may sign in with their account there."""
         self._pool = pool
         self._switching = asyncio.Lock()
-        self.can_set_up, self._key, self.required, self._client = key is not None, key, required, client
+        self.can_set_up, self._key, self.required, self._client, self.company = key is not None, key, required, client, company
 
     async def open(self) -> None:
         await self._add_columns()
@@ -209,6 +239,10 @@ class People:
     async def _first(self, connection: Any, name: str, password: str) -> Tuple[str, bool]:
         """What a password alone gets: a sign-in, or only the right to type a code."""
         await self._lock(connection, name)
+        if name.startswith(ELSEWHERE):  # They have none here, unless an older version gave them one
+            raise Wrong("Wrong name or password")
+        if self.company and self.company.only_owners and await connection.fetchval("SELECT role FROM dash_people WHERE name = $1", name) != OWNER:
+            raise Wrong("Sign in with your company account. Only owners have a password here")
         if await self._has_factor(connection, name):
             secret = secrets.token_urlsafe(32)
             await connection.execute("DELETE FROM dash_halves WHERE until < now()")
@@ -279,15 +313,21 @@ class People:
         `factor`: they have one. `setup`: they have to set one up before anything else."""
         row = await self._pool.fetchrow(
             "UPDATE dash_sessions s SET seen_at = CASE WHEN $4 THEN now() ELSE s.seen_at END FROM dash_people p WHERE s.id = $1 AND p.name = s.name AND p.active "
-            "AND s.made_at > now() - $2::interval AND s.seen_at > now() - $3::interval RETURNING p.name, p.role, p.see_text, s.coded, "
+            "AND s.made_at > now() - $2::interval AND s.seen_at > now() - $3::interval RETURNING p.name, p.role, p.see_text, s.coded, s.company, s.made_at, "
             "EXISTS (SELECT 1 FROM dash_factors f WHERE f.name = p.name AND f.since IS NOT NULL) AS factor", _sha(secret), WHOLE, IDLE, used)
         if not row:
             return None
         person = dict(row)
         if person["factor"] and not person["coded"]:  # Begun with a password alone: by an older version, which knows of no codes
             return None
-        # Whoever comes from the client's app was checked there, and has no password here
-        person["setup"] = (self.required and not person["factor"] and not person["name"].startswith(FROM_APP)
+        begun, mark = person.pop("made_at"), person.pop("company")
+        if person["name"].startswith(FROM_COMPANY):  # Not if company sign-in was switched off, or whoever may get in was changed
+            if not self.company or mark != self.company.mark or begun < datetime.now(timezone.utc) - self.company.hours:
+                return None
+        elif self.company and self.company.only_owners and person["role"] != OWNER and not person["name"].startswith(FROM_APP):
+            return None
+        # Whoever comes from the client's app or the company was checked there, and has no password here
+        person["setup"] = (self.required and not person["factor"] and not person["name"].startswith(ELSEWHERE)
                            and (person["role"] == OWNER or TEXT in rights(person)))
         return person
 
@@ -366,6 +406,8 @@ class People:
         try:
             async with self._pool.acquire() as connection, connection.transaction():
                 await self._lock(connection, name, *([other] if other else []))
+                if other:  # What follows may take this one, and has to before the record's (_note), as everywhere
+                    await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
                 # Locked, so that of two tries at once with one code only the first gets in
                 row = count and await connection.fetchrow("SELECT secret, used, codes FROM dash_factors WHERE name = $1 AND since IS NOT NULL FOR UPDATE", name)
                 if not row:
@@ -495,6 +537,7 @@ class People:
             await self._password(by, password, address, "Wrong password or code")
         async with self._pool.acquire() as connection, connection.transaction():
             await self._lock(connection, name)
+            await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
             return await self._remove_theirs(connection, name, by, invite)
 
     async def _remove_theirs(self, connection: Any, name: str, by: str, invite: bool) -> Optional[str]:
@@ -544,13 +587,94 @@ class People:
             await self._note(connection, name, "sign-in", via="app")
         return secret
 
+    # ---- With the company account
+
+    async def attempt_begin(self, kind: str, address: str) -> str:
+        """What this browser shows when it comes back from the company. Raises TooMany."""
+        assert self.company
+        await self._pool.execute("DELETE FROM dash_attempts WHERE until < now()")
+        if await self._pool.fetchval("SELECT count(*) FROM dash_attempts WHERE address = $1", address) >= ATTEMPTS:
+            raise TooMany
+        secret = secrets.token_urlsafe(32)
+        await self._pool.execute("INSERT INTO dash_attempts (id, kind, mark, kept, address, until) VALUES ($1, $2, $3, $4, $5, now() + $6::interval)",
+                                 _sha(secret), kind, self.company.mark, {}, address, ATTEMPT)
+        return secret
+
+    async def attempt_keep(self, secret: str, kept: Dict[str, Any]) -> None:
+        await self._pool.execute("UPDATE dash_attempts SET kept = $2 WHERE id = $1", _sha(secret), kept)
+
+    async def attempt_take(self, secret: str, kind: str) -> Optional[Dict[str, Any]]:
+        """What was kept for it, once: a second answer to the same attempt finds nothing."""
+        assert self.company
+        return await self._pool.fetchval("DELETE FROM dash_attempts WHERE id = $1 AND kind = $2 AND mark = $3 AND until > now() AND kept <> '{}' RETURNING kept",
+                                         _sha(secret), kind, self.company.mark)
+
+    async def company_enter(self, found: Found) -> str:
+        """The company has checked who this is. Returns the new session's secret. The role is what their groups say now, and counts at once, also
+        for open sign-ins. A new role brings its own right to read text, or none. With the same one, an owner's choice stays. Raises NotIn."""
+        company = self.company
+        assert company
+        role, groups = company.role(found.groups)
+        identity = _sha(json.dumps([found.kind, found.source, found.subject]))
+        secret, why = secrets.token_urlsafe(32), None
+        async with self._pool.acquire() as connection, connection.transaction():
+            await connection.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 7241005))", identity)  # Of two first sign-ins at once, one waits
+            if found.once:
+                await connection.execute("DELETE FROM dash_once WHERE until < now() - interval '1 day'")
+                if not await connection.fetchval("INSERT INTO dash_once (id, until) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING id",
+                                                 _sha(json.dumps([found.source, found.once])), found.until):
+                    raise NotIn("again")
+            name = await connection.fetchval("SELECT name FROM dash_company WHERE identity = $1", identity)
+            known, name = name is not None, name or f"{FROM_COMPANY}{_plain(found.shown)}-{identity[:16]}"
+            await self._lock(connection, name)
+            person = await connection.fetchrow("SELECT role, active FROM dash_people WHERE name = $1", name)
+            if not role:
+                why = "group"
+                if known:  # They were in before. Nothing of that stays open
+                    await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
+                    await connection.execute("UPDATE dash_company SET shown = $2, groups = '{}', seen_at = now() WHERE identity = $1", identity, found.shown)
+            else:
+                if not known:
+                    await connection.execute("INSERT INTO dash_people (name, role, see_text) VALUES ($1, $2, $3)", name, role, TEXT_AT_FIRST[role])
+                    await connection.execute("INSERT INTO dash_company (identity, name, kind, shown, groups) VALUES ($1, $2, $3, $4, $5)",
+                                             identity, name, found.kind, found.shown, groups)
+                    await self._note(connection, "company", "company.new", name, via=found.kind, role=role)
+                else:
+                    await connection.execute("UPDATE dash_company SET shown = $2, groups = $3, seen_at = now() WHERE identity = $1", identity, found.shown, groups)
+                    if person["role"] != role:
+                        await connection.execute("UPDATE dash_people SET role = $2, see_text = $3 WHERE name = $1", name, role, TEXT_AT_FIRST[role])
+                        await self._note(connection, "company", "company.role", name, before=person["role"], role=role)
+                if known and not person["active"]:
+                    why = "off"
+            if why:  # Returned to the caller only after this is saved
+                await self._note_rarely(connection, "company", "company.refused", name, via=found.kind, why=why)
+            else:
+                await connection.execute("INSERT INTO dash_sessions (id, name, company) VALUES ($1, $2, $3)", _sha(secret), name, company.mark)
+                await connection.execute("UPDATE dash_people SET last_at = now() WHERE name = $1", name)
+                await self._note(connection, name, "sign-in", via=found.kind, role=role)
+        if why:
+            raise NotIn(why)
+        return secret
+
+    async def _note_rarely(self, connection: Any, who: str, action: str, target: str, /, **detail: Any) -> None:
+        """Not again within a while, so that nobody can fill the record by trying again and again."""
+        last = await connection.fetchrow("SELECT at, detail FROM (SELECT * FROM dash_record ORDER BY n DESC LIMIT 1000) recent "
+                                         "WHERE action = $1 AND target = $2 ORDER BY n DESC LIMIT 1", action, target)
+        if not last or last["detail"] != detail or datetime.fromisoformat(last["at"]) < datetime.now(timezone.utc) - WINDOW:
+            await self._note(connection, who, action, target, **detail)
+
     # ---- People
 
     async def all(self) -> List[Person]:
-        rows = await self._pool.fetch("SELECT name, role, see_text, active, password IS NOT NULL AS joined, last_at, "
-                                      "EXISTS (SELECT 1 FROM dash_factors f WHERE f.name = p.name AND f.since IS NOT NULL) AS factor FROM dash_people p ORDER BY name")
-        found = [{**row, "last_at": row["last_at"] and row["last_at"].isoformat()} for row in rows]
+        rows = await self._pool.fetch("SELECT p.name, role, see_text, active, password IS NOT NULL AS joined, last_at, c.shown, c.groups, c.kind, "
+                                      "EXISTS (SELECT 1 FROM dash_factors f WHERE f.name = p.name AND f.since IS NOT NULL) AS factor FROM dash_people p "
+                                      "LEFT JOIN dash_company c ON c.name = p.name ORDER BY name")
+        found = [{**{key: value for key, value in row.items() if row["kind"] or key not in ("shown", "groups", "kind")},
+                  "last_at": row["last_at"] and row["last_at"].isoformat()} for row in rows]
         return found if self.can_set_up or any(one["factor"] for one in found) else [{key: value for key, value in one.items() if key != "factor"} for one in found]
+
+    async def owners_with_password(self) -> int:
+        return await self._pool.fetchval(f"SELECT count(*) FROM dash_people WHERE {KEEPS_IT_OPEN}", OWNER)
 
     async def add(self, name: str, role: str, see_text: Optional[bool] = None) -> str:
         """Returns the invitation. It's shown once."""
@@ -558,6 +682,8 @@ class People:
             raise Wrong("A name has 2 to 40 small letters, digits, dots, dashes or underscores, and begins with a letter")
         if role not in MAY:
             raise Wrong("No such role")
+        if self.company and self.company.only_owners and role != OWNER:
+            raise Wrong("Only owners have a password here. Others sign in with their company account")
         invite = secrets.token_urlsafe(32)
         if not await self._pool.fetchval(
                 "INSERT INTO dash_people (name, role, see_text, invite, invite_until) VALUES ($1, $2, $3, $4, now() + $5::interval) "
@@ -571,20 +697,33 @@ class People:
         async with self._pool.acquire() as connection, connection.transaction():
             await self._lock(connection, name)
             await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
-            if name.startswith(FROM_APP) and role != await connection.fetchval("SELECT role FROM dash_people WHERE name = $1", name):
-                raise Wrong("The app says which role this person has")
-            if not await connection.fetchval("UPDATE dash_people SET role = CASE WHEN starts_with(name, $5) THEN role ELSE $2 END, see_text = $3, active = $4 "
-                                             "WHERE name = $1 RETURNING name", name, role, see_text, active, FROM_APP):
+            if name.startswith(ELSEWHERE) and role != await connection.fetchval("SELECT role FROM dash_people WHERE name = $1", name):
+                raise Wrong("The app says which role this person has" if name.startswith(FROM_APP) else "The company's groups say which role this person has")
+            was = await self._holds(connection, name)
+            if not await connection.fetchval("UPDATE dash_people SET role = CASE WHEN split_part(name, ':', 1) || ':' = ANY($5) THEN role ELSE $2 END, see_text = $3, active = $4 "
+                                             "WHERE name = $1 RETURNING name", name, role, see_text, active, list(ELSEWHERE)):
                 raise Wrong("There is nobody with this name")
-            if not await connection.fetchval("SELECT count(*) FROM dash_people WHERE role = $1 AND active AND password IS NOT NULL", OWNER):
-                raise Wrong("There has to be at least one owner")
+            if was:
+                await self._owner_stays(connection)
             if not active:
                 await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
+
+    async def _holds(self, connection: Any, name: str) -> bool:
+        """Is this one of the owners with a password? Only a change of such a person can leave the dashboard without any. Somebody else can always be
+        switched off, also while there is no such owner."""
+        return bool(await connection.fetchval(f"SELECT 1 FROM dash_people WHERE name = $2 AND {KEEPS_IT_OPEN}", OWNER, name))
+
+    async def _owner_stays(self, connection: Any) -> None:
+        """Asked after a change, in its transaction: there is still an active owner with a password, or the change is undone."""
+        if not await connection.fetchval(f"SELECT count(*) FROM dash_people WHERE {KEEPS_IT_OPEN}", OWNER):
+            raise Wrong("There has to be at least one owner")
 
     async def invite_again(self, name: str, needs_owner: bool = True) -> str:
         """For a forgotten password. The old one stops working at once. Without `needs_owner` it may be the last owner's."""
         if name.startswith(FROM_APP):
             raise Wrong("This person comes from the app, and has no password")
+        if name.startswith(FROM_COMPANY):
+            raise Wrong("This person signs in with their company account, and has no password")
         async with self._pool.acquire() as connection, connection.transaction():
             return await self._invite(connection, name, needs_owner)
 
@@ -592,11 +731,12 @@ class People:
         invite = secrets.token_urlsafe(32)
         await self._lock(connection, name)
         await connection.execute("SELECT pg_advisory_xact_lock(7241003)")
+        was = await self._holds(connection, name)
         if not await connection.fetchval("UPDATE dash_people SET password = NULL, invite = $2, invite_until = now() + $3::interval "
                                          "WHERE name = $1 RETURNING name", name, _sha(invite), INVITE):
             raise Wrong("There is nobody with this name")
-        if needs_owner and not await connection.fetchval("SELECT count(*) FROM dash_people WHERE role = $1 AND active AND password IS NOT NULL", OWNER):
-            raise Wrong("There has to be at least one owner")
+        if needs_owner and was:
+            await self._owner_stays(connection)
         await connection.execute("DELETE FROM dash_sessions WHERE name = $1", name)
         return invite
 

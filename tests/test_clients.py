@@ -61,7 +61,7 @@ def test_the_files_here_are_right(capsys):
 def test_every_setting_of_the_service_has_its_place():
     """A new one has to be added to the files too, or named here with why not."""
     full = file(model={"name": "m", "url": "https://models.example/v1", "backups": ["n", "o"], "seconds": 30},
-                dashboard={"url": "https://a.example", "note": "n", "shows": ["tokens", "limit"], "from_app": "viewer", "factor": "required"},
+                dashboard={"url": "https://a.example", "note": "n", "shows": ["tokens", "limit"], "from_app": "viewer", "factor": "required", "company": "company.json", "reviews": "quarterly"},
                 help={"file": "help.json", "per_user_per_hour": 5},
                 control={"node": "n1", "connection": "read", "url": "https://control.example"}, alerts={"kind": "ntfy"},
                 traces={"endpoint": "https://otel.example", "with_org": True},
@@ -86,6 +86,35 @@ def test_every_setting_of_the_service_has_its_place():
     read = subprocess.run([sys.executable, "-c", "from agent_service.config import Settings as S; s = S(); print(s.keep_text_days, s.backup_models)"],
                           env={**given, "PATH": os.environ["PATH"], "PYTHONPATH": str(ROOT)}, capture_output=True, text=True, cwd=ROOT)
     assert read.stdout == "30 n,o\n", read.stderr
+
+
+
+def test_company_sign_in_has_a_file_of_its_own(tmp_path, capsys):
+    """Certificates are public and look like keys, so they may be in it. The client's secret may not."""
+    from tests.company_helpers import GROUPS, Saml
+    made = Saml()
+    oidc = {"issuer": "https://login.microsoftonline.com/3f2b9c1e-8a47-4d2b-9e61-0c5a7f4d2b18/v2.0", "client_id": "9e61b9c1-8a47-4d2b-9e61-0c5a7f4d2b18"}
+    good = {"company": "Acme", "groups": GROUPS, "saml": {"entity_id": made.entity, "sso_url": made.url, "certificates": [made.certificate]}}
+    data = file(dashboard={"url": "https://a.example", "company": "company.json"})
+    secret = secrets(DASHBOARD_OIDC_SECRET="acme-agents-oidc:1")
+    write(tmp_path, data)
+
+    def check(said, **more):
+        (tmp_path / "acme.json").write_text(json.dumps({**data, **more}))
+        (tmp_path / "acme/company.json").write_text(said if isinstance(said, str) else json.dumps(said))
+        done = clients.main(["check", str(tmp_path)])
+        return done, capsys.readouterr().err
+    assert check(good)[0] == 0
+    assert check({**good, "oidc": oidc}, secrets=secret)[0] == 0
+    script = plan(capsys, tmp_path, "--image", "main=reg.example/m:1", "--project", "some-project", "--region", "us-central1")
+    assert "COPY company.json /app/company.json" in script and "/app/company.json" in script and "AGENTS_DASHBOARD_OIDC_SECRET=acme-agents-oidc:1" in script
+    for said, more, words in [({**good, "oidc": oidc}, {}, "belong together"), (good, {"secrets": secret}, "belong together"), ("{", {}, "company.json"),
+                              ({**good, "oidc": {**oidc, "client_secret": FAKE}}, {"secrets": secret}, "unknown field"),
+                              ({**good, "oidc": {**oidc, "client_id": FAKE[:40]}}, {"secrets": secret}, "looks like a key"), ({**good, "groups": {}}, {}, "nobody could get in")]:
+        done, shown = check(said, **more)
+        assert done == 1 and words in shown and FAKE[:12] not in shown, (words, shown)
+    (tmp_path / "acme/company.json").unlink()
+    assert clients.main(["check", str(tmp_path)]) == 1
 
 
 def test_only_what_the_file_says_is_set():
@@ -154,6 +183,7 @@ def test_ordinary_names_are_not_taken_for_keys():
     ({"model": {"name": "a b;rm"}}, "model.name"),
     ({"model": {"name": "mock", "backups": ["a,b"]}}, "model.backups"),
     ({"dashboard": {"from_app": "viewer"}}, "dashboard_from_app needs dashboard_url"),
+    ({"dashboard": {"reviews": "quarterly"}}, "dashboard_reviews needs dashboard_url"),
     ({"dashboard": {"from_app": "owner"}}, "dashboard.from_app"),
     ({"dashboard": {"shows": ["salaries"]}}, "dashboard.shows"),
     ({"dashboard": {"note": "a\nb"}}, "dashboard.note"),

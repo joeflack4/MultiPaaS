@@ -5,17 +5,19 @@ import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Any, Awaitable, Callable, Dict, List, Literal, Optional
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from agent_service.control import Control
 from agent_service.dashboard import roles
-from agent_service.dashboard.people import CODE, FROM_APP, IDLE, WHOLE, People, Person, TooMany, Wrong
+from agent_service.dashboard.company import MAX_FORM, METADATA, OIDC, PATHS, SAML, Company, Refused, Unreachable
+from agent_service.dashboard.people import ATTEMPT, CODE, ELSEWHERE, FROM_APP, IDLE, WHOLE, NotIn, People, Person, TooMany, Wrong
 from agent_service.dashboard.redact import run_shown
+from agent_service.dashboard.reviews import Reviews, review_routes
 from agent_service.dashboard.switching import NotAllowed, change_switch
 from agent_service.dashboard.view import SETTING as VIEW_SETTING, View
 from multipaas.engine import api, facts, report
@@ -26,7 +28,7 @@ from multipaas.errors import ServiceError
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 FILES = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript"), "charts.js": ("charts.js", "text/javascript"),
-         "style.css": ("style.css", "text/css")}
+         "reviews.js": ("reviews.js", "text/javascript"), "style.css": ("style.css", "text/css")}
 MAX_BODY = 16 * 1024
 SAMPLE, HANDOVERS = 20, 4  # One of so many ordinary runs, and of those that were handed over, goes to the review list
 GOOD_WHYS, BAD_WHYS = ("right",), ("wrong", "incomplete", "unsafe", "should_have_asked", "tone", "other")
@@ -54,6 +56,11 @@ class _Body(BaseModel):
 class SignIn(_Body):
     name: Name
     password: Password
+
+
+class CompanyStart(_Body):
+    way: Literal["oidc", "saml"]
+    again: StrictBool = False  # The company should ask who they are, also if they are signed in there
 
 
 class SignInCode(_Body):
@@ -141,13 +148,18 @@ class NoSockets:
 
 
 def create_dashboard(address: str, service: Callable[[], Service], people: Callable[[], People],
-                     control: Callable[[], Optional[Control]], note: str = "") -> FastAPI:
+                     control: Callable[[], Optional[Control]], note: str = "", company: Optional[Company] = None,
+                     reviews: Callable[[], Optional[Reviews]] = lambda: None) -> FastAPI:
     """`address` is where browsers find the service, such as https://agents.example.com. Requests that change something must come from there."""
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(address))
     secure = origin.startswith("https://")
     # With __Host- the browser sends it only here, only over https, and no other site under the same domain can set it
     cookie = "__Host-multipaas" if secure else "multipaas-local"
     half = f"{cookie}-code"  # Between the password and the code. It opens nothing
+    attempt = {way: f"{cookie}-company-{way}" for way in PATHS}  # While somebody is at the company's sign-in. It opens nothing either
+    ways = company.ways if company else []
+    opened = OPEN | {"/api/company/start"} if company else OPEN
+    opened |= {*(PATHS[way] for way in ways), *({METADATA} if SAML in ways else ())}
 
     # ---- Who asks
 
@@ -155,7 +167,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         """For every request, before anything looks for what serves it: who is this, and may they ask at all. So nothing that is added can be
         forgotten. What a role may do is checked by `may`. Returns the refusal, if there is one."""
         path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))  # As the router reads it
-        if path in OPEN:
+        if path in opened:
             return None
         secret = request.cookies.get(cookie)
         # A page that refreshes by itself isn't somebody using it, so it doesn't keep the sign-in alive
@@ -190,17 +202,23 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             return None
         if request.method != "POST":
             return 405, "Not possible"
+        path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))
+        if SAML in ways and path == PATHS[SAML]:  # The one request that another site makes: the company's answer, signed, for an attempt of this browser
+            return _too_long(request, MAX_FORM, "application/x-www-form-urlencoded")
         # Another site can't set this header or origin, and doesn't get the cookie either (SameSite)
         if request.headers.get("origin") != origin or request.headers.get("x-dashboard") != "1":
             return 403, "This request didn't come from the dashboard"
-        if request.headers.get("content-type", "").partition(";")[0].strip() != "application/json":
-            return 415, "JSON is needed"
+        return _too_long(request, MAX_BODY, "application/json")
+
+    def _too_long(request: Request, most: int, kind: str) -> Optional[tuple[int, str]]:
+        if request.headers.get("content-type", "").partition(";")[0].strip().lower() != kind:
+            return 415, "JSON is needed" if kind == "application/json" else "A form is needed"
         if "transfer-encoding" in request.headers:  # Such a request can be longer than its Content-Length says
             return 411, "Content-Length is needed, and no Transfer-Encoding"
         length = request.headers.get("content-length", "")
         if not length.isdigit():
             return 411, "Content-Length is missing"
-        return (413, "Too long") if int(length) > MAX_BODY else None
+        return (413, "Too long") if int(length) > most else None
 
     @app.exception_handler(HTTPException)
     async def said_no(_: Request, error: HTTPException) -> JSONResponse:
@@ -283,9 +301,9 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         return FileResponse(STATIC / name, media_type=kind)
 
     @app.get("/api/hello")
-    async def hello() -> Dict[str, str]:
+    async def hello() -> Dict[str, Any]:
         """The only answer for somebody who hasn't signed in."""
-        return {"note": note}
+        return {"note": note, **({"company": {"name": company.name, "ways": ways, "only_owners": company.only_owners}} if company else {})}
 
     # ---- Signing in and out
 
@@ -312,6 +330,73 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         give(response, await people().enter(body.link))
         return {"ok": True}
 
+    # ---- With the company account (docs/company-sign-in.md)
+
+    if company:
+        def back(way: str, why: str = "") -> Response:
+            """To the page, with a word of our own after the #. By GET, so that reloading sends nothing twice."""
+            response = RedirectResponse(f"{origin}/dashboard/{f'#company={why}' if why else ''}", 303)
+            response.delete_cookie(attempt[way], path="/", secure=secure, httponly=True, samesite="none" if secure and way == SAML else "lax")
+            return response
+
+        async def answered(way: str, request: Request, given: List[tuple[str, str]]) -> Response:
+            """The browser comes back from the company. Everything that isn't as it should be ends here, without a sign-in."""
+            assert company
+            kept = await people().attempt_take(request.cookies.get(attempt[way], ""), way)
+            if kept is None:  # Ran out, was used, or was never begun here, as when it begins at the company
+                service().watch.count("sign_in_refused")
+                return back(way, "begin-here")
+            try:
+                found = await company.oidc_answer(given, kept) if way == OIDC else await company.saml_answer(given, kept)
+                secret = await people().company_enter(found)
+            except Refused as error:
+                service().watch.count("sign_in_refused")
+                logger.warning("Company sign-in refused (%s): %s", way, error.why)
+                return back(way, "unreachable" if isinstance(error, Unreachable) else "refused")
+            except NotIn as error:
+                service().watch.count("sign_in_refused")
+                return back(way, {"group": "no-group", "off": "off"}.get(error.why, "refused"))
+            response = back(way)
+            give(response, secret)
+            return response
+
+        @app.post("/api/company/start")
+        async def company_start(body: CompanyStart, request: Request, response: Response) -> Dict[str, str]:
+            assert company
+            if body.way not in ways:
+                raise HTTPException(404, "The company has no such sign-in here")
+            secret = await _tried(people().attempt_begin(body.way, _address(request)))  # First, so that those that fail count too
+            try:
+                url, kept = await company.start(body.way, body.again)
+            except Refused as error:
+                logger.warning("Company sign-in couldn't begin (%s): %s", body.way, error.why)
+                raise HTTPException(503, f"The sign-in of {company.name} can't be reached. Try again in a minute") from None
+            await people().attempt_keep(secret, kept)
+            # A SAML answer is posted by the company's page. Browsers send only SameSite=None cookies along with that
+            response.set_cookie(attempt[body.way], secret, max_age=int(ATTEMPT.total_seconds()), path="/", secure=secure, httponly=True,
+                                samesite="none" if secure and body.way == SAML else "lax")
+            return {"url": url}
+
+        if OIDC in ways:
+            @app.get(PATHS[OIDC])
+            async def company_oidc(request: Request) -> Response:
+                return await answered(OIDC, request, list(request.query_params.multi_items()))
+
+        if SAML in ways:
+            @app.post(PATHS[SAML])
+            async def company_saml(request: Request) -> Response:
+                try:
+                    form = parse_qsl((await request.body()).decode("ascii"), keep_blank_values=True, strict_parsing=True, max_num_fields=5)
+                except ValueError:
+                    form = []
+                return await answered(SAML, request, form)
+
+            @app.get(METADATA)
+            async def company_metadata() -> Response:
+                """For the company's IT. Nothing in it is secret."""
+                assert company
+                return Response(company.metadata(), media_type="application/samlmetadata+xml")
+
     @app.post("/api/sign-out")
     async def sign_out(request: Request, response: Response) -> Dict[str, Any]:
         await people().sign_out(request.cookies.get(cookie, ""))
@@ -328,10 +413,12 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     async def who(me: Me) -> Dict[str, Any]:
         own = service()
         found: Dict[str, Any] = {"name": me["name"], "role": me["role"], "rights": sorted(me["rights"]), "idle_minutes": int(IDLE.total_seconds() / 60)}
-        if (people().can_set_up or me["factor"]) and not me["name"].startswith(FROM_APP):
+        if (people().can_set_up or me["factor"]) and not me["name"].startswith(ELSEWHERE):
             found["factor"] = {"on": me["factor"], "setup": me["setup"], "left": await people().codes_left(me["name"])}
         if me["setup"]:  # Nothing about the service before that
             return found
+        if roles.PEOPLE in me["rights"] and (quarterly := reviews()) and quarterly.on:
+            found["review"] = await quarterly.brief()
         return await view().trim("me", {**found, "client": own.settings.client, "model": own.settings.model, "release": own.watch.release})
 
     # ---- One's own second factor
@@ -510,7 +597,11 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.get("/api/people", dependencies=[may(roles.PEOPLE)])
     async def everybody() -> Dict[str, Any]:
-        return {"people": await people().all(), "roles": {role: sorted(rights) for role, rights in roles.MAY.items()}}
+        found = {"people": await people().all(), "roles": {role: sorted(rights) for role, rights in roles.MAY.items()}}
+        if company:
+            found["company"] = {"name": company.name, "only_owners": company.only_owners, "ending": company.ending(),
+                                "groups": {role: getattr(company.file.groups, role) for role in roles.MAY}}
+        return found
 
     def _invitation(secret: str) -> Dict[str, Any]:
         return {"link": f"{origin}/dashboard/#join={secret}", "days": 2}  # After the #, so that it isn't sent and doesn't get into logs
@@ -543,6 +634,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             if line["action"] == VIEW_SETTING:  # That it was changed, and by whom. Not what is hidden, nor why
                 line["detail"] = {}
         return {"lines": lines, "broken": await people().broken() if before is None else None}
+
+    review_routes(app, may, reviews)  # Access reviews (reviews.py)
 
     # ---- MultiPaaS Control. The browser's address stays /api/node
 

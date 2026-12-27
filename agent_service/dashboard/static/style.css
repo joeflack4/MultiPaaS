@@ -286,3 +286,17 @@ summary { cursor: pointer; min-height: 40px; padding: 8px 0; }
 .none { font-weight: 600; border-style: dashed; }
 .error p { margin: 0; }
 .error + button { margin-top: 10px; }
+.ways { display: grid; gap: 10px; margin: 14px 0; }
+.own-password { border-top: 1px solid var(--line); padding-top: 6px; }
+.own-password .primary { background: none; color: var(--text); border-color: var(--line); }
+.review-banner { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--warn-mark); border-left-width: 6px; border-radius: 8px; background: var(--surface); }
+.review-banner.late { border-color: var(--bad-mark); color: var(--bad); }
+.review-banner.late a { color: inherit; }
+.review-banner .icon { margin-top: 3px; }
+.person-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.person-head h3 { margin: 0; }
+button.finish:disabled { cursor: not-allowed; }
+.review-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
+.review-people > li { display: flex; flex-direction: column; margin: 0; }
+.review-people .actions { margin-top: auto; padding-top: 12px; margin-bottom: 0; }
+.review-people .pairs > div { grid-template-columns: 110px 1fr; }

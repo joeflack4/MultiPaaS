@@ -479,7 +479,7 @@ asyncio.run(go())
     async def drop_newer_tables():
         connection = await asyncpg.connect(postgres)
         try:
-            await connection.execute("DROP TABLE IF EXISTS dash_halves, dash_factors")
+            await connection.execute("DROP TABLE IF EXISTS dash_halves, dash_factors, dash_company")
         finally:
             await connection.close()
 

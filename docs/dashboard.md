@@ -54,6 +54,11 @@ A [second factor](#a-second-factor) stays.
 **A run whose text is deleted** ([when](api.md#deleting-runs)) says so, with its status, times, cost and numbers. It has no steps, can't be rated and isn't listed for review.
 Earlier ratings stay as right or wrong, without who gave them or why.
 
+## Sign in with a company account
+
+People can come in with their company account, through OpenID Connect or SAML, and the company's groups decide their role. Owners can review who has access each quarter.
+**Both are off unless they're switched on.** [How it works](company-sign-in.md)
+
 ## A second factor
 
 Besides the password, a 6-digit code from an authenticator app (TOTP, [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238): SHA-1, 30 seconds, one step
@@ -177,7 +182,8 @@ most that the app may give. It never gives `owner`.
 - **The record of who did what** is written before each action, or together with it. If it can't be written, the action doesn't happen. The database refuses to change or
   delete a line, and each line holds a hash of the one before, so a change made with the database's own password shows. It can't show that the
   last lines were cut off.
-- **Not there yet:** passkeys, and signing in with Google or Microsoft.
+- **[Company sign-in](company-sign-in.md)** through OpenID Connect or SAML can be switched on, with roles from the company's groups.
+- **Not there yet:** passkeys.
 
 ## Try it
 

@@ -15,7 +15,7 @@ An app asks its agent service to do something. The service calls the model, appl
 [![The overview: what waits for a person, how much was done and confirmed, and what it costs](docs/media/dashboard.png)](docs/dashboard.md)
 
 Each copy of the service can serve one: is it doing its job, what needs a person, what does it cost, and what changed. With roles, a record of who did
-what, and a way to pause agents. It's off unless it's switched on ([how](docs/dashboard.md)).
+what, and a way to pause agents. People can come in [with their company account](docs/company-sign-in.md), through OpenID Connect or SAML. It's off unless it's switched on ([how](docs/dashboard.md)).
 
 ## The help assistant
 

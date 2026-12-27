@@ -1,6 +1,7 @@
 import {
   DASH, amount, badge, button, card, columnChart, count, duration, empty, h, hideTooltip, icon, input, link, money, pairs, pct, select, shownValue, table, words,
 } from './charts.js';
+import { reviewBanner, reviewsPage } from './reviews.js';
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -86,8 +87,14 @@ const only = (value, make) => (has(value) ? make(value) : undefined);
 
 const short = (id) => id.slice(0, 8);
 
+// Somebody from the company: their name there, and as much of the rest as tells two apart
+const companyName = (name) => name.replace(/^company:(.*)-([0-9a-f]{16})$/, (_, plain, rest) => `${plain} (${rest.slice(0, 4)})`);
+const elsewhere = (name) => /^(app|company):/.test(name); // They have no password here
+
 function person(by) {
   if (!by) return null;
+  if (by.startsWith('company:')) return companyName(by);
+  if (by === 'company') return 'The company\u2019s sign-in';
   if (by.startsWith('control:')) return `${by.slice('control:'.length)} (Control)`;
   return by === 'node-manager' ? 'MultiPaaS Control' : by.replace(/^dashboard:/, '');
 }
@@ -188,7 +195,7 @@ const can = (right) => me.rights.includes(right);
 
 const PAGES = [
   ['', 'Overview'], ['metrics', 'Metrics'], ['waiting', 'People needed'], ['runs', 'Runs'], ['agents', 'Agents'], ['evaluations', 'Evaluations'],
-  ['people', 'People', 'people'], ['record', 'Record', 'record'], ['node', 'MultiPaaS Control', 'record'],
+  ['people', 'People', 'people'], ['reviews', 'Access review', 'people'], ['record', 'Record', 'record'], ['node', 'MultiPaaS Control', 'record'],
 ];
 
 function address() {
@@ -225,7 +232,7 @@ async function render({ quiet = false } = {}) {
   markNav(page);
   let view;
   try {
-    view = await (VIEWS[page] || VIEWS.missing)(query, id);
+    [view] = await Promise.all([(VIEWS[page] || VIEWS.missing)(query, id), freshReview()]);
   } catch (error) {
     if (error instanceof SignedOut || own !== generation) return;
     if (quiet) {
@@ -247,7 +254,8 @@ function put([title, ...content], moved) {
   hideTooltip();
   const head = h('h1', { tabindex: -1 }, title);
   const notice = flash ? h('p', { class: flashWarns ? 'flash warns' : 'flash', role: 'status' }, icon(flashWarns ? 'warning' : 'good'), flash) : null;
-  main.replaceChildren(...[head, notice, ...content].flat(Infinity).filter(Boolean));
+  const reminder = address().page === 'reviews' ? null : reviewBanner(me.review); // That page says it itself
+  main.replaceChildren(...[reminder, head, notice, ...content].flat(Infinity).filter(Boolean));
   main.classList.remove('loading');
   document.title = `${title} - MultiPaaS`;
   main.querySelectorAll('details[data-key]').forEach((one) => { if (open.has(one.dataset.key)) one.open = true; });
@@ -290,6 +298,7 @@ const signOutButton = (className) => button('Sign out', (event) => attempt(event
   await api('sign-out', {});
   history.replaceState(null, '', location.pathname);
   flash = null;
+  signedOut = true;
   showSignIn();
 }), { class: className });
 
@@ -297,12 +306,12 @@ function frame() {
   const side = h('header', { class: 'side' });
   const toggle = button('Menu', () => toggle.setAttribute('aria-expanded', String(side.classList.toggle('open'))), { class: 'menu-button', 'aria-expanded': 'false', 'aria-controls': 'nav' });
   const own = h('details', { class: 'own' },
-    h('summary', {}, h('span', {}, me.name), h('small', {}, words(me.role))),
-    h('div', {}, me.name.startsWith('app:') ? null : link('#/password', 'Change password'), me.factor ? link('#/factor', 'Second factor') : null, signOutButton()));
+    h('summary', {}, h('span', {}, person(me.name)), h('small', {}, words(me.role))),
+    h('div', {}, elsewhere(me.name) ? null : link('#/password', 'Change password'), me.factor ? link('#/factor', 'Second factor') : null, signOutButton()));
   side.append(
     h('div', { class: 'brand' }, h('p', {}, h('strong', {}, 'MultiPaaS'), h('small', {}, me.client)), toggle),
     h('div', { class: 'fold', id: 'nav' },
-      h('nav', { 'aria-label': 'Pages' }, h('ul', {}, PAGES.filter(([, , right]) => !right || can(right)).map(([page, name]) => h('li', {}, link(`#/${page}`, name, { 'data-page': page }))))),
+      h('nav', { 'aria-label': 'Pages' }, h('ul', {}, PAGES.filter(([page, , right]) => (!right || can(right)) && (page !== 'reviews' || me.review !== undefined)).map(([page, name]) => h('li', {}, link(`#/${page}`, name, { 'data-page': page }))))),
       own));
   main = h('main', { id: 'main' });
   const skip = (event) => { event.preventDefault(); main.querySelector('h1')?.focus(); };
@@ -334,8 +343,51 @@ function entrance(title, ...content) {
   document.title = `${title} - MultiPaaS`;
 }
 
-function showSignIn() {
+let hello = Promise.resolve({}); // What the server says to everybody
+let signedOut = false; // By hand, on this page. Then the company asks who it is, and doesn't let the last person in again unseen
+
+const COMPANY_SAYS = {
+  'no-group': (name) => `${name} knows you, but none of your groups there opens this dashboard. Ask your IT to add you to one.`,
+  off: () => 'An owner of this dashboard switched you off. Ask them if that is wrong.',
+  'begin-here': (name) => `Begin here: choose \u201cSign in with ${name}\u201d. An older try has run out or was used already.`,
+  unreachable: (name) => `The sign-in of ${name} didn\u2019t answer. Try again in a minute.`,
+  refused: (name) => `The answer from ${name} wasn\u2019t accepted, so you aren\u2019t signed in. Try again. If it stays like this, tell an owner.`,
+};
+
+function companyWays({ name, ways }) {
+  const kinds = { oidc: 'OpenID Connect', saml: 'SAML' };
+  return h('div', { class: 'ways' }, ways.map((way) => button(ways.length > 1 ? `Sign in with ${name} (${kinds[way]})` : `Sign in with ${name}`, (event) => attempt(event.target, async () => {
+    const slow = setTimeout(() => { event.target.textContent = `Waiting for ${name}\u2026`; announce(`Waiting for ${name}`); }, 1500);
+    const label = event.target.textContent;
+    try {
+      location.assign((await api('company/start', { way, again: signedOut })).url);
+    } catch (error) {
+      event.target.textContent = label;
+      throw error;
+    } finally {
+      clearTimeout(slow);
+    }
+    await new Promise((done) => { setTimeout(done, 5000); }); // The page is about to go. Nobody should press twice
+  }), { class: 'primary' })));
+}
+
+// The company's part comes first, where there is one. A word after #company= says why somebody came back without being let in
+async function showSignIn(why = '') {
   if (app.querySelector('.sign-in, .join')) return;
+  showPassword();
+  const { company } = await hello.catch(() => ({}));
+  const box = app.querySelector('.sign-in');
+  if (!company || !box) return;
+  const says = COMPANY_SAYS[why];
+  if (why === 'no-group' || why === 'off') signedOut = true; // So that somebody else can try, or the same person with another account
+  const own = h('details', { class: 'own-password', open: false }, h('summary', {}, company.only_owners ? 'Owners: sign in with a password' : 'Sign in with a password'));
+  const hint = box.nextElementSibling;
+  box.before(...[says ? h('p', { class: 'error', role: 'alert' }, icon('bad'), says(company.name)) : null, companyWays(company), own].filter(Boolean));
+  own.append(box, hint);
+  app.querySelector('.ways button').focus();
+}
+
+function showPassword() {
   entrance('Sign in', form([
     input('Name', { name: 'name', autocomplete: 'username', required: true, maxlength: 40, autocapitalize: 'none', spellcheck: 'false' }),
     input('Password', { name: 'password', type: 'password', autocomplete: 'current-password', required: true, maxlength: 200 }),
@@ -1091,21 +1143,24 @@ function personCard(one) {
   const active = h('input', { type: 'checkbox', checked: one.active, key: `active-${one.name}`, onchange: dirty });
   const save = button('Save', (event) => attempt(event.target, async () => {
     await api('people/change', { name: one.name, role: role.value, see_text: text.checked, active: active.checked });
-    notify(`Saved ${one.name}.`);
+    notify(`Saved ${person(one.name)}.`);
     await render({ quiet: true });
   }), { key: `save-${one.name}` });
   const fromApp = one.name.startsWith('app:');
-  role.disabled = fromApp;
-  const has = one.factor !== undefined && !fromApp;
+  const fromCompany = one.name.startsWith('company:');
+  role.disabled = fromApp || fromCompany;
+  const has = one.factor !== undefined && !elsewhere(one.name);
   return h('li', { class: 'card person' },
-    h('h3', {}, one.name, one.name === me.name ? ' (you)' : ''),
-    h('p', { class: 'hint' }, !one.active ? 'Switched off' : fromApp ? ['Comes from your app, which says the role. ', one.last_at ? ['Last here ', when(one.last_at)] : 'Not here yet'] : !one.joined ? 'Invited, not joined yet' : one.last_at ? ['Last signed in ', when(one.last_at)] : 'Never signed in'),
+    h('h3', {}, person(one.name), one.name === me.name ? ' (you)' : ''),
+    fromCompany ? h('p', {}, `${one.shown || 'No address'}, through ${one.kind === 'saml' ? 'SAML' : 'OpenID Connect'}. `,
+      one.groups.length ? `Groups: ${one.groups.join(', ')}` : badge('warn', 'warning', 'In no group that counts')) : null,
+    h('p', { class: 'hint' }, !one.active ? 'Switched off' : fromCompany ? ['The company\u2019s groups say the role. ', one.last_at ? ['Last signed in ', when(one.last_at)] : 'Never signed in'] : fromApp ? ['Comes from your app, which says the role. ', one.last_at ? ['Last here ', when(one.last_at)] : 'Not here yet'] : !one.joined ? 'Invited, not joined yet' : one.last_at ? ['Last signed in ', when(one.last_at)] : 'Never signed in'),
     h('div', { class: 'actions' },
       h('label', { class: 'field' }, h('span', {}, 'Role'), role),
       h('label', { class: 'check' }, text, 'May read text'),
       h('label', { class: 'check' }, active, 'Can sign in'),
       save,
-      fromApp ? null : confirmButton('New invitation', `End ${one.name}\u2019s password?`, async () => invited(one.name, await api('people/invite', { name: one.name })), '', `invite-${one.name}`)),
+      elsewhere(one.name) ? null : confirmButton('New invitation', `End ${one.name}\u2019s password?`, async () => invited(one.name, await api('people/invite', { name: one.name })), '', `invite-${one.name}`)),
     has ? h('p', {}, one.factor ? badge('good', 'good', 'Second factor on') : badge('neutral', 'stop', 'No second factor')) : null,
     has && one.factor && one.name !== me.name ? removeTheirFactor(one.name) : null);
 }
@@ -1130,13 +1185,24 @@ function removeTheirFactor(name) {
     }, { class: 'narrow' }));
 }
 
+// Which group gives which role, and what the company's side needs soon
+function companyCard({ name, groups, ending, only_owners: onlyOwners }) {
+  return card(h('h2', {}, `Sign-in with ${name}`),
+    h('p', {}, 'Each time somebody signs in, their groups there decide the role. Whoever is in none of these doesn\u2019t get in.'),
+    pairs(ROLES.map(([role, title]) => [title, groups[role].length ? groups[role].join(', ') : 'No group'])),
+    ending.length ? h('p', {}, badge('warn', 'warning', 'Certificate'), `The company\u2019s SAML certificate ends on ${ending.join(' and ')}. Ask its IT for the next one.`) : null,
+    h('p', { class: 'hint' }, onlyOwners ? 'Only owners can still use a password.' : 'Passwords work too.', ' One owner always keeps a password, in case the company\u2019s sign-in breaks.'));
+}
+
 async function peoplePage() {
   if (!can('people')) return ['People', empty('Only owners manage people')];
   const found = await api('people');
   const text = h('input', { type: 'checkbox', name: 'see_text' });
   const role = h('select', { name: 'role', onchange: () => { text.checked = role.value !== 'viewer'; } }, ROLES.map(([value, name]) => h('option', { value }, name)));
+  if (found.company?.only_owners) role.replaceChildren(h('option', { value: 'owner' }, 'Owner'));
   return ['People',
     invitationCard(),
+    found.company ? companyCard(found.company) : null,
     card(h('h2', {}, 'Add somebody'), form(h('div', { class: 'actions' },
       input('Name', { name: 'name', key: 'new-name', required: true, maxlength: 40, pattern: '[a-z][a-z0-9_.\\-]{1,39}', title: '2 to 40 small letters, digits, dots, dashes or underscores, beginning with a letter', autocapitalize: 'none', spellcheck: 'false', autocomplete: 'off' }),
       h('label', { class: 'field' }, h('span', {}, 'Role'), role),
@@ -1152,23 +1218,41 @@ async function peoplePage() {
     h('p', { class: 'hint' }, 'Reading the text of runs is set for each person. New operators and owners get it, new viewers don\u2019t.')];
 }
 
+// ---- Access reviews (reviews.js). `me.review` is there where they are on: what is left of this quarter's, or null
+
+// Asked with each page, since answers, and changes under People, move it
+async function freshReview() {
+  if (me.review === undefined) return;
+  const { review } = await api('me');
+  if (me) me.review = review;
+}
+
+const reviews = () => reviewsPage({
+  api, attempt, confirmButton, announce, notify, render: () => render({ quiet: true }), when, person, me: me.name, on: me.review !== undefined && can('people'),
+  changed: (now) => { me.review = now.done_at ? null : now; },
+});
+
 // ---- The record
 
 const ACTIONS = {
   'sign-in': 'Signed in', joined: 'Used an invitation', 'password.change': 'Changed their password', 'run.read': 'Read a run', 'run.approve': 'Approved', 'run.refuse': 'Refused',
   'run.stop': 'Stopped a run', 'run.rate': 'Rated a run', switch: 'Switched', 'person.add': 'Added a person', 'person.change': 'Changed a person', 'person.invite': 'Made a new invitation',
-  'person.link': 'Let somebody in from the app', view: 'Changed what this dashboard shows',
+  'person.link': 'Let somebody in from the app', 'company.new': 'Let in somebody new from the company', 'company.role': 'Gave a new role, from their groups',
+  'company.refused': 'Didn\u2019t let somebody in', view: 'Changed what this dashboard shows',
   'factor.add': 'Set up a second factor', 'factor.remove': 'Removed a second factor', 'factor.codes': 'Made new recovery codes',
   'factor.recovery': 'Used a recovery code', 'factor.wrong': 'Wrong code after a right password', 'factor.blocked': 'Too many wrong codes',
   'node.switch': 'Changed what Control may do', 'node.test': 'Tested the link to Control',
+  'review.open': 'Opened an access review', 'review.keep': 'Kept somebody in a review', 'review.remove': 'Removed somebody in a review',
+  'review.done': 'Finished an access review', 'review.missed': 'Closed a review that wasn\u2019t finished',
 };
-const DETAILS = { left: 'Recovery codes left', see_text: 'May read text', may_write: 'May write', good: 'Right', why: 'Reason', on: 'On', before: 'Before', mode: 'Now', text: 'May read text' };
+const VALUES = { oidc: 'OpenID Connect', saml: 'SAML', group: 'No group that counts', off: 'Switched off by an owner' };
+const DETAILS = { via: 'Through', left: 'Recovery codes left', see_text: 'May read text', may_write: 'May write', good: 'Right', why: 'Reason', on: 'On', before: 'Before', mode: 'Now', text: 'May read text', own: 'Confirmed themselves', kept: 'Kept', removed: 'Removed', people: 'People' };
 
 function recordRow(line) {
-  const value = (one) => (one === null ? 'none' : typeof one === 'boolean' ? (one ? 'yes' : 'no') : words(one));
+  const value = (one) => (one === null ? 'none' : typeof one === 'boolean' ? (one ? 'yes' : 'no') : VALUES[one] || (/^\d{4}-Q\d$/.test(one) ? one : words(one)));
   const detail = Object.entries(line.detail).filter(([name]) => name !== 'approval').map(([name, one]) => h('span', { class: 'line' }, `${DETAILS[name] || words(name)}: ${value(one)}`));
   return [when(line.at), person(line.who), ACTIONS[line.action] || words(line.action),
-    line.action.startsWith('run.') && line.target ? link(`#/runs/${line.target}`, short(line.target), { class: 'chip' }) : line.target || DASH, detail.length ? detail : DASH];
+    line.action.startsWith('run.') && line.target ? link(`#/runs/${line.target}`, short(line.target), { class: 'chip' }) : companyName(line.target) || DASH, detail.length ? detail : DASH];
 }
 
 async function recordPage() {
@@ -1288,6 +1372,7 @@ const VIEWS = {
   agents: agentsPage,
   evaluations: (query, id) => (id ? evaluation(query, id) : evaluationList()),
   people: peoplePage,
+  reviews,
   record: recordPage,
   node: controlPage,
   password: passwordPage,
@@ -1319,6 +1404,16 @@ async function takeLink() {
   return true;
 }
 
+// Back from the company. The word is ours, and anything else is as if there was none
+async function takeAnswer() {
+  if (!location.hash.startsWith('#company=')) return false;
+  const why = location.hash.slice('#company='.length);
+  history.replaceState(null, '', `${location.pathname}${location.search}`);
+  if ((await fetch('api/me')).ok) return false; // Somebody is in, such as in another tab
+  await showSignIn(Object.hasOwn(COMPANY_SAYS, why) ? why : 'refused');
+  return true;
+}
+
 window.addEventListener('hashchange', () => {
   if (location.hash.startsWith('#enter=')) { takeLink(); return; }
   if (takeInvitation()) return;
@@ -1328,12 +1423,13 @@ window.addEventListener('hashchange', () => {
 });
 
 async function boot() {
-  api('hello').then(({ note }) => {
+  hello = api('hello');
+  hello.then(({ note }) => {
     const bar = document.getElementById('note');
     bar.textContent = note;
     bar.hidden = !note;
   }).catch(() => {});
-  if (await takeLink() || takeInvitation()) return;
+  if (await takeLink() || takeInvitation() || await takeAnswer()) return;
   try {
     await start();
   } catch (error) {
