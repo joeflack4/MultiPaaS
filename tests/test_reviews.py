@@ -228,24 +228,21 @@ def test_the_last_owner_with_a_password_stays_and_people_from_the_company_are_na
             pool, olga, reviews = client.people._pool, client.olga, client.web.state.reviews
             # Somebody who came through the company's sign-in has no password here, and no browser in this test
             await pool.execute("INSERT INTO dash_people (name, role, see_text) VALUES ('company:abc', 'owner', true)")
-            await pool.execute("CREATE TABLE dash_company (identity text PRIMARY KEY, name text UNIQUE REFERENCES dash_people, kind text, shown text, "
+            await pool.execute("CREATE TABLE IF NOT EXISTS dash_company (identity text PRIMARY KEY, name text UNIQUE REFERENCES dash_people, kind text, shown text, "
                                "groups text[], seen_at timestamptz)")
             await pool.execute("INSERT INTO dash_company VALUES ('oidc:1', 'company:abc', 'oidc', 'Ada Byron', $1, now())", ["dash-owners"])
-            try:
-                found = await state(olga)
-                ada = of(found, "company:abc")
-                assert (ada["source"], ada["shown"], ada["groups"]) == ("company", "Ada Byron", ["dash-owners"])
-                assert of(found, "vera")["groups"] is None and of(found, "vera")["shown"] is None
-                assert not of(found, "olga")["may_confirm"]  # Ada can confirm her
-                assert not of(await reviews.state("company:abc"), "olga")["may_remove"]
-                await refused(reviews.answer(Q1, "olga", False, "company:abc"), "at least one owner")
-                assert (await olga.get("/me")).status_code == 200 and of(await state(olga), "olga")["answer"] is None
-                assert not await lines(client, "review.remove")
-                await reviews.answer(Q1, "olga", True, "company:abc")
-                await reviews.answer(Q1, "company:abc", False, "olga")
-                assert (await state(olga))["current"]["left"] == 2 and await client.people.broken() is None
-            finally:
-                await pool.execute("DROP TABLE dash_company")
+            found = await state(olga)
+            ada = of(found, "company:abc")
+            assert (ada["source"], ada["shown"], ada["groups"]) == ("company", "Ada Byron", ["dash-owners"])
+            assert of(found, "vera")["groups"] is None and of(found, "vera")["shown"] is None
+            assert not of(found, "olga")["may_confirm"]  # Ada can confirm her
+            assert not of(await reviews.state("company:abc"), "olga")["may_remove"]
+            await refused(reviews.answer(Q1, "olga", False, "company:abc"), "at least one owner")
+            assert (await olga.get("/me")).status_code == 200 and of(await state(olga), "olga")["answer"] is None
+            assert not await lines(client, "review.remove")
+            await reviews.answer(Q1, "olga", True, "company:abc")
+            await reviews.answer(Q1, "company:abc", False, "olga")
+            assert (await state(olga))["current"]["left"] == 2 and await client.people.broken() is None
     asyncio.run(go())
 
 
