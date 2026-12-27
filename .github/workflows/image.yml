@@ -63,8 +63,8 @@ jobs:
           URL="https://$SERVICE-$NUMBER.$REGION.run.app"
           gcloud run deploy "$SERVICE" --image "$DEMO" --project "$PROJECT" --region "$REGION" \
             --service-account "$DEMO_SA" --min-instances 0 --max-instances 1 --concurrency 40 --timeout 120 --cpu 1 --memory 512Mi \
-            --set-env-vars "AGENTS_CLIENT=demo-shop,AGENTS_DASHBOARD_URL=$URL,AGENTS_DASHBOARD_NOTE=Demo with made-up data,AGENTS_USD_PER_DAY=0.05,AGENTS_USD_PER_DAY_PER_COMPANY=0.05,AGENTS_DASHBOARD_SHOWS=all" \
-            --set-secrets "AGENTS_DATABASE_URL=$SERVICE-database-url:latest,AGENTS_APP_KEY=$SERVICE-app-key:latest,AGENTS_PASS_KEY=$SERVICE-pass-key:latest" --quiet
+            --set-env-vars "AGENTS_CLIENT=demo-shop,AGENTS_DASHBOARD_URL=$URL,AGENTS_DASHBOARD_NOTE=Demo with made-up data,AGENTS_USD_PER_DAY=0.05,AGENTS_USD_PER_DAY_PER_COMPANY=0.05,AGENTS_DASHBOARD_SHOWS=all,AGENTS_DASHBOARD_REVIEWS=quarterly,AGENTS_DASHBOARD_COMPANY_FILE=/app/demo/company.json" \
+            --set-secrets "AGENTS_DATABASE_URL=$SERVICE-database-url:latest,AGENTS_APP_KEY=$SERVICE-app-key:latest,AGENTS_PASS_KEY=$SERVICE-pass-key:latest,AGENTS_DASHBOARD_OIDC_SECRET=northwind-oidc-secret:latest" --quiet
           curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "$URL/api/health"
           [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL/dashboard/api/report")" = 401 ]
           printf 'Demo: %s/dashboard/\n' "$URL" | tee -a "$GITHUB_STEP_SUMMARY"
