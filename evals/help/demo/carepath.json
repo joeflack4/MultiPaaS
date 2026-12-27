@@ -1,0 +1,102 @@
+{
+ "questions": [
+  [
+   "How do I see my lab results?",
+   true
+  ],
+  [
+   "Why was my chat blocked?",
+   true
+  ],
+  [
+   "Who can see my chat questions?",
+   true
+  ],
+  [
+   "What does the red triangle mean?",
+   true
+  ],
+  [
+   "How do I switch to a child's growth chart?",
+   true
+  ],
+  [
+   "Can I book an appointment here?",
+   false
+  ],
+  [
+   "How do I make an appointment?",
+   false
+  ],
+  [
+   "Where can I book a visit?",
+   null
+  ],
+  [
+   "Can I pay my bill in the app?",
+   null
+  ],
+  [
+   "How do I pay a bill?",
+   null
+  ],
+  [
+   "Can I download my records as a PDF?",
+   null
+  ],
+  [
+   "How do I sign in as someone else?",
+   true
+  ],
+  [
+   "What is the inbox for?",
+   true
+  ],
+  [
+   "Is there an iPhone app?",
+   false
+  ]
+ ],
+ "drafts": [
+  [
+   "Hello, the chat says I have asked too much. When can I use it again? Dana",
+   "used",
+   null
+  ],
+  [
+   "What do the colours next to my lab result mean? Thanks, Omar",
+   "used",
+   null
+  ],
+  [
+   "I can't find the growth chart of my daughter. Where is it? Lena",
+   "edited",
+   "If it still isn't there, write back and we will have a look."
+  ],
+  [
+   "Who reads what I type into the chat? I'd rather know before I use it. Sam",
+   "edited",
+   "Please don't type real health details: this is a demo."
+  ],
+  [
+   "I need a new appointment for Thursday, please. Ruth",
+   "discarded",
+   null
+  ],
+  [
+   "Please send me my bill again. Karl",
+   "discarded",
+   null
+  ],
+  [
+   "What happens after a lab result is unusual? Ines",
+   "used",
+   null
+  ],
+  [
+   "Can I use the app in Spanish? Pilar",
+   null,
+   null
+  ]
+ ]
+}
