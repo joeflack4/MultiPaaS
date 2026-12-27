@@ -21,6 +21,7 @@ from typing import Annotated, Any, Dict, Iterator, List, Literal, NamedTuple, Op
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator, model_validator
 
 from agent_service.config import Settings
+from agent_service.dashboard import company as company_files
 from agent_service.dashboard.view import PARTS
 from agent_service.help import config as help_config
 from multipaas.engine import agents
@@ -35,6 +36,7 @@ SECRET = r"^[a-z][a-z0-9-]{0,200}:(latest|[1-9][0-9]{0,8})$"
 MODEL = r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,150}$"
 NODE = r"^[A-Za-z0-9_.-]{1,120}$"
 URL = r"^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$"
+FILE = r"^[a-z0-9][a-z0-9-]{0,60}\.json$"  # In the client's folder
 PROJECT, REGION = r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$", r"^[a-z]+-[a-z]+[0-9]$"
 IMAGE = r"[A-Za-z0-9][A-Za-z0-9._/:@-]*"
 COMMIT, DIGEST = r"[0-9a-f]{40}", r"sha256:[0-9a-f]{64}"
@@ -62,6 +64,9 @@ def looks_secret(text: str) -> bool:
         if {"a", "A", "0"} <= set(kinds) and jumps > 0.3 * len(kinds):
             return True
     return False
+
+
+UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
 class Wrong(Exception):
@@ -92,6 +97,8 @@ class Dashboard(_Strict):
     shows: Union[Literal["all", "none"], List[Literal[tuple(PARTS)]]] = "none"
     from_app: Literal["off", "viewer", "operator"] = "off"
     factor: Literal["optional", "required"] = "optional"  # With the secret DASHBOARD_FACTOR_KEY
+    company: Optional[_text(FILE)] = None  # Sign-in with the company's account (docs/company-sign-in.md): a file in the client's folder. OIDC needs the secret DASHBOARD_OIDC_SECRET
+    reviews: Literal["off", "quarterly"] = "off"
 
 
 class Control(_Strict):
@@ -107,7 +114,7 @@ class Alerts(_Strict):
 class Help(_Strict):
     """The help assistant (docs/help.md). Its file is in the client's folder."""
 
-    file: _text(r"^[a-z0-9][a-z0-9-]{0,60}\.json$") = "help.json"
+    file: _text(FILE) = "help.json"
     per_user_per_hour: Optional[int] = Field(None, ge=1, le=100_000)
 
 
@@ -124,6 +131,7 @@ class Secrets(_Strict):
     DATABASE_URL: Optional[SecretName] = None
     MODEL_API_KEY: Optional[SecretName] = None
     DASHBOARD_FACTOR_KEY: Optional[SecretName] = None
+    DASHBOARD_OIDC_SECRET: Optional[SecretName] = None
     ALERT_URL: Optional[SecretName] = None
     ALERT_TOKEN: Optional[SecretName] = None
     CONTROL_PUBLIC_KEYS: Optional[SecretName] = None  # Not secret, but it has the shape of a key
@@ -184,7 +192,14 @@ class Client(_Strict):
             raise ValueError("database neon needs the secret DATABASE_URL, and database none can't have it")
         if "HELP_DATABASE_URL" in given and not self.help:
             raise ValueError("the secret HELP_DATABASE_URL needs help")
+        if self._company() and self.help and self._company() == self.help.file:
+            raise ValueError("dashboard.company and help.file can't be the same file")
+        if self._company() == "agents.json":
+            raise ValueError("dashboard.company can't be agents.json")
         return self
+
+    def _company(self) -> Optional[str]:
+        return self.dashboard.company if self.dashboard else None
 
     def env(self) -> Dict[str, str]:
         """The service's settings, without the secrets."""
@@ -201,6 +216,9 @@ class Client(_Strict):
                 found.update({names[key]: value for key, value in part.model_dump(exclude_unset=True).items() if value is not None})
         if self.help:  # In the image (_deploy)
             found["help_file"] = f"/app/{self.help.file}"
+        found.pop("dashboard_company", None)
+        if self._company():
+            found["dashboard_company_file"] = f"/app/{self._company()}"
         for name in ("backup_models", "dashboard_shows"):
             if isinstance(found.get(name), list):
                 found[name] = ",".join(found[name]) or ("none" if name == "dashboard_shows" else "")
@@ -219,7 +237,7 @@ class _Alone(Settings):
 
 
 def _asked_of_the_service(client: Client) -> None:
-    made_up = {"APP_KEY": "a" * 40, "PASS_KEY": "p" * 40, "DASHBOARD_FACTOR_KEY": "A" * 43, "DATABASE_URL": "postgresql://u@db.example/d", "MODEL_API_KEY": "k",
+    made_up = {"APP_KEY": "a" * 40, "PASS_KEY": "p" * 40, "DASHBOARD_FACTOR_KEY": "A" * 43, "DASHBOARD_OIDC_SECRET": "s", "DATABASE_URL": "postgresql://u@db.example/d", "MODEL_API_KEY": "k",
                "ALERT_URL": "https://alerts.example/a", "ALERT_TOKEN": "t", "OTEL_HEADERS": "a=b",
                "HELP_DATABASE_URL": "postgresql://u@db.example/h",
                "CONTROL_PUBLIC_KEYS": json.dumps({"k": "A" * 43}), "CONTROL_EVENT_KEY": json.dumps({"kid": "k", "key": "A" * 43})}
@@ -239,7 +257,7 @@ def _names(model: Any) -> Iterator[str]:
         yield from _names(one)
 
 
-KNOWN = frozenset(_names(Client))
+KNOWN = frozenset({*_names(Client), *(name for one in (company_files.CompanyFile, company_files.Oidc, company_files.Saml, company_files.Groups) for name in one.model_fields)})
 
 
 def _where(path: Tuple[Any, ...]) -> str:
@@ -300,6 +318,7 @@ def _check_folder(folder: Path, client: Client) -> None:
         raise Wrong(f"agents.json: {error}") from None
     except Exception:  # Whatever it is, its words may hold the file's
         raise Wrong("agents.json is wrong. To see why: python -m agent_service.check") from None
+    _check_company(folder, client)
     if client.help:
         try:
             _read(folder / client.help.file)
@@ -311,6 +330,37 @@ def _check_folder(folder: Path, client: Client) -> None:
             raise Wrong(f"{client.help.file}: {error}") from None
         except Exception:
             raise Wrong(f"{client.help.file} is wrong. To see why: python -m agent_service.check") from None
+
+
+def _check_company(folder: Path, client: Client) -> None:
+    file = client._company()
+    if not file:
+        return
+    try:
+        path = folder / file
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MOST_BYTES:
+            raise Wrong("has to be an ordinary file, not a link, and not large")
+        found = company_files.read(path)  # Not looked through for keys: certificates are public, and look like keys. It takes no field for a secret
+        if bool(found.oidc) != bool(client.secrets.DASHBOARD_OIDC_SECRET):
+            raise Wrong("oidc in it and the secret DASHBOARD_OIDC_SECRET belong together")
+        rest = found.model_dump(exclude={"saml": {"certificates"}, "groups": True}, exclude_none=True)
+        # The ids of clients and tenants are often UUIDs. They aren't secret
+        if any(looks_secret(UUID.sub("", one)) for one in _strings(rest)):
+            raise Wrong("something in it looks like a key. The client secret belongs in Secret Manager")
+    except Wrong as error:
+        raise Wrong(f"{file}: {error}") from None
+    except ValidationError as error:
+        raise Wrong(f"{file}: " + "; ".join(f"{_where(one['loc'])}: {'unknown field' if one['type'] == 'extra_forbidden' else one['msg']}"
+                                            for one in error.errors(include_input=False, include_context=False))) from None
+    except Exception:
+        raise Wrong(f"{file} can't be read") from None
+
+
+def _strings(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    for one in value.values() if isinstance(value, dict) else value if isinstance(value, list) else ():
+        yield from _strings(one)
 
 
 def _help_files(client: Client, folder: Path) -> List[Path]:
@@ -409,7 +459,8 @@ def _deploy(one: Found, project: str, region: str, base: str, keep: bool) -> Lis
     host = f"{region}-docker.pkg.dev"
     repo = f"{host}/{project}/{service}"
     helping = _help_files(client, folder)
-    content = base.encode() + b"".join(p.read_bytes() for p in (folder / "agents.json", folder / "extension.py", *helping) if p.exists())
+    company = [folder / client._company()] if client._company() else []
+    content = base.encode() + b"".join(p.read_bytes() for p in (folder / "agents.json", folder / "extension.py", *helping, *company) if p.exists())
     tag = hashlib.sha256(content).hexdigest()[:12]
     image = f"{repo}/node:{tag}"
     dockerfile = [f"FROM {base}", "COPY agents.json /app/agents.json"]
@@ -417,6 +468,7 @@ def _deploy(one: Found, project: str, region: str, base: str, keep: bool) -> Lis
         dockerfile += ["COPY extension.py /app/extension.py", "ENV AGENTS_EXTENSION=/app/extension.py"]
     if client.help:
         dockerfile += [*(f"COPY {one.name} /app/{one.name}" for one in helping), f"ENV AGENTS_HELP_FILE=/app/{client.help.file}"]
+    dockerfile += [f"COPY {one.name} /app/{one.name}" for one in company]  # The setting that names it is with the others
     at = ["--project", project, "--region", region]
     settings = json.dumps(client.env(), sort_keys=True)
     secrets = ",".join(f"{key}={value}" for key, value in client.secret_env().items())

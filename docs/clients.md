@@ -35,13 +35,13 @@ One file for each client says whether it's on, which version it runs, and with w
 | `tools_url` | The app's address for tools |
 | `project`, `region` | In Google Cloud, if this client's aren't the usual ones |
 | `model` | `name`, and if wanted `url`, `backups` (more names at the same address), `seconds` |
-| `dashboard` | `url` (without it there is none), `note`, `shows` (`all`, `none` or [parts](dashboard.md#what-the-client-sees)), `from_app`, `factor` (`optional` or `required`, [a second factor](dashboard.md#a-second-factor): with the secret `DASHBOARD_FACTOR_KEY`) |
+| `dashboard` | `url` (without it there is none), `note`, `shows` (`all`, `none` or [parts](dashboard.md#what-the-client-sees)), `from_app`, `factor` (`optional` or `required`, [a second factor](dashboard.md#a-second-factor): with the secret `DASHBOARD_FACTOR_KEY`), `company` ([sign-in with the company's account](company-sign-in.md): a file in `clients/<name>/`, usually `company.json`. With OpenID Connect it needs the secret `DASHBOARD_OIDC_SECRET`), `reviews` (`off` or `quarterly`, [access reviews](company-sign-in.md#access-reviews)) |
 | `control` | [MultiPaaS Control](control.md): `node`, `connection`, `url`. Its keys are secrets |
 | `alerts` | `kind`: `chat`, `ntfy` or `json`. The [address](metrics.md#alerts-sent-to-you) is the secret `ALERT_URL` |
 | `traces` | `endpoint`, `with_org`. Headers are the secret `OTEL_HEADERS` |
 | `help` | The [help assistant](help.md): `file` (in `clients/<name>/`, usually `help.json`), and if wanted `per_user_per_hour`. The file and the evaluation that it names go into the image. It needs `database` `neon`; with it, `agents.json` may be `{"agents": {}}` |
 | `limits` | The [limits](../packages/python/src/multipaas/engine/settings.py), by the same names, and how long [runs are kept](api.md#deleting-runs) |
-| `secrets` | Names in Secret Manager with a version, never values: `APP_KEY`, `PASS_KEY`, and if used `DATABASE_URL`, `MODEL_API_KEY`, `DASHBOARD_FACTOR_KEY`, `ALERT_URL`, `ALERT_TOKEN`, `CONTROL_PUBLIC_KEYS`, `CONTROL_EVENT_KEY`, `OTEL_HEADERS`, `HELP_DATABASE_URL` (where the documents are; without it, in the service's database) |
+| `secrets` | Names in Secret Manager with a version, never values: `APP_KEY`, `PASS_KEY`, and if used `DATABASE_URL`, `MODEL_API_KEY`, `DASHBOARD_FACTOR_KEY`, `DASHBOARD_OIDC_SECRET`, `ALERT_URL`, `ALERT_TOKEN`, `CONTROL_PUBLIC_KEYS`, `CONTROL_EVENT_KEY`, `OTEL_HEADERS`, `HELP_DATABASE_URL` (where the documents are; without it, in the service's database) |
 
 Each setting becomes the service's `AGENTS_` variable of the same meaning. A check, also in CI, refuses:
 

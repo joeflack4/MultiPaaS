@@ -15,7 +15,9 @@ from agent_service import BEGAN, extension
 from agent_service.alerts import Alerts, Checked
 from agent_service.config import Settings
 from agent_service.control import Control, create_control_api
+from agent_service.dashboard.company import load as load_company
 from agent_service.dashboard.people import ENTER, People, Wrong
+from agent_service.dashboard.reviews import Reviews
 from agent_service.dashboard.roles import OPERATOR, VIEWER
 from agent_service.dashboard.web import create_dashboard
 from agent_service.help.web import Help, help_routes
@@ -49,6 +51,7 @@ Wait = Annotated[float, Query(ge=0, le=MAX_WAIT, description="Seconds to wait fo
 def create_app(settings: Optional[Settings] = None, service: Optional[Service] = None, helping: Optional[Help] = None) -> FastAPI:
     """A `service` that is given with a help file needs `helping` too: its agents and tools are part of the service."""
     settings = settings or Settings()
+    company = load_company(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -70,8 +73,14 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
             await helps.open(own)
             app.state.help = helps
         if settings.dashboard_url:
-            app.state.people = People(own.store._pool, settings.factor_key(), settings.dashboard_factor == "required", settings.client)
+            app.state.people = People(own.store._pool, settings.factor_key(), settings.dashboard_factor == "required", settings.client, company)
             await app.state.people.open()
+            if company:
+                logger.info("Company sign-in is on: %s", " and ".join(company.ways))
+                if not await app.state.people.owners_with_password():
+                    logger.error("No owner has a password. If the company's sign-in breaks, nobody gets in: add one with agent_service.dashboard.people")
+            app.state.reviews = Reviews(app.state.people, settings.dashboard_reviews == "quarterly")
+            await app.state.reviews.open()
             if not app.state.people.can_set_up and (enrolled := await app.state.people.factors_saved()):
                 logger.error("%s people have a second factor, but dashboard_factor_key isn't set: they are still asked for a code, and only "
                              "their recovery codes work", enrolled)
@@ -207,7 +216,8 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
         app.include_router(help_routes(running, Org, Wait))
     if settings.dashboard_url:
         app.mount("/dashboard", create_dashboard(settings.dashboard_url, lambda: app.state.service, lambda: app.state.people,
-                                                 lambda: getattr(app.state, "control", None), settings.dashboard_note))
+                                                 lambda: getattr(app.state, "control", None), settings.dashboard_note, company,
+                                                 lambda: getattr(app.state, "reviews", None)))
     if settings.control_node:
         app.mount("/control", create_control_api(lambda: app.state.control))
     return app

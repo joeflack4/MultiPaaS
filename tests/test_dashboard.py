@@ -74,6 +74,8 @@ def _requests(run, other):
         ("POST", f"/runs/{run}/decision", {"approval_id": "x", "approve": True}, roles.DECIDE), ("POST", f"/runs/{other}/stop", {}, roles.STOP),
         ("POST", f"/runs/{other}/rating", {"good": True, "why": "right"}, roles.RATE),
         ("POST", "/switch", {"scope": "agent:support", "mode": "pause"}, roles.SWITCH), ("POST", "/switch", {"scope": "agent:support", "mode": None}, roles.SWITCH),
+        ("GET", "/reviews", None, roles.PEOPLE), ("POST", "/reviews/answer", {"quarter": "2000-Q1", "name": "nobody", "keep": True}, roles.PEOPLE),
+        ("POST", "/reviews/finish", {"quarter": "2000-Q1"}, roles.PEOPLE),
         ("GET", "/record", None, roles.RECORD), ("GET", "/node", None, roles.RECORD),
         ("GET", "/people", None, roles.PEOPLE), ("POST", "/people", {"name": "new.one", "role": "viewer"}, roles.PEOPLE),
         ("POST", "/people/change", {"name": "nobody", "role": "viewer", "see_text": False, "active": True}, roles.PEOPLE),
@@ -85,7 +87,7 @@ def _requests(run, other):
 
 def test_each_role_and_request(postgres):
     async def go():
-        async with dashboard(postgres, dashboard_factor_key=KEY) as client:
+        async with dashboard(postgres, dashboard_factor_key=KEY, dashboard_reviews="quarterly") as client:
             run, other = (await client.start())["id"], (await client.start("r2"))["id"]
             asked, web = _requests(run, other), client.web
             stranger = Browser(web)
