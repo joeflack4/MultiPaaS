@@ -1,0 +1,12 @@
+{
+  "company": "Northwind",
+  "groups": { "viewer": ["dash-viewers"], "operator": ["dash-operators"], "owner": ["dash-owners"] },
+  "password": "everybody",
+  "hours": 4,
+  "oidc": { "issuer": "https://northwind-sign-in-358109219573.us-central1.run.app/realms/northwind", "client_id": "multipaas", "seconds": 45 },
+  "saml": {
+    "entity_id": "https://northwind-sign-in-358109219573.us-central1.run.app/realms/northwind",
+    "sso_url": "https://northwind-sign-in-358109219573.us-central1.run.app/realms/northwind/protocol/saml",
+    "certificates": ["MIIC+DCCAeCgAwIBAgIUbh3OvkO8P0D8x48wdF7GH/4ZCwQwDQYJKoZIhvcNAQELBQAwHDEaMBgGA1UEAwwRTm9ydGh3aW5kIHNpZ24taW4wHhcNMjYxMjI3MDIxMDIzWhcNMjkxMjI2MDIxMDIzWjAcMRowGAYDVQQDDBFOb3J0aHdpbmQgc2lnbi1pbjCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAN7vzh3wuzlv5YvjfvsBAYkqmpsnHle977iRg5rBjB2q/bKq+x5q5q4snJzfoBdqZN5ryDVgREbjugT77LsRrtbH0U/LvWIFldRmRCbmIAI/6UKPy/BQGACwpNG6ge20DlaHKWgkvr4iJsFfr8Tr6ldFEyf+gMkmwrcUqRvU+m7HZmdkkYgiYsXpN4lcF0AVpLycmzOuaQuxWjEKr82gWnJyjxDeoUkY05teIdkzNLIpeidSJWmDLigDR/D6Knl2Osurobeq8zDEmJJBr5ypmjTOdmLvbO4OIz1Vzd/O9OrHUqQbqTyIOyE5X/ZwIvyWDbS4PiJ9NlSI7vID/7dF/BcCAwEAAaMyMDAwHQYDVR0OBBYEFKlL3MJnUz0y1/E87X043SYFjC8bMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAAhYDEEcTnzSK25akyq5HMHU/dvo0BBC4AUXcVWeF9ilKn0FGsYytyigdkGDbMHRHkcrOpniUEaNeadfRulHfMqSjU1HBiXwpqWHXhq6WOSstd05RFSWRX9eWmClD4ECQjkc9ERZYe05r9Ujxy4in6+liD1f7lEvjAVjaRTiNw/hGEgcBg5z8kdn5i785N6f2wZ7x8uooJPT5culZIK+/DIl7BGRjtIkDsxMi0wtumzOZI0DUu6RGiMXKHBdz96q3uACGpSPtfBklqZtvhYeZd0IkAwIGE6+8KSqj/NM8OQQDYTbUasBXL4MlhacolGhgm/PKnCWKIJsRWD0Ah6sLkw="]
+  }
+}

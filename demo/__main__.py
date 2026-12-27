@@ -11,6 +11,7 @@ from fastapi import FastAPI
 
 from agent_service.app import create_app
 from agent_service.config import Settings
+from demo.ahead import moved
 from demo.history import AGENTS, fill, keep_waiting
 from demo.shop import MAIN, Shop, model
 from multipaas.engine.agents import load
@@ -32,6 +33,8 @@ def create() -> FastAPI:
     @asynccontextmanager
     async def lifespan(web: FastAPI) -> AsyncIterator[None]:
         async with inner(web):
+            if settings.dashboard_url:
+                web.state.reviews.today = moved(web.state.people)  # So that a review can be shown without waiting for the next quarter
             async def prepare(first: bool = False) -> None:
                 try:
                     if first:
