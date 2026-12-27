@@ -11,9 +11,11 @@ from fastapi import FastAPI
 
 from agent_service.app import create_app
 from agent_service.config import Settings
+from agent_service.dashboard.company import load as load_company
 from demo.ahead import moved
 from demo.history import AGENTS, fill, keep_waiting
 from demo.shop import MAIN, Shop, model
+from demo.wake import Wake, add_to
 from multipaas.engine.agents import load
 from multipaas.engine.runner import Service
 from multipaas.engine.store import PostgresStore
@@ -28,6 +30,9 @@ def create() -> FastAPI:
     store = PostgresStore(settings.database_url.get_secret_value())
     service = Service(settings, load(AGENTS), store, Shop(), model(random.Random()))
     app = create_app(settings, service)
+    company = load_company(settings)
+    if company and company.file.oidc:
+        add_to(app, Wake(f"{company.file.oidc.issuer}/.well-known/openid-configuration"))
     inner = app.router.lifespan_context
 
     @asynccontextmanager
