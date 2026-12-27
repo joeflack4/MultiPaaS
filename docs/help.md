@@ -176,6 +176,8 @@ the same model as the one that answers.
 - **Winnowbox** (35 questions, instructions 3 only): 92% answered, 6 of 6 gaps admitted, 96% cite a right page.
 - **Sections that only hold links,** like "See also", aren't searched: they answered nothing and came first for short searches.
 
+**Made-up examples:** `python scripts/seed_help_demo.py ORG evals/help/demo/NAME.json` fills a help desk with questions and drafts that are marked as made up, and its pages say so. The answers are the model's own.
+
 ## The pages
 
 Plain JavaScript modules without a build step, made as custom elements with a shadow root, so an app's styles and theirs don't meet. No inline script or style is needed, so a strict Content Security Policy is

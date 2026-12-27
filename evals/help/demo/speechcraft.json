@@ -1,0 +1,106 @@
+{
+ "questions": [
+  [
+   "How do I make a bed?",
+   true
+  ],
+  [
+   "What do I eat first?",
+   null
+  ],
+  [
+   "How do I play with a friend?",
+   true
+  ],
+  [
+   "Where do I find lanternstone?",
+   true
+  ],
+  [
+   "How do I get a pet?",
+   true
+  ],
+  [
+   "Can I ride a horse?",
+   false
+  ],
+  [
+   "Is there a horse I can ride?",
+   null
+  ],
+  [
+   "Can you tame a horse and ride it?",
+   false
+  ],
+  [
+   "Is there a PlayStation version?",
+   null
+  ],
+  [
+   "Will there be an Xbox version?",
+   null
+  ],
+  [
+   "How do I get wool?",
+   true
+  ],
+  [
+   "What does the furnace do?",
+   true
+  ],
+  [
+   "How do I make a railway?",
+   false
+  ],
+  [
+   "How do I delete a world?",
+   true
+  ],
+  [
+   "Who composed the music?",
+   null
+  ]
+ ],
+ "drafts": [
+  [
+   "Hi, my friend can't join my world. We both have the web version. What should we try? Tom",
+   "used",
+   null
+  ],
+  [
+   "Hello, how do I get my map to show markers? Thanks, Ada",
+   "used",
+   null
+  ],
+  [
+   "I lost all my stuff when I ran out of hearts. Can I get it back? Leo",
+   "edited",
+   "Good luck with the next night!"
+  ],
+  [
+   "We'd like to play with 20 people at once at our club. Is that possible? Ms. Rivers",
+   "edited",
+   "Tell us the date and we will look at the server with you."
+  ],
+  [
+   "Can you add horses please?? Best game ever. Finn",
+   "discarded",
+   null
+  ],
+  [
+   "Which microphone should I buy for talking to Pip? Greetings, Noor",
+   "discarded",
+   null
+  ],
+  [
+   "How do I play this on my own server for my family? Jonas",
+   "used",
+   null
+  ],
+  [
+   "My sound is gone since yesterday. Mia",
+   null,
+   null
+  ]
+ ]
+}
