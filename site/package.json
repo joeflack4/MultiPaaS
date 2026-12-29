@@ -1,0 +1,58 @@
+{
+  "name": "multipaas-docs",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "content": "node scripts/content.mjs && python3 scripts/python_reference.py",
+    "dev": "npm run content && astro dev",
+    "build": "npm run content && astro build && node scripts/check_output.mjs && node scripts/firebase_config.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "check:code": "node scripts/content.mjs && node scripts/check_code.mjs",
+    "preview": "astro preview",
+    "deploy": "npm test && npm run check:code && npm run build && node scripts/deploy.mjs",
+    "undo": "node scripts/deploy.mjs --undo"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "7.4.0",
+    "@astrojs/markdown-satteri": "0.5.1",
+    "@astrojs/starlight": "0.43.4",
+    "@fontsource-variable/instrument-sans": "6.0.0",
+    "@fontsource-variable/jetbrains-mono": "6.0.1",
+    "astro": "7.5.4",
+    "starlight-links-validator": "0.27.2",
+    "starlight-openapi": "0.27.4",
+    "starlight-typedoc": "0.23.3",
+    "typedoc": "0.28.20",
+    "typedoc-plugin-markdown": "4.14.2"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "arktype": "3.0.11",
+    "github-slugger": "2.0.0",
+    "jose": "6.3.1",
+    "mdast-util-to-string": "4.0.0",
+    "node": "24.24.0",
+    "parse5": "8.1.1",
+    "pg": "8.23.1",
+    "remark-frontmatter": "5.0.0",
+    "remark-gfm": "4.0.1",
+    "remark-parse": "11.0.0",
+    "remark-stringify": "11.0.0",
+    "typescript": "5.9.3",
+    "unified": "11.0.5",
+    "unist-util-visit": "5.2.0",
+    "valibot": "1.6.0",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "form-data": "4.0.7",
+    "domutils": "4.1.2",
+    "css-what": "8.1.0",
+    "css-select": "7.0.0"
+  }
+}

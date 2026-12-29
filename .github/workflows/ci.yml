@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "docs/**", "trials/**", "packages/node/**"]
+    paths-ignore: ["**.md", "docs/**", "site/**", "trials/**", "packages/node/**"]
   workflow_dispatch: # By hand, for any branch
   workflow_call: # From image.yml, and from clients.yml for the version that a client's file names
     inputs:

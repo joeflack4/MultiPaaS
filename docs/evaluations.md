@@ -1,7 +1,7 @@
 # Evaluations
 
 An evaluation runs a set of made-up cases through the real engine, a few times each, and says whether the agent is good enough. Use it
-before you change a model, the instructions or a tool. It never touches a client's app or runs: each case brings its own made-up app.
+before you change a model, the instructions or a tool. It never touches a client's app or runs: each case brings its own made-up app. The service's [own rules](customizing.md#level-3-own-rules) aren't part of it.
 
 ## Run it
 

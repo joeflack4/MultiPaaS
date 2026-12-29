@@ -16,7 +16,7 @@ What we measure, what each number means, what is good enough, and what to do whe
 - **They can't get in a run's way.** Runs don't wait for them, and don't notice if they fail.
 - **What changed?** Each run carries a fingerprint of everything that decides how the agent acts: instructions, tools, off-topic check, model and
   limits. So numbers are split at each change, also if nobody raised the version.
-- **Few cases:** a rate comes with the range it's likely in (Wilson, 95 %), and gets no verdict under 20 cases.
+- **Few cases:** a rate comes with the range it's likely in (Wilson, 95 %), and gets no verdict with too few cases: under 20 for most.
 - **A provider that is down counts as our fault,** because the user got nothing. The reason is kept beside it.
 - **The app's own check has no version here.** If an app changes it, "done and confirmed" can move although the agent is the same.
 - **Facts stay** when a run's text is deleted, and are never made again after that. So a new way to work a fact out doesn't reach those runs.

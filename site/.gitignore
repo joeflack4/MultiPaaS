@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+.code-check/
+firebase.json
+# Made by scripts/content.mjs, scripts/python_reference.py and starlight-typedoc
+src/content/docs/
+src/assets/generated/
+.typedoc-tsconfig.json

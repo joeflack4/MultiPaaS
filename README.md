@@ -45,6 +45,7 @@ They run twice: with runs kept in memory, and in Postgres if it's installed. The
 
 ## More
 
+- **The docs website**, made from these files: [how](docs/site.md)
 - [Tests and deploys](docs/releasing.md): what runs when, and what to run yourself before a merge
 - [Using it from an app](docs/api.md)
 - [The dashboard](docs/dashboard.md): sign-in, roles, pausing agents

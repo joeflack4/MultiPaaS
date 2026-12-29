@@ -1,0 +1,193 @@
+---
+title: Quick start
+description: Describe an agent, offer it one tool that reads and one that changes something, and start a first run.
+editUrl: false
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components'
+
+You need an app with a server, and a MultiPaaS service that runs beside it. The app asks the service to do something. The service calls the model, and calls your app back when the model wants to use a tool.
+
+:::caution[Not on npm or PyPI yet]
+Neither the packages nor the service are available publicly at the moment. If you were given the code, install them from there: [Node](/node/#install), [Python](/python/). Without the packages, any language can [use the service over HTTP](/docs/service/requests/).
+:::
+
+<Steps>
+
+1. **Describe the agent**
+
+   The agents file says what the agent is for, which tools it has, and which of them need a person. The model knows your tools only from this file.
+
+   ```json title="agents.json"
+   {
+     "agents": {
+       "support": {
+         "version": "1",
+         "instructions": "You help customers of a shop with their orders. Look the order up before you do anything else.",
+         "outcomes": ["done", "handed_over"],
+         "success": ["done"],
+         "check": true,
+         "tools": [
+           {
+             "name": "find_order",
+             "title": "Look up an order",
+             "description": "Shows one order: what it was, its price and what the customer reported.",
+             "changes": false,
+             "mode": "on",
+             "parameters": {
+               "type": "object",
+               "properties": { "order": { "type": "string" } },
+               "required": ["order"],
+               "additionalProperties": false
+             }
+           },
+           {
+             "name": "refund_order",
+             "title": "Refund an order",
+             "description": "Pays the full price of one order back.",
+             "changes": true,
+             "mode": "ask",
+             "evidence": true,
+             "parameters": {
+               "type": "object",
+               "properties": { "order": { "type": "string" } },
+               "required": ["order"],
+               "additionalProperties": false
+             }
+           }
+         ]
+       }
+     }
+   }
+   ```
+
+   `"mode": "ask"` means that a person approves each refund. More in [the agents file](/docs/service/agents-file/).
+
+2. **Offer the tools from your app**
+
+   <Tabs syncKey="language">
+   <TabItem label="Node">
+
+   ```ts title="tools.ts"
+   import express from 'express'
+   import { Refused, Tools, expressHandler, postgresOnce } from 'multipaas'
+   import { z } from 'zod'
+
+   const Order = z.object({ order: z.string() })
+
+   const tools = new Tools({ client: 'shop', passKey: process.env.AGENTS_PASS_KEY!, once: postgresOnce(pool) })
+     .read('find_order', Order, ({ order }, { org }) => findOrder(org, order))
+     .change('refund_order', Order, async ({ order }, { org }, db) => {
+       const { rowCount } = await db.query('UPDATE orders SET refunded = price WHERE org = $1 AND id = $2 AND refunded = 0', [org, order])
+       if (!rowCount) throw new Refused('There is no such order, or it was refunded already')
+       return { status: 'refunded' }
+     })
+     .evidence('refund_order', async ({ order }, { org }) => [
+       { check: 'The order exists', ok: await orderExists(org, order), detail: `Order ${order}` },
+     ])
+     .check(async (_, { org, run }) => ({ confirmed: await wasRefundedBy(org, run) }))
+
+   app.post('/agent-tools/:tool', express.raw({ type: () => true, limit: '64kb' }), expressHandler(tools))
+   ```
+
+   </TabItem>
+   <TabItem label="Python">
+
+   ```python title="tools.py"
+   from multipaas import Refused, Tools, postgres_once
+
+   tools = Tools("shop", pass_key, postgres_once(pool))
+
+   @tools.read("find_order")
+   def find_order(arguments, context):
+       return look_up(context.org, arguments.get("order"))
+
+   @tools.change("refund_order")
+   async def refund_order(arguments, context):
+       row = await context.db.fetchrow(
+           "UPDATE orders SET refunded = price WHERE org_id = $1 AND number = $2 AND refunded = 0 RETURNING price",
+           context.org, arguments.get("order"))
+       if not row:
+           raise Refused("There is no such order, or it was refunded already")
+       return {"status": "refunded"}
+
+   @tools.evidence("refund_order")
+   def refund_facts(arguments, context):
+       return [{"check": "The order exists", "ok": exists(context.org, arguments.get("order")), "detail": ""}]
+
+   @tools.check
+   def check(arguments, context):
+       return {"confirmed": refunded_by(context.org, context.run)}
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   The company (`org`) comes from the signed pass, and never from the arguments, which the model wrote.
+
+3. **Start a run**
+
+   <Tabs syncKey="language">
+   <TabItem label="Node">
+
+   ```ts title="ask.ts"
+   import { Client } from 'multipaas'
+
+   const client = new Client({ url: process.env.AGENTS_URL!, appKey: process.env.AGENTS_APP_KEY! })
+
+   const run = await client.start(org, { requestId, agent: 'support', userId, message: 'Order 1001 arrived broken', wait: 20 })
+   ```
+
+   </TabItem>
+   <TabItem label="Python">
+
+   ```python title="ask.py"
+   from multipaas import Client
+
+   client = Client("https://agents.example.com", app_key)
+   run = client.start(org, request_id=form_id, agent="support", user_id=user, message="Order 1001 arrived broken", wait=20)
+   ```
+
+   </TabItem>
+   </Tabs>
+
+4. **Let a person decide**
+
+   The agent looked the order up, and wants to refund it. The run now waits, with the facts from your own data.
+
+   <Tabs syncKey="language">
+   <TabItem label="Node">
+
+   ```ts title="decide.ts"
+   if (run.status === 'waiting_for_approval') {
+     const { id, title, evidence } = run.approval
+     await show(title, evidence)
+     // Later, when somebody who may decide has said yes
+     const ended = await client.decide(org, run.id, { approvalId: id, approve: true, by: userId, wait: 20 })
+     if (ended.status === 'done') console.log(ended.outcome, ended.confirmed, ended.answer)
+   }
+   ```
+
+   </TabItem>
+   <TabItem label="Python">
+
+   ```python title="decide.py"
+   if run.status == "waiting_for_approval":
+       show(run.approval.title, run.approval.evidence)
+       # Later, when somebody who may decide has said yes
+       run = client.decide(org, run.id, approval_id=run.approval.id, approve=True, by=user, wait=20)
+       print(run.outcome, run.confirmed, run.answer)
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   `confirmed` is your app's own answer to the question whether the refund was really made, and not the model's.
+
+</Steps>
+
+## Next
+
+- **[How it works](/docs/how-it-works/):** which part does what.
+- **[Never make a change twice](/node/once/):** why the change and its key belong in one transaction.
+- **[Evaluations](/docs/operate/evaluations/):** try the agent on made-up cases before you change its model or instructions.
