@@ -6,4 +6,4 @@ export default {
 }
 
 /** The site's address. */
-export const siteUrl = process.env.DOCS_URL || 'https://multipaas-docs.web.app'
+export const siteUrl = process.env.DOCS_URL || 'https://multipaas.jf4.dev'
