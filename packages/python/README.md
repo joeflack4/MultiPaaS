@@ -1,5 +1,7 @@
 # multipaas for Python
 
+**Easier to read online:** [the Python docs](https://multipaas-docs.web.app/python/), with search and the full reference.
+
 Use a [MultiPaaS service](../../README.md) from a Python app, and offer it your functions as tools. Python 3.11 or later.
 The package needs only httpx and PyJWT. With the extra `engine`, it can also [run MultiPaaS inside your app](#without-the-service).
 It isn't published yet, so install it from this repo:

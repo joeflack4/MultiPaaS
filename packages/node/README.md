@@ -1,5 +1,7 @@
 # multipaas for Node
 
+**Easier to read online:** [the Node docs](https://multipaas-docs.web.app/node/), with search and the full reference.
+
 For a Node app that uses a MultiPaaS service:
 
 - **Client:** start runs, follow them, and approve or stop them.
