@@ -2,18 +2,21 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { inspect } from 'node:util'
+import { type } from 'arktype'
 import express from 'express'
-import { Refused, Tools, expressHandler, fetchHandler, memoryOnce } from '../dist/index.js'
-import { PASS_KEY, call, listening } from './helpers.mjs'
+import { Refused, Tools, expressHandler, fetchHandler, memoryOnce, type ArgumentsSchema, type Fact } from 'multipaas'
+import * as v from 'valibot'
+import { z } from 'zod'
+import { PASS_KEY, call, listening } from './helpers.ts'
 
-const errors = []
+const errors: unknown[] = []
 const make = () => new Tools({ client: 'shop', passKey: PASS_KEY, once: memoryOnce(), onError: (error) => errors.push(error) })
 
 test('two identical calls at the same time make one change', async () => {
-  let made = 0, finish
+  let made = 0, finish = () => {}
   const tools = make().change('refund_order', async () => {
     made++
-    await new Promise((resolve) => (finish = resolve))
+    await new Promise<void>((resolve) => (finish = resolve))
     return { made }
   })
   const first = tools.handle(call('refund_order', {}))
@@ -34,7 +37,7 @@ test('a change whose end is unknown is not tried again', async () => {
   for (const expected of [500, 503, 503]) {
     const { status, answer } = await tools.handle(call('refund_order', {}))
     assert.equal(status, expected)
-    assert.doesNotMatch(answer.error, /bank|4242/)
+    assert.doesNotMatch(String(answer['error']), /bank|4242/)
   }
   assert.equal(tries, 1)
 })
@@ -50,7 +53,7 @@ test('Refused is a 4xx, and the change can be tried again', async () => {
 })
 
 test('names and keys such as __proto__ and constructor fool nothing', async () => {
-  let seen
+  let seen: Record<string, unknown> = {}
   const tools = make().read('find_order', (args) => ((seen = args), {}))
   for (const name of ['__proto__', 'constructor', 'toString', 'nothing', 'finish']) {
     assert.equal((await tools.handle(call(name, {}))).status, 404, name)
@@ -58,7 +61,7 @@ test('names and keys such as __proto__ and constructor fool nothing', async () =
   }
   const sent = '{"arguments": {"__proto__": {"admin": true}, "constructor": "x", "deep": {"__proto__": {"admin": true}}}}'
   assert.equal((await tools.handle(call('find_order', null, { sent }))).status, 200)
-  const copy = Object.assign({}, seen, Object.assign({}, seen.deep))
+  const copy: { admin?: unknown } = Object.assign({}, seen, Object.assign({}, seen['deep']))
   assert.equal(copy.admin, undefined)
   assert.deepEqual(Object.keys(seen), ['constructor', 'deep'])
   assert.throws(() => make().read('__proto__', () => ({})), TypeError)
@@ -67,7 +70,7 @@ test('names and keys such as __proto__ and constructor fool nothing', async () =
 
 test('requests and answers have limits', async () => {
   let ran = 0
-  const tools = make().read('big', () => ({ text: 'é'.repeat(40_000) })).read('list', () => []).read('nothing', () => {})
+  const tools = make().read('big', () => ({ text: 'é'.repeat(40_000) })).read('list', (() => []) as never).read('nothing', (() => {}) as never)
     .change('change_big', () => (ran++, { text: 'x'.repeat(70_000) })).read('find', () => (ran++, {}))
   for (const name of ['big', 'list', 'nothing']) assert.equal((await tools.handle(call(name, {}))).status, 500, name)
   assert.equal((await tools.handle(call('change_big', {}))).status, 500)
@@ -76,16 +79,67 @@ test('requests and answers have limits', async () => {
   assert.equal((await tools.handle(call('find', { text: 'x'.repeat(70_000) }))).status, 413)
   for (const sent of ['{', '[]', '{"arguments": []}', '{}']) assert.equal((await tools.handle(call('find', null, { sent }))).status, 422, sent)
   assert.equal(ran, 1)
-  await assert.rejects(tools.handle({ ...call('find', {}), body: { arguments: {} } }), TypeError)
+  await assert.rejects(tools.handle({ ...call('find', {}), body: { arguments: {} } as never }), TypeError)
 })
 
 test('evidence and check', async () => {
   const facts = [{ check: 'It exists', ok: true, detail: 'Yes' }]
-  const tools = make().evidence('refund_order', ({ order }, { org }) => (order === '1' && org === 'org1' ? facts : []))
+  const tools = make().change('refund_order', () => ({})).evidence('refund_order', ({ order }, { org }) => (order === '1' && org === 'org1' ? facts : []))
     .check(({ outcome }, { run }) => ({ confirmed: outcome === 'done' && run === 'run1' }))
   assert.deepEqual((await tools.handle(call('evidence', { tool: 'refund_order', arguments: { order: '1' } }))).answer, { evidence: facts })
   assert.deepEqual((await tools.handle(call('check', { outcome: 'done' }))).answer, { confirmed: true })
   assert.equal((await make().handle(call('check', {}))).status, 404)
+  assert.equal((await tools.handle(call('check', {}))).status, 422)
+  assert.equal((await tools.handle(call('evidence', { tool: 'refund_order' }))).status, 422)
+})
+
+const schemas: [string, ArgumentsSchema][] = [
+  ['Zod', z.object({ order: z.string(), items: z.array(z.object({ count: z.number() })).default([]) })],
+  ['Valibot', v.object({ order: v.string(), items: v.optional(v.array(v.object({ count: v.number() })), []) })],
+  ['ArkType', type({ order: 'string', items: type({ count: 'number' }).array().default(() => []) })],
+]
+for (const [name, schema] of schemas) {
+  test(`arguments are checked with ${name}, and the model reads what is wrong`, async () => {
+    const seen: object[] = []
+    const keep = (args: object) => (seen.push(args), {})
+    const tools = make().read('find_order', schema, keep).change('refund_order', schema, keep).evidence('refund_order', (args) => (seen.push(args), []))
+    const wrong = { order: 7, items: [{ count: 'two' }] }
+    const why = /^Wrong arguments: .*order.*items\.0\.count/
+    for (const tool of ['find_order', 'refund_order']) {
+      const { status, answer } = await tools.handle(call(tool, wrong))
+      assert.equal(status, 422)
+      assert.match(String(answer['error']), why)
+    }
+    // For evidence it's a fact against it: the service passes those on to the model, and not the reason of a 4xx
+    const { status, answer } = await tools.handle(call('evidence', { tool: 'refund_order', arguments: wrong }))
+    const [fact] = answer['evidence'] as Fact[]
+    assert.deepEqual([status, fact?.ok], [200, false])
+    assert.match(String(fact?.detail), why)
+    assert.deepEqual(seen, [])
+    // The same key as the refused one: nothing was changed, so it can be tried again
+    assert.equal((await tools.handle(call('refund_order', { order: '1' }))).status, 200)
+    assert.equal((await tools.handle(call('evidence', { tool: 'refund_order', arguments: { order: '1' } }))).status, 200)
+    assert.deepEqual(seen, [{ order: '1', items: [] }, { order: '1', items: [] }])
+  })
+}
+
+test('a change that was made is never answered with a 4xx, also when its schema is stricter now', async () => {
+  const once = memoryOnce()
+  const app = (schema: ArgumentsSchema) => new Tools({ client: 'shop', passKey: PASS_KEY, once, onError: () => {} }).change('refund_order', schema, () => ({ ok: true }))
+  const refund = call('refund_order', { order: '1' })
+  assert.equal((await app(z.object({ order: z.string() })).handle(refund)).status, 200)
+  assert.deepEqual(await app(z.object({ order: z.number() })).handle(refund), { status: 200, answer: { ok: true } })
+})
+
+test('a schema can be async, and one that breaks is a 500', async () => {
+  const later = z.object({ order: z.string().refine(async (order) => order === '1', 'No such order') })
+  const breaks = z.object({ order: z.string().transform(() => { throw new Error('secret words') }) })
+  const list = z.object({}).transform(() => [1])
+  const tools = make().read('later', later, (args) => args).read('breaks', breaks, () => ({})).read('list', list, () => ({}))
+  assert.equal((await tools.handle(call('later', { order: '1' }))).status, 200)
+  assert.deepEqual(await tools.handle(call('later', { order: '2' })), { status: 422, answer: { error: 'Wrong arguments: order: No such order' } })
+  assert.deepEqual(await tools.handle(call('breaks', { order: '1' })), { status: 500, answer: { error: 'Something went wrong in the app' } })
+  assert.equal((await tools.handle(call('list', {}))).status, 500)
 })
 
 test('mistakes are found when the tools are set up, and the key is never shown', () => {
@@ -93,6 +147,10 @@ test('mistakes are found when the tools are set up, and the key is never shown',
   assert.throws(() => new Tools({ client: 'shop', passKey: PASS_KEY }).change('refund_order', () => ({})), /once/)
   assert.throws(() => make().read('check', () => ({})), TypeError)
   assert.throws(() => make().read('a', () => ({})).read('a', () => ({})), TypeError)
+  assert.throws(() => make().read('a', type({ order: 'string' }) as never), /no function/) // ArkType's schemas are functions
+  assert.throws(() => make().read('a', { order: 'string' } as never, () => ({})), /Standard Schema/)
+  assert.throws(() => make().evidence('refund_order' as never, () => []), /no tool named refund_order/)
+  assert.throws(() => make().read('a', () => ({})).evidence('a', () => []).evidence('a', () => []), /already/)
   const tools = make()
   assert.doesNotMatch(inspect(tools, { depth: 9, showHidden: true }) + JSON.stringify(tools), new RegExp(PASS_KEY))
 })
@@ -101,7 +159,7 @@ test('by default only the kind of an error is logged', async (t) => {
   const log = t.mock.method(console, 'error', () => {})
   const tools = new Tools({ client: 'shop', passKey: PASS_KEY }).read('find', () => { throw new TypeError('secret words') })
   await tools.handle(call('find', {}))
-  assert.equal(log.mock.calls[0].arguments.join(), 'multipaas: find failed (TypeError)')
+  assert.equal(log.mock.calls[0]?.arguments.join(), 'multipaas: find failed (TypeError)')
 })
 
 test('a broken error handler changes nothing', async (t) => {
@@ -110,7 +168,7 @@ test('a broken error handler changes nothing', async (t) => {
   assert.equal((await tools.handle(call('find', {}))).status, 500)
 })
 
-const send = (url, { tool, authorization, body }) =>
+const send = (url: string, { tool, authorization, body }: ReturnType<typeof call>) =>
   fetch(`${url}/${tool}`, { method: 'POST', body, headers: { authorization, 'content-type': 'application/json' } })
 
 // The body is checked as it arrived, so odd spacing and non-ASCII have to survive the adapter
@@ -133,8 +191,8 @@ test('the Express adapter', async (t) => {
 
 test('the standard Request and Response adapter', async () => {
   const handle = fetchHandler(notes())
-  const request = ({ authorization, body }, method = 'POST') =>
-    new Request('https://app.example/agent-tools/find_order?x=1', { method, headers: { authorization }, body: method === 'POST' ? body : undefined })
+  const request = ({ authorization, body }: ReturnType<typeof call>, method = 'POST') =>
+    new Request('https://app.example/agent-tools/find_order?x=1', { method, headers: { authorization }, ...(method === 'POST' && { body }) })
   const right = await handle(request(odd()))
   assert.deepEqual([right.status, await right.json()], [200, { note: 'café é' }])
   assert.equal((await handle(request(odd(), 'GET'))).status, 405)
