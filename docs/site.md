@@ -1,6 +1,6 @@
 # The docs website
 
-**Its address:** https://multipaas-docs.web.app/docs/. It's public, and this repo is private. So only what is on a list gets there.
+**Its address:** https://multipaas-docs.web.app/docs/, or [jf4.dev/multipaas-docs](https://jf4.dev/multipaas-docs). It's public, and this repo is private. So only what is on a list gets there.
 
 The Markdown in this repo stays the only source. `site/` turns it into pages: long files are split, links point to the right page, and chosen notes become callouts.
 
@@ -60,7 +60,7 @@ It tests, builds, checks, and puts the result online. Nothing deploys it by itse
 
 ## Its own address
 
-`multipaas.jf4.dev` is planned. Once its DNS record is there, set `siteUrl` in `settings.mjs` to it and deploy. Firebase Hosting can later send `/` and everything else that isn't a page here to the public site's Cloud Run service (`rewrites`), and `/docs`, `/node` and `/python` stay as they are.
+`multipaas.jf4.dev` is planned. Once its DNS record is there, set `siteUrl` in `settings.mjs` to it and deploy. Then change the addresses in the READMEs, and where the short link goes. Firebase Hosting can later send `/` and everything else that isn't a page here to the public site's Cloud Run service (`rewrites`), and `/docs`, `/node` and `/python` stay as they are.
 
 ## Why this way
 

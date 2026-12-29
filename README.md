@@ -4,6 +4,8 @@ One codebase for chatbots and agents in client apps. Each client gets a separate
 
 An app asks its agent service to do something. The service calls the model, applies the rules, waits for a person where needed, limits the cost and keeps the history. The app keeps its users, its data and its screens.
 
+**Documentation:** [jf4.dev/multipaas-docs](https://jf4.dev/multipaas-docs), with search. It has the service, and the packages for [Node](https://multipaas-docs.web.app/node/) and [Python](https://multipaas-docs.web.app/python/).
+
 **Status:** two apps use it online, each with its own copy: a client's app and CarePath's clinic service agent.
 
 ![A demo shop: a customer asks for a refund, a person approves it, and the order is refunded](docs/media/pr/service-v1/demo-shop.gif)
@@ -45,7 +47,7 @@ They run twice: with runs kept in memory, and in Postgres if it's installed. The
 
 ## More
 
-- **The docs website**, made from these files: [how](docs/site.md)
+- [The docs website](https://jf4.dev/multipaas-docs), made from these files: [how](docs/site.md)
 - [Tests and deploys](docs/releasing.md): what runs when, and what to run yourself before a merge
 - [Using it from an app](docs/api.md)
 - [The dashboard](docs/dashboard.md): sign-in, roles, pausing agents
