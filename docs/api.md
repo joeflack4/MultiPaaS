@@ -28,6 +28,7 @@ Every request needs two headers: `Authorization: Bearer <app key>` and `X-Org-Id
 - **The model's words:** each `model` step in `steps` has `text`: what the model wrote beside its tool calls, up to 2000 characters, or null. It's kept only in the run, and never
   logged. It isn't the answer, and nothing has checked it. With `scope`, it appears only after the message is found to belong.
 - **`approve`** is `true` or `false`. `"yes"` or `1` gets a 422.
+- **Errors** are `{"error": "why"}`: 401 for a wrong key, 404, 409, 422 and 429. If fields are wrong, a 422 also names them in `fields`.
 - **Trying again:** send the same `request_id`, and you get the same run. With a different `agent`, `user_id` or `message`, you get a 409. A different
   `history` or `tools` is ignored: the first run is returned, and its `tools` shows what holds.
 
@@ -125,9 +126,13 @@ The app offers its data as tools that only read. The service never gets access t
 **2. Check the pass,** before anything else. In TypeScript, with Express and [jose](https://github.com/panva/jose):
 
 ```ts
+import { createHash } from 'node:crypto'
+import express from 'express'
+import { jwtVerify } from 'jose'
+
 const key = new TextEncoder().encode(process.env.AGENTS_PASS_KEY)
 
-app.post('/agent-tools/:tool', express.raw({ type: '*/*', limit: '64kb' }), async (req, res) => {
+app.post('/agent-tools/:tool', express.raw({ type: () => true, limit: '64kb' }), async (req, res) => {
   let pass
   try {
     const token = (req.headers.authorization ?? '').replace(/^Bearer /, '')
@@ -178,7 +183,7 @@ LIMIT 6
 
 **5. Show the sources.** The run's `steps` hold what each tool returned:
 
-```ts
+```js
 const sources = run.steps
   .filter((s) => s.kind === 'tool' && s.tool === 'search_documents' && !s.refused)
   .flatMap((s) => s.result.passages ?? [])
@@ -234,4 +239,49 @@ A separate service can look after this one, if the client allows it. It's off un
 
 A client that is deployed from [its file](clients.md) has these written there, under other names. Otherwise:
 
-Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py), and the [limits and model](../packages/python/src/multipaas/engine/settings.py)). Needed: `CLIENT`, `AGENTS_FILE`, `TOOLS_URL`, `APP_KEY`, `PASS_KEY`. For a real model: `MODEL`, `MODEL_API_KEY`. To keep runs: `DATABASE_URL`. To delete them after a time: `KEEP_TEXT_DAYS`, `KEEP_FACTS_DAYS` ([above](#deleting-runs)). To have [alerts sent to you](metrics.md#alerts-sent-to-you): `ALERT_URL`, `ALERT_KIND`, `ALERT_TOKEN`. To send traces and metrics to [your own tools](metrics.md#send-it-to-your-own-tools): `OTEL_ENDPOINT`, `OTEL_HEADERS`, `OTEL_WITH_ORG`. For a [second factor in the dashboard](dashboard.md#a-second-factor): `DASHBOARD_FACTOR_KEY`, `DASHBOARD_FACTOR`.
+Environment variables, all starting with `AGENTS_` ([config.py](../agent_service/config.py), and the [limits and model](../packages/python/src/multipaas/engine/settings.py)).
+
+### Needed
+
+| `AGENTS_...` | Is |
+|---|---|
+| `CLIENT` | This client's name: 2 to 41 small letters, digits and dashes, starting with a letter. The app checks it in each pass |
+| `AGENTS_FILE` | The path of [the agents file](#the-agents-file). The whole name is `AGENTS_AGENTS_FILE` |
+| `TOOLS_URL` | The app's address for tools |
+| `APP_KEY` | A secret of at least 32 characters: the app shows it to the service |
+| `PASS_KEY` | Another secret, at least as long and not the same: the service signs its passes with it, and the app checks them |
+
+### Model and storage
+
+| `AGENTS_...` | If you don't set it | Is |
+|---|---|---|
+| `MODEL` | `mock` | The model's name. The mock model costs nothing, and does what the agents file says |
+| `MODEL_API_KEY` | | Its key. Every real model needs one |
+| `MODEL_URL` | Hugging Face | An address that speaks OpenAI's protocol |
+| `BACKUP_MODELS` | none | Other models at the same address, with commas between them |
+| `DATABASE_URL` | in memory | Postgres. Without it, runs are lost at a restart |
+
+### Limits
+
+| `AGENTS_...` | If you don't set it | Is |
+|---|---|---|
+| `MODEL_CALLS_PER_RUN` | 12 | Model calls in one run |
+| `USD_PER_RUN` | 0.02 | Dollars for one run |
+| `USD_PER_DAY` | 1 | Dollars in a day, for all companies together |
+| `USD_PER_DAY_PER_COMPANY` | 0.5 | Dollars in a day for each company |
+| `RUNS_PER_MINUTE` | 20 | New runs in a minute for each company |
+| `TOOL_SECONDS` | 20 | How long a tool may take, up to 120 |
+| `KEEP_TEXT_DAYS`, `KEEP_FACTS_DAYS` | kept for good | [When runs are deleted](#deleting-runs) |
+
+### Optional parts
+
+| `AGENTS_...` | For |
+|---|---|
+| `EXTENSION` | [Rules of your own](customizing.md#level-3-own-rules) |
+| `ALERT_URL`, `ALERT_KIND`, `ALERT_TOKEN` | [Alerts sent to you](metrics.md#alerts-sent-to-you) |
+| `OTEL_ENDPOINT`, `OTEL_HEADERS`, `OTEL_WITH_ORG` | Traces and metrics for [your own tools](metrics.md#send-it-to-your-own-tools) |
+| `DASHBOARD_URL`, `DASHBOARD_NOTE`, `DASHBOARD_FROM_APP` | [The dashboard](dashboard.md) |
+| `DASHBOARD_SHOWS` | What the dashboard shows of cost and models: `all`, `none`, or some of `cost_total`, `cost_run`, `cost_parts`, `tokens`, `limit`, `cost_evals` and `models`, with commas between them. At first only `models` |
+| `DASHBOARD_FACTOR_KEY`, `DASHBOARD_FACTOR` | [A second factor](dashboard.md#a-second-factor) in it |
+| `DASHBOARD_COMPANY_FILE`, `DASHBOARD_OIDC_SECRET`, `DASHBOARD_REVIEWS` | [Company sign-in and access reviews](company-sign-in.md) |
+| `HELP_FILE` and others | [The help assistant](help.md#settings) |

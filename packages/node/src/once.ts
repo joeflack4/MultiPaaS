@@ -73,7 +73,7 @@ export type ConnectionOf<Pool extends PostgresPool> =
  * and its saved answer are committed together, or not at all. So also after a crash, or for a change outside this database,
  * a repeat is never made blindly: it gets a 5xx until a person has looked, and removed the row if nothing happened.
  *
- * It needs this table, the same as the Python package's (see the README):
+ * It needs this table, the same as the Python package's:
  *
  * ```sql
  * CREATE TABLE IF NOT EXISTS multipaas_once (

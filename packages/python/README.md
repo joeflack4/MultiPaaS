@@ -32,7 +32,7 @@ if run.status == "waiting_for_approval":
 - **`history` and `tools`:** the earlier messages of a conversation, and stricter tools for one run, as
   [the service describes](../../docs/api.md).
 - **Errors** are all a `ServiceError` with a `status`: `AppKeyError` (401), `NotFoundError` (404), `ConflictError` (409),
-  `InvalidError` (422, with `fields`), `TooManyError` (429) and `NoAnswerError`. After no answer to `decide` or `stop`, look with `get`.
+  `InvalidError` (422, with `fields`), `TooManyError` (429) and `NoAnswerError` (without a status). After no answer to `decide` or `stop`, look with `get`.
 - **https** is required, except on this computer. Redirects aren't followed, and proxy settings from the environment aren't used.
 
 ## Offer tools
@@ -78,7 +78,7 @@ async def use_tool(tool: str, request: Request):
 - **`context`** has `org`, `user`, `run` and `key`, from the signed pass. Never take the company or user from `arguments`:
   the model wrote them. Check the arguments as you would any input.
 - **`read` or `change`:** mark them right. Only a `change` is protected from being made twice.
-- **`evidence` and `check`** are what [the service asks for itself](../../docs/api.md). Both only read.
+- **`evidence` and `check`** are what [the service asks for itself](../../docs/api.md#evidence-before-a-person-is-asked). Both only read.
 - **`Refused("why")`** means that nothing was changed. The service gets a 422, and the model reads why. Any other error is a 500
   without details, and the log has only its kind and place. To see more, pass `on_error(error, tool)`, and keep clients' data out
   of your logs.
@@ -98,7 +98,9 @@ The service gives the same change in a run the same key. `once` saves it, so tha
 | Failed some other way, or the app stopped | 503: nobody knows what happened |
 
 **A change and its key belong in the same database transaction.** Otherwise a crash between the two leaves a change that nothing
-remembers, or a key for a change that never happened. `postgres_once(pool)` does this with an asyncpg pool, and this table (the
+remembers, or a key for a change that never happened.
+
+`postgres_once(pool)` does this with an asyncpg pool, and this table (the
 Node package uses the same one):
 
 ```sql
@@ -109,7 +111,7 @@ CREATE TABLE IF NOT EXISTS multipaas_once (
 );
 ```
 
-1. It saves the key as started, and commits that.
+1. `postgres_once` saves the key as started, and commits that.
 2. It begins a transaction and calls your function, with the connection as `context.db`.
 3. It saves the answer in the same transaction, and commits. Your change and the answer are both saved, or neither is.
 
@@ -131,7 +133,7 @@ on it too. There is no second server, and no HTTP, pass or key between you and y
 from multipaas import Tools, postgres_once
 from multipaas.engine import Engine, Limits
 
-tools = Tools(once=postgres_once(pool))        # The same functions as above. No client name or pass key is needed
+tools = Tools(once=postgres_once(pool))        # Then the same functions as for the service. No client name or pass key is needed
 ...
 
 async with Engine("agents.json", tools, model="openai/gpt-oss-120b", model_api_key=key,
@@ -145,6 +147,7 @@ async with Engine("agents.json", tools, model="openai/gpt-oss-120b", model_api_k
   names has to be registered, and `read` and `change` have to agree with its `changes`.
 - **Your functions behave as over HTTP:** `Refused`, unknown ends, 64 KB and `once` are the same. After `limits.tool_seconds`,
   nobody waits for a function any longer, but it isn't cancelled.
+- **`rules`** are [your own](#rules-of-your-own), such as `no_large_refunds` here.
 - **`model`** is `"mock"`, a model's name at `model_url` (Hugging Face unless you set it), or your own
   [Pydantic AI model](https://ai.pydantic.dev/models/). Its cost is counted from what it reports, or else at a high price.
 - **Runs** are kept in `database_url` (Postgres, in the tables `agent_runs`, `agent_actions` and `agent_spend`), or in your own

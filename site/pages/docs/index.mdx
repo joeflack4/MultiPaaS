@@ -1,0 +1,46 @@
+---
+title: MultiPaaS documentation
+description: Run AI agents for your apps, with approvals, cost limits and records.
+editUrl: false
+tableOfContents: false
+---
+
+import { CardGrid, LinkButton, LinkCard } from '@astrojs/starlight/components'
+
+<p class="lead">MultiPaaS runs AI agents for your app. Your app offers its own functions as tools. The service calls the model, asks a person before anything that matters, limits the cost, and keeps a record of every step.</p>
+
+<LinkButton href="/docs/quick-start/">Quick start</LinkButton>
+<LinkButton href="/docs/how-it-works/" variant="minimal">How it works</LinkButton>
+
+```ts title="tools.ts"
+import { Refused, Tools, postgresOnce } from 'multipaas'
+import { z } from 'zod'
+
+const Order = z.object({ order: z.string() })
+
+const tools = new Tools({ client: 'shop', passKey, once: postgresOnce(pool) })
+  .read('find_order', Order, ({ order }, { org }) => findOrder(org, order))
+  .change('refund_order', Order, async ({ order }, { org }, db) => {
+    const { rowCount } = await db.query('UPDATE orders SET refunded = price WHERE org = $1 AND id = $2 AND refunded = 0', [org, order])
+    if (!rowCount) throw new Refused('There is no such order, or it was refunded already')
+    return { status: 'refunded' }
+  })
+```
+
+## Where to go
+
+<CardGrid>
+  <LinkCard title="Node" href="/node/" description="Start runs and offer tools from a Node app, with types for all of it." />
+  <LinkCard title="Python" href="/python/" description="The same from Python, or run the engine inside your app." />
+  <LinkCard title="The service" href="/docs/service/requests/" description="The HTTP requests, the signed pass and the agents file, for any language." />
+  <LinkCard title="Operating it" href="/docs/operate/settings/" description="Settings, evaluations, metrics, alerts and the dashboard." />
+</CardGrid>
+
+## How a run goes
+
+<ol class="flow">
+  <li><strong>The app asks</strong> It starts a run with a message, for one company and one user. [Requests](/docs/service/requests/)</li>
+  <li><strong>The agent uses tools</strong> The service calls your app, with a signed pass for each call. [The service asks back](/docs/service/tools/)</li>
+  <li><strong>A person decides</strong> A tool that is set to `ask` waits for a yes. The person sees the facts from your own data. [The agents file](/docs/service/agents-file/)</li>
+  <li><strong>The work is checked</strong> Your app says from its own data whether it was really done. [Was it really done?](/docs/service/tools/#was-it-really-done)</li>
+</ol>

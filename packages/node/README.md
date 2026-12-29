@@ -48,16 +48,20 @@ if (run.status === 'waiting_for_approval') {
 A run is one of four kinds, and `status` says which. Look at it first: TypeScript then knows what else there is.
 
 ```ts
-switch (run.status) {
-  case 'running':
-    return 'Still working' // Ask again: client.get(org, run.id, { wait: 20 })
-  case 'waiting_for_approval':
-    return run.approval.title // Always there in this status
-  case 'done':
-    return `${run.outcome}: ${run.answer}`
-  case 'failed':
-  case 'stopped':
-    return run.reason
+import type { Run } from 'multipaas'
+
+function words(run: Run): string | null {
+  switch (run.status) {
+    case 'running':
+      return 'Still working' // Ask again: client.get(org, run.id, { wait: 20 })
+    case 'waiting_for_approval':
+      return run.approval.title // Always there in this status
+    case 'done':
+      return `${run.outcome}: ${run.answer}`
+    case 'failed':
+    case 'stopped':
+      return run.reason
+  }
 }
 ```
 
@@ -77,7 +81,7 @@ A step is `refused` if a rule didn't allow it, or the app refused a change. A re
 - **Request id:** make one for each thing the user asks, and keep it. The same one gives the same run. `start` uses that to try once more if no answer comes. Nothing else is tried again.
 - **Stricter tools for one run:** `tools: { refund_order: 'off' }` (or `'ask'`). It never loosens what the agents file says. `run.tools` shows what was asked.
 - **`approve`** has to be `true` or `false`. Anything else, such as `'yes'`, is refused before it's sent.
-- **Errors** are all a `ServiceError` with a `status`: `KeyError` (401), `NotFoundError` (404), `ConflictError` (409), `InvalidError` (422, with `fields`), `TooManyError` (429) and `NoAnswerError` (no connection, or too slow).
+- **Errors** from the service are all a `ServiceError` with a `status`: `KeyError` (401), `NotFoundError` (404), `ConflictError` (409), `InvalidError` (422, with `fields`), `TooManyError` (429) and `NoAnswerError` (no connection, or too slow, so without a status). A call that is wrong itself is a `TypeError`.
 - **The address** has to be https, except on this computer. Redirects aren't followed.
 
 ## Offer tools
@@ -122,6 +126,8 @@ The model wrote the arguments, so they can be anything. Give a tool a schema, an
 - **Without a schema** the arguments are `Record<string, unknown>`, and TypeScript makes you check each one before you use it:
 
 ```ts
+import { Refused, Tools } from 'multipaas'
+
 const lookup = new Tools({ client: 'my-client', passKey }).read('find_order', async ({ order }, { org }) => {
   if (typeof order !== 'string') throw new Refused('order has to be a text')
   return findOrder(org, order)

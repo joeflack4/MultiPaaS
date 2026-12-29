@@ -1,0 +1,193 @@
+---
+title: TypeScript guide
+description: How the types of the Node package keep mistakes out, from a tool's arguments to the end of a run.
+editUrl: false
+---
+
+The types are there to catch the mistakes that matter: an argument that nobody checked, evidence for a tool that doesn't exist, an approval that isn't there. This page goes through them. Every example on it is compiled when the site is built.
+
+## Arguments get their types from a schema
+
+The model wrote the arguments, so TypeScript can't know what they are. A schema checks them when they arrive, and gives your function its types. You write no type by hand.
+
+```ts
+import { Tools, memoryOnce } from 'multipaas'
+import { z } from 'zod'
+
+const Refund = z.object({
+  order: z.string(),
+  amount: z.number().positive(),
+  reason: z.enum(['broken', 'late', 'other']).default('other'),
+})
+
+const tools = new Tools({ client: 'shop', passKey, once: memoryOnce() })
+  .change('refund_order', Refund, ({ order, amount, reason }) => {
+    // order: string, amount: number, reason: 'broken' | 'late' | 'other'
+    return { status: 'refunded', order, amount, reason }
+  })
+```
+
+If the model sends `{ "order": 1001 }`, your function doesn't run. The model reads `Wrong arguments: order: Invalid input: expected string, received number; ...` and can try again.
+
+<details>
+<summary>The same with Valibot and ArkType</summary>
+
+Any library that follows [Standard Schema](https://standardschema.dev) works in the same way. The package itself depends on none of them.
+
+```ts
+import { Tools, memoryOnce } from 'multipaas'
+import * as v from 'valibot'
+
+const tools = new Tools({ client: 'shop', passKey, once: memoryOnce() })
+  .change('refund_order', v.object({ order: v.string(), amount: v.number() }), ({ order, amount }) => ({ order, amount }))
+```
+
+```ts
+import { type } from 'arktype'
+import { Tools, memoryOnce } from 'multipaas'
+
+const tools = new Tools({ client: 'shop', passKey, once: memoryOnce() })
+  .change('refund_order', type({ order: 'string', amount: 'number > 0' }), ({ order, amount }) => ({ order, amount }))
+```
+
+</details>
+
+### Without a schema
+
+The arguments are then `Record<string, unknown>`. You can't use one before you have looked at it:
+
+```ts
+import { Refused, Tools } from 'multipaas'
+
+const tools = new Tools({ client: 'shop', passKey }).read('find_order', ({ order }, { org }) => {
+  if (typeof order !== 'string') throw new Refused('order has to be a text')
+  return findOrder(org, order) // order is a string here
+})
+```
+
+## The tools are part of the type
+
+Each `read` and `change` adds the tool's name and arguments to the type. So `evidence` knows which tools there are, and what each one gets:
+
+```ts
+import { Tools, memoryOnce } from 'multipaas'
+import { z } from 'zod'
+
+const tools = new Tools({ client: 'shop', passKey, once: memoryOnce() })
+  .change('refund_order', z.object({ order: z.string() }), ({ order }) => ({ order }))
+  .evidence('refund_order', async ({ order }, { org }) => [
+    { check: 'The order exists', ok: await orderExists(org, order), detail: `Order ${order}` },
+  ])
+
+// @ts-expect-error A typing mistake in the name doesn't compile
+tools.evidence('refund_ordr', () => [])
+```
+
+:::caution[Keep what the methods return]
+`tools.read(...)` on a line of its own registers the tool, but the type of `tools` doesn't change. Write one chain, or keep the result: `const withOrders = tools.read(...)`.
+:::
+
+The check at the end has a type too. A missing `confirmed`, or one that isn't `true` or `false`, doesn't compile:
+
+```ts
+import { Tools } from 'multipaas'
+
+new Tools({ client: 'shop', passKey }).check(async (_, { org, run }) => {
+  const confirmed = await wasRefundedBy(org, run)
+  return { confirmed, detail: confirmed ? 'It is in the books.' : 'The books have no refund for this request.' }
+})
+```
+
+## A change gets your own type of connection
+
+What a change gets as its third argument follows from `once`. With a `pg` pool it is a `PoolClient`, inside the transaction:
+
+```ts
+import { Tools, postgresOnce } from 'multipaas'
+import pg from 'pg'
+import { z } from 'zod'
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
+
+const tools = new Tools({ client: 'shop', passKey, once: postgresOnce(pool) })
+  .change('close_ticket', z.object({ ticket: z.string() }), async ({ ticket }, { org }, db) => {
+    const { rows } = await db.query<{ closed_at: Date }>(
+      'UPDATE tickets SET closed_at = now() WHERE org = $1 AND id = $2 RETURNING closed_at', [org, ticket])
+    return { closedAt: rows[0]?.closed_at ?? null }
+  })
+```
+
+## Look at the status of a run first
+
+`Run` is a union, split by `status`. Once you have looked at it, TypeScript knows what else there is:
+
+```ts
+import type { Run } from 'multipaas'
+
+function words(run: Run): string | null {
+  switch (run.status) {
+    case 'running':
+      return 'Still working'
+    case 'waiting_for_approval':
+      return run.approval.title // Always there in this status
+    case 'done':
+      return `${run.outcome}: ${run.answer}` // outcome is a string here
+    case 'failed':
+    case 'stopped':
+      return run.reason
+  }
+}
+```
+
+Without a `default`, a status that a later version adds is a compile error here, and not a surprise for your users.
+
+| `status` | What is certain |
+|---|---|
+| `running` | No outcome, no answer. `approval` can still be the one that was just decided |
+| `waiting_for_approval` | `approval` |
+| `done` | `outcome` and `endedAt`. `answer` is null only if the run's text was deleted |
+| `failed`, `stopped` | `endedAt`. `reason` is null only if the run's text was deleted |
+
+You can name one of them, for example for a function that only shows what waits:
+
+```ts
+import type { WaitingRun } from 'multipaas'
+
+const question = (run: WaitingRun): string => `${run.approval.title}: ${JSON.stringify(run.approval.arguments)}`
+```
+
+## Steps are split by kind
+
+```ts
+for (const step of run.steps) {
+  if (step.kind === 'tool' && step.refused) console.log(`${step.tool}: ${step.rule}`)
+  if (step.kind === 'approval') console.log(`${step.by} said ${step.approved ? 'yes' : 'no'}`)
+}
+```
+
+A kind that this version of the package doesn't know has the kind `other`, with what the service sent in `sent`. So a newer service doesn't break your app.
+
+## What comes from outside is checked
+
+Types alone say nothing about what arrives. So the package checks it:
+
+- **From the model:** the arguments, with your schema.
+- **From the service:** each run. If a field isn't what its type says, you get a `ServiceError` that names the field.
+- **Calls to your tools:** the signed pass, the size and the shape of the body.
+
+## Compiler settings
+
+`strict` is enough. The package itself is compiled with more, and its types also work with these on:
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "module": "nodenext"
+  }
+}
+```
+
+It's an ES module. From CommonJS, use `await import('multipaas')`, or a Node version that can `require` ES modules.

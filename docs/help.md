@@ -24,7 +24,7 @@ the client's copy of MultiPaaS ── the agents "help" and "help_reply", their 
    image, so nobody asks GitHub when a question comes in.
 3. **It passes requests on** from `/api/help/...` in its own address to `/v1/help/...` here, with the app key, the company and a user id that it made itself. **It always replaces the `user_id`
    and `by` that a browser sent.**
-   What is for staff only (marked below) it allows only for staff.
+   What is for staff only ([marked in the requests](#requests)) it allows only for staff.
 4. **It shows the robot:** `<script type="module" src="/api/help/static/widget.js"></script>` and `<multipaas-help></multipaas-help>`.
 5. **A switch in the user's settings** turns the robot on or off. It's on at first.
 
@@ -68,7 +68,7 @@ All need the app key and `X-Org-Id`, as [the others](api.md). JSON in and out. E
 
 | Request | Does | For |
 |---|---|---|
-| `GET /v1/help/config` | What the robot shows: `app`, `greeting`, `suggestions`, `docs` (`articles`, `sections`, `revision`, `synced_at`) | everyone |
+| `GET /v1/help/config` | What the robot shows: `app`, `greeting`, `suggestions`, `samples`, `docs` (`articles`, `sections`, `revision`, `synced_at`) | everyone |
 | `GET /v1/help/static/{file}` | `widget.js`, `desk.js`, `pages.js`, `markdown.js` | everyone |
 | `GET /v1/help/search?q=&limit=6&mode=both` | `{"results": [Source]}`. No language model. `mode`: `both`, `words`, `meaning` | everyone |
 | `GET /v1/help/articles` | `{"articles": [{"slug", "title", "url", "parent", "position", "summary"}]}` | everyone |

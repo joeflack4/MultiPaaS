@@ -1,0 +1,103 @@
+/* Ink and paper, with one deep green. Text and links keep AA contrast in both themes. */
+:root {
+  --sl-font: 'Instrument Sans Variable';
+  --sl-font-mono: 'JetBrains Mono Variable';
+  --sl-content-width: 46rem;
+  --sl-text-h1: 2.1rem;
+  --sl-text-h2: 1.45rem;
+  --sl-text-h3: 1.15rem;
+
+  /* Dark */
+  --sl-color-accent-low: #123229;
+  --sl-color-accent: #2f8f77;
+  --sl-color-accent-high: #8fe3ca;
+  --sl-color-white: #f3f6f5;
+  --sl-color-gray-1: #e3e9e7;
+  --sl-color-gray-2: #bcc7c3;
+  --sl-color-gray-3: #8b9a95;
+  --sl-color-gray-4: #52625d;
+  --sl-color-gray-5: #2c3834;
+  --sl-color-gray-6: #19211f;
+  --sl-color-black: #101514;
+  --sl-color-text-accent: #6fd6b8;
+  /* Notes and tips, in place of Starlight's blue and purple */
+  --sl-color-blue-low: #172a33;
+  --sl-color-blue: #5b93ab;
+  --sl-color-blue-high: #b5d8e6;
+  --sl-color-orange-low: #2f2716;
+  --sl-color-red-low: #35191b;
+  --sl-color-purple-low: #15301f;
+  --sl-color-purple: #5c9e6c;
+  --sl-color-purple-high: #bfe3c6;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dcede7;
+  --sl-color-accent: #0d6b5a;
+  --sl-color-accent-high: #094a3e;
+  --sl-color-white: #14201d;
+  --sl-color-gray-1: #202d29;
+  --sl-color-gray-2: #35433f;
+  --sl-color-gray-3: #55645f;
+  --sl-color-gray-4: #8a9793;
+  --sl-color-gray-5: #cfd6d2;
+  --sl-color-gray-6: #eceeea;
+  --sl-color-gray-7: #f4f5f1;
+  --sl-color-black: #fcfcfa;
+  --sl-color-text-accent: #0d6b5a;
+  --sl-color-bg-sidebar: #f6f7f3;
+  --sl-color-bg-nav: #fcfcfa;
+  --sl-color-blue-low: #e6eff2;
+  --sl-color-blue: #3d7288;
+  --sl-color-blue-high: #1f4a5b;
+  --sl-color-purple-low: #e7f1e6;
+  --sl-color-purple: #3f7a4d;
+  --sl-color-purple-high: #22512f;
+}
+
+h1, h2, h3, h4 { letter-spacing: -0.017em; }
+
+:focus-visible { outline: 2px solid var(--sl-color-text-accent); outline-offset: 2px; border-radius: 3px; }
+
+.sl-markdown-content :not(pre) > code {
+  background: var(--sl-color-gray-6);
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.3rem;
+  padding: 0.06em 0.32em;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+.sl-markdown-content a { text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+
+/* Callouts: quiet, with a thin edge */
+.starlight-aside { border-inline-start-width: 3px; border-radius: 0 0.5rem 0.5rem 0; padding: 0.8rem 1rem; }
+.starlight-aside__title { font-size: var(--sl-text-sm); }
+
+.sl-markdown-content details {
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.6rem;
+  padding: 0.7rem 1rem;
+}
+.sl-markdown-content details > summary { cursor: pointer; font-weight: 600; color: var(--sl-color-white); }
+.sl-markdown-content details[open] > summary { margin-bottom: 0.6rem; }
+
+/* Tables scroll inside themselves. */
+.sl-markdown-content table { display: block; overflow-x: auto; max-width: 100%; font-size: var(--sl-text-sm); }
+.sl-markdown-content thead th { border-bottom: 2px solid var(--sl-color-gray-5); }
+.sl-markdown-content td:first-child { min-width: 8.5rem; }
+.sl-markdown-content td:first-child code { overflow-wrap: break-word; }
+
+.sl-link-card { border-radius: 0.7rem; box-shadow: none; }
+.sl-link-card:hover { background: var(--sl-color-accent-low); border-color: var(--sl-color-accent); }
+
+.site-title { font-weight: 650; letter-spacing: -0.02em; color: var(--sl-color-white); gap: 0.6rem; }
+.site-title img { height: 1.75rem; width: auto; }
+
+/* The start page */
+.sl-markdown-content .lead { font-size: 1.2rem; line-height: 1.55; color: var(--sl-color-gray-1); text-wrap: pretty; }
+.sl-markdown-content ol.flow { list-style: none; margin-top: 1.25rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0 2rem; counter-reset: flow; }
+.sl-markdown-content ol.flow li { counter-increment: flow; margin: 0; padding: 1rem 0; border-top: 1px solid var(--sl-color-gray-5); }
+.sl-markdown-content ol.flow li::before { content: counter(flow); display: block; font: 600 0.8rem var(--sl-font-mono); color: var(--sl-color-text-accent); }
+.sl-markdown-content ol.flow strong { display: block; color: var(--sl-color-white); }
+
+/* Code shows the characters that you type: === and not one sign */
+code, pre, kbd { font-variant-ligatures: none; }
