@@ -1,6 +1,6 @@
 # multipaas for Node
 
-**Easier to read online:** [the Node docs](https://multipaas-docs.web.app/node/), with search and the full reference.
+**Easier to read online:** [the Node docs](https://multipaas.jf4.dev/node/), with search and the full reference.
 
 For a Node app that uses a MultiPaaS service:
 
