@@ -1,6 +1,8 @@
 /** Makes sure that a change with the same key is made once, however often it is asked for. */
+import { isObject } from './json.js'
 import { Refused } from './refused.js'
 
+/** Remembers changes by their key. `Tx` is what a change gets as its third argument, such as a database connection. */
 export interface Once<Tx = unknown> {
   /**
    * Runs `work` for this key, or returns what it returned the first time. `work` gives the answer as JSON text.
@@ -18,7 +20,14 @@ export class Busy extends Error {
   override name = 'Busy'
 }
 
-/** For development only: the keys are lost at a restart, and two copies of the app don't share them. */
+/**
+ * For development only: the keys are lost at a restart, and two copies of the app don't share them.
+ *
+ * @example
+ * ```ts
+ * const tools = new Tools({ client: 'shop', passKey, once: memoryOnce() })
+ * ```
+ */
 export function memoryOnce(): Once<undefined> {
   const answers = new Map<string, string | null>() // null: started
   return {
@@ -43,13 +52,20 @@ export function memoryOnce(): Once<undefined> {
 
 /** What postgresOnce needs from a connection. A `pg` PoolClient has it. */
 export interface PostgresClient {
-  query(text: string, values?: unknown[]): Promise<{ rowCount: number | null; rows: any[] }>
+  query(text: string, values?: unknown[]): Promise<{ rowCount: number | null; rows: unknown[] }>
   release(destroy?: boolean): void
 }
 
-export interface PostgresPool<C extends PostgresClient> {
+/** What postgresOnce needs from a pool. A `pg` Pool has it. */
+export interface PostgresPool<C extends PostgresClient = PostgresClient> {
   connect(): Promise<C>
 }
+
+/** A pool's own type of connection. `connect` of a `pg` Pool can also take a callback, and TypeScript infers only from the last way to call it. */
+export type ConnectionOf<Pool extends PostgresPool> =
+  Pool extends { connect: { (): Promise<infer C extends PostgresClient>; (callback: never): unknown } } ? C
+  : Pool extends PostgresPool<infer C> ? C
+  : PostgresClient
 
 /**
  * Keeps the keys in Postgres, in the database that your changes are in. That a change started is saved and committed
@@ -59,13 +75,32 @@ export interface PostgresPool<C extends PostgresClient> {
  *
  * It needs this table, the same as the Python package's (see the README):
  *
- *   CREATE TABLE IF NOT EXISTS multipaas_once (
- *     key text PRIMARY KEY,  -- From the pass
- *     answer text,           -- Empty: started, and not known to have ended
- *     made_at timestamptz NOT NULL DEFAULT now()
- *   )
+ * ```sql
+ * CREATE TABLE IF NOT EXISTS multipaas_once (
+ *   key text PRIMARY KEY,  -- From the pass
+ *   answer text,           -- Empty: started, and not known to have ended
+ *   made_at timestamptz NOT NULL DEFAULT now()
+ * )
+ * ```
+ *
+ * @example
+ * ```ts
+ * import pg from 'pg'
+ *
+ * const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
+ * const tools = new Tools({ client: 'shop', passKey, once: postgresOnce(pool) }).change('close_ticket', async ({ ticket }, { org }, db) => {
+ *   // `db` is a pg PoolClient, inside the transaction
+ *   const { rowCount } = await db.query("UPDATE tickets SET state = 'closed' WHERE org = $1 AND id = $2", [org, ticket])
+ *   if (!rowCount) throw new Refused('There is no such ticket')
+ *   return { status: 'closed' }
+ * })
+ * ```
  */
-export function postgresOnce<C extends PostgresClient>(pool: PostgresPool<C>): Once<C> {
+export function postgresOnce<Pool extends PostgresPool>(pool: Pool): Once<ConnectionOf<Pool>> {
+  return onceIn(pool as unknown as PostgresPool<ConnectionOf<Pool>>)
+}
+
+function onceIn<C extends PostgresClient>(pool: PostgresPool<C>): Once<C> {
   return {
     async run(key, work) {
       const db = await pool.connect()
@@ -92,8 +127,9 @@ export function postgresOnce<C extends PostgresClient>(pool: PostgresPool<C>): O
 
 async function savedAnswer(db: PostgresClient, key: string): Promise<string> {
   const { rows } = await db.query('SELECT answer FROM multipaas_once WHERE key = $1', [key])
-  if (typeof rows[0]?.answer !== 'string') throw new Busy()
-  return rows[0].answer
+  const answer = isObject(rows[0]) ? rows[0]['answer'] : undefined
+  if (typeof answer !== 'string') throw new Busy()
+  return answer
 }
 
 async function inTransaction<C extends PostgresClient>(db: C, key: string, work: (tx: C) => Promise<string>): Promise<string> {

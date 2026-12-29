@@ -11,4 +11,4 @@ export AGENTS_APP_KEY AGENTS_PASS_KEY
 SERVICE=$!
 trap 'kill "$SERVICE" 2>/dev/null || true' EXIT
 curl -fs --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null "$AGENTS_URL/api/health"
-PORT="${PORT:-3200}" node examples/shop.mjs
+PORT="${PORT:-3200}" node examples/shop.ts

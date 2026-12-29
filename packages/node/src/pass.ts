@@ -1,5 +1,6 @@
 /** Checks the pass that comes with each tool call, as docs/api.md says. */
 import { createHash, createHmac, timingSafeEqual, type KeyObject } from 'node:crypto'
+import { isObject } from './json.js'
 
 export interface Pass {
   org: string
@@ -13,8 +14,8 @@ const MAX_HEADER = 8192
 
 function read(part: string): Record<string, unknown> {
   const value: unknown = JSON.parse(Buffer.from(part, 'base64url').toString())
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('not an object')
-  return value as Record<string, unknown>
+  if (!isObject(value)) throw new Error('not an object')
+  return value
 }
 
 const text = (value: unknown): value is string => typeof value === 'string' && value !== ''
@@ -29,7 +30,7 @@ export function readPass(secret: KeyObject, client: string, tool: string, header
   if (given.length !== right.length || !timingSafeEqual(given, right)) return null
   try {
     const top = read(head)
-    if (top.alg !== 'HS256' || 'crit' in top) return null
+    if (top['alg'] !== 'HS256' || 'crit' in top) return null
     const { iss, aud, exp, org, sub, run, key, tool: named, body_sha256 } = read(payload)
     if (iss !== 'agent-service' || aud !== client) return null
     if (typeof exp !== 'number' || !(Date.now() / 1000 < exp)) return null // No leeway

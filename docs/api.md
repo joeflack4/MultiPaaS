@@ -33,7 +33,7 @@ Every request needs two headers: `Authorization: Bearer <app key>` and `X-Org-Id
 
 | Status | Means |
 |---|---|
-| `running` | It's working. Ask again |
+| `running` | It's working. Ask again. For a moment after a decision, `approval` can still be what was just decided, so go by `status` |
 | `waiting_for_approval` | A person has to decide about `approval` |
 | `done` | It ended with an `outcome` and an `answer`. **An outcome can also be that it couldn't do the work,** or `refused` |
 | `failed`, `stopped` | `reason` says why. A change may have been made before that: `steps` shows which |

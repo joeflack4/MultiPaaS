@@ -55,6 +55,7 @@ packages/node/      npm: multipaas
 |---|---|---|
 | Start, follow, approve and stop runs | yes | yes |
 | Turn functions into tools: check the pass, and never make a change twice | yes | yes |
+| Check a tool's arguments with a schema | in your function | yes, with Zod, Valibot, ArkType or any [Standard Schema](https://standardschema.dev) |
 | Run the engine inside the app | yes, `multipaas[engine]` | no |
 | Add stricter rules in code | yes, with the engine | no |
 

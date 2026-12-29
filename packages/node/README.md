@@ -7,18 +7,18 @@ For a Node app that uses a MultiPaaS service:
 
 **It needs a running MultiPaaS service.** The service does the work: the model, the rules, approvals and cost limits. This package doesn't run agents itself ([why](../../docs/packages.md)). For what goes over the wire, see [the API](../../docs/api.md).
 
-Node 22.1 or later. TypeScript types included. No dependencies. For the app's server only: never put a key in a browser.
+Node 22.1 or later. Written in TypeScript, with its types included. No dependencies. For the app's server only: never put a key in a browser.
 
 ## Install
 
 It isn't published. Build a file from this repo, and install that:
 
 ```bash
-cd packages/node && npm ci && npm pack       # makes multipaas-0.1.0.tgz
-cd ~/your-app && npm install /path/to/multipaas-0.1.0.tgz
+cd packages/node && npm ci && npm pack       # makes multipaas-0.2.0.tgz
+cd ~/your-app && npm install /path/to/multipaas-0.2.0.tgz
 ```
 
-`npm install` from a Git address doesn't work, because the package isn't at the top of the repo.
+`npm install` from a Git address doesn't work, because the package isn't at the top of the repo. What changed between versions: [the changelog](CHANGELOG.md).
 
 ## Use the service
 
@@ -29,7 +29,7 @@ const client = new Client({ url: process.env.AGENTS_URL!, appKey: process.env.AG
 
 // org and user come from your own sign-in, never from the browser
 let run = await client.start(org, { requestId, agent: 'support', userId, message, wait: 20 })
-if (run.approval) {
+if (run.status === 'waiting_for_approval') {
   // Show run.approval.title, .arguments and .evidence to a person who may decide
   run = await client.decide(org, run.id, { approvalId: run.approval.id, approve: true, by: userId, wait: 20 })
 }
@@ -43,6 +43,37 @@ if (run.approval) {
 | `decide(org, id, { approvalId, approve, by, wait? })` | Approves or refuses what waits |
 | `stop(org, id, { by, wait? })` | Stops it |
 
+### Read a run
+
+A run is one of four kinds, and `status` says which. Look at it first: TypeScript then knows what else there is.
+
+```ts
+switch (run.status) {
+  case 'running':
+    return 'Still working' // Ask again: client.get(org, run.id, { wait: 20 })
+  case 'waiting_for_approval':
+    return run.approval.title // Always there in this status
+  case 'done':
+    return `${run.outcome}: ${run.answer}`
+  case 'failed':
+  case 'stopped':
+    return run.reason
+}
+```
+
+- **Go by `status`, not by `approval`.** For a moment after a decision, a run can be `running` and still show the approval that was just decided.
+- **`done` isn't always success.** It ended with an `outcome`, which can also be that it couldn't do the work. `confirmed` says whether [your own check](#evidence-and-a-check) agreed.
+- **`steps`** says what happened. Each step has a `kind`: `model`, `tool`, `approval`, `finish` or `scope`, or `other` for one that this version doesn't know.
+- **What the service sends is checked.** If it isn't a run, you get a `ServiceError` that names the field, and not half a run.
+
+```ts
+const found = run.steps.filter((step) => step.kind === 'tool' && step.tool === 'find_order' && !step.refused && !('error' in step.result))
+```
+
+A step is `refused` if a rule didn't allow it, or the app refused a change. A read that failed isn't: it has `{ error }` in its `result`.
+
+### Good to know
+
 - **Request id:** make one for each thing the user asks, and keep it. The same one gives the same run. `start` uses that to try once more if no answer comes. Nothing else is tried again.
 - **Stricter tools for one run:** `tools: { refund_order: 'off' }` (or `'ask'`). It never loosens what the agents file says. `run.tools` shows what was asked.
 - **`approve`** has to be `true` or `false`. Anything else, such as `'yes'`, is refused before it's sent.
@@ -54,28 +85,54 @@ if (run.approval) {
 ```ts
 import express from 'express'
 import { Refused, Tools, expressHandler, postgresOnce } from 'multipaas'
+import { z } from 'zod'
+
+const Order = z.object({ order: z.string() })
 
 const tools = new Tools({ client: 'my-client', passKey: process.env.AGENTS_PASS_KEY!, once: postgresOnce(pool) })
-  .read('find_order', async ({ order }, { org }) => findOrder(org, order))
-  .change('refund_order', async ({ order }, { org }, db) => {
+  .read('find_order', Order, async ({ order }, { org }) => findOrder(org, order))
+  .change('refund_order', Order, async ({ order }, { org }, db) => {
     const { rowCount } = await db.query('UPDATE orders SET refunded = price WHERE org = $1 AND id = $2 AND refunded = 0', [org, order])
     if (!rowCount) throw new Refused('There is no such order, or it was refunded already')
     return { status: 'refunded' }
   })
-  .evidence('refund_order', async ({ order }, { org }) => [{ check: 'The order exists', ok: await exists(org, order), detail: order }])
-  .check(async (_, { org, run }) => ({ confirmed: await refundedBy(org, run) }))
+  .evidence('refund_order', async ({ order }, { org }) => [{ check: 'The order exists', ok: await orderExists(org, order), detail: `Order ${order}` }])
+  .check(async (_, { org, run }) => ({ confirmed: await wasRefundedBy(org, run) }))
 
 // Before any express.json(): the body has to be read as it arrived
-app.post('/agent-tools/:tool', express.raw({ type: '*/*', limit: '64kb' }), expressHandler(tools))
+app.post('/agent-tools/:tool', express.raw({ type: () => true, limit: '64kb' }), expressHandler(tools))
 ```
 
 The tools' names and parameters are also listed in [the agents file](../../docs/api.md#the-agents-file), which is what the model sees.
 
-- **The context** has `org`, `user`, `run` and `key`, from the signed pass. **Never take the company or the user from the arguments,** which the model wrote. Check the arguments as you would any input.
+- **The context** has `org`, `user`, `run` and `key`, from the signed pass. **Never take the company or the user from the arguments,** which the model wrote.
 - **`read` or `change`:** a tool that changes anything has to be a `change`.
 - **Say no with `Refused('why')`,** and only if nothing was changed. The model reads the reason. Any other error becomes a 500 without details, the service takes it that nobody knows whether the change happened, and it isn't run again.
 - **Errors** are logged by their kind only. To see more, pass `onError(error, tool)`, and keep clients' data out of your logs.
 - **Answers** are objects of up to 64 KB.
+
+### Check the arguments
+
+The model wrote the arguments, so they can be anything. Give a tool a schema, and they're checked before your function runs. It then gets them with their types.
+
+- **Any library that follows [Standard Schema](https://standardschema.dev) works,** such as [Zod](https://zod.dev), [Valibot](https://valibot.dev) and [ArkType](https://arktype.io). This package depends on none of them.
+- **Arguments that don't fit** get a 422, such as `Wrong arguments: order: Invalid input: expected string, received number`. The model reads that and can correct itself. Nothing was changed. If the tool has `evidence`, the same words come as a fact that is against it.
+- **What the schema makes of them** is what your function gets, with defaults and transforms.
+- **Put the same limits in the agents file's `parameters`,** as far as JSON Schema can say them. That is what the model sees, and the service checks it before a person is asked. A limit that is only in your schema can turn a use down after somebody approved it, unless the tool has `evidence`: that is checked before.
+- **Without a schema** the arguments are `Record<string, unknown>`, and TypeScript makes you check each one before you use it:
+
+```ts
+const lookup = new Tools({ client: 'my-client', passKey }).read('find_order', async ({ order }, { org }) => {
+  if (typeof order !== 'string') throw new Refused('order has to be a text')
+  return findOrder(org, order)
+})
+```
+
+### Evidence and a check
+
+- **`evidence(name, facts)`** gives [the facts for and against one use of a tool](../../docs/api.md#evidence-before-a-person-is-asked), before a person is asked. It gets the same arguments as the tool, checked with the same schema. Register the tool first: a name that isn't registered doesn't compile. (For a name in a variable, TypeScript can't tell, so use the name itself.)
+- **`check(use)`** answers whether [the work of this run was really done](../../docs/api.md#was-it-really-done): `{ confirmed, detail? }`, from your own data for `run`.
+- **Keep what `read` and `change` return,** or write them as one chain as above. Which tools there are is part of the type.
 
 Other frameworks:
 
@@ -118,7 +175,7 @@ COMMIT                    -- the change and its answer are saved together, or ne
 
 ## Try the example
 
-[A small shop](examples/shop.mjs) offers its tools, starts a run and asks you to approve a refund. It uses the service's mock model, so it costs nothing. It needs Python 3.11 with the service's packages (see the [root README](../../README.md)):
+[A small shop](examples/shop.ts), in TypeScript, offers its tools, starts a run and asks you to approve a refund. It uses the service's mock model, so it costs nothing. It needs Node 22.18, which runs TypeScript as it is, and Python 3.11 with the service's packages (see the [root README](../../README.md)):
 
 ```bash
 cd packages/node
@@ -133,3 +190,11 @@ PYTHON=/path/to/python TEST_DATABASE_URL=postgresql://postgres@localhost:5432/po
 ```
 
 They run [the shared pass cases](../../contract/passes.json), and one full run against the real service. Without `PYTHON` or `TEST_DATABASE_URL`, those parts are skipped.
+[types.ts](test/types.ts) has the mistakes that mustn't compile.
+
+Before a release, also try the packed file, and how other tools see it:
+
+```bash
+test/try_pack.sh
+npm run check:package
+```

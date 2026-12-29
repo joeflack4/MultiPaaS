@@ -5,17 +5,18 @@ import { readFileSync } from 'node:fs'
 import { after, before, describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
-import { Refused, Tools, postgresOnce } from '../dist/index.js'
-import { PASS_KEY, call } from './helpers.mjs'
+import { Refused, Tools, postgresOnce, type Tool } from 'multipaas'
+import { PASS_KEY, call } from './helpers.ts'
 
 const url = process.env.TEST_DATABASE_URL
 if (!url && process.env.REQUIRE_POSTGRES) throw new Error('TEST_DATABASE_URL is missing')
 
 describe('postgresOnce', { skip: !url && 'TEST_DATABASE_URL is not set' }, () => {
-  let pool
+  let pool: pg.Pool
+  type Change = Tool<Record<string, unknown>, pg.PoolClient>
   before(async () => {
     pool = new pg.Pool({ connectionString: url })
-    const table = /CREATE TABLE IF NOT EXISTS multipaas_once[^;]+;/.exec(readFileSync(new URL('../README.md', import.meta.url), 'utf8'))[0]
+    const table = /CREATE TABLE IF NOT EXISTS multipaas_once[^;]+;/.exec(readFileSync(new URL('../README.md', import.meta.url), 'utf8'))?.[0]
     await pool.query(`DROP TABLE IF EXISTS multipaas_once, refunds; ${table} CREATE TABLE refunds (orders text)`)
   })
   after(async () => {
@@ -23,10 +24,10 @@ describe('postgresOnce', { skip: !url && 'TEST_DATABASE_URL is not set' }, () =>
     await pool.end()
   })
 
-  const count = async () => Number((await pool.query('SELECT count(*) FROM refunds')).rows[0].count)
-  const tools = (use) => new Tools({ client: 'shop', passKey: PASS_KEY, once: postgresOnce(pool), onError: () => {} }).change('refund_order', use)
-  const refund = (key) => call('refund_order', {}, { claims: { key } })
-  const insert = (db) => db.query("INSERT INTO refunds VALUES ('1001')")
+  const count = async () => Number((await pool.query<{ count: string }>('SELECT count(*) FROM refunds')).rows[0]?.count)
+  const tools = (use: Change) => new Tools({ client: 'shop', passKey: PASS_KEY, once: postgresOnce(pool), onError: () => {} }).change('refund_order', use)
+  const refund = (key: string) => call('refund_order', {}, { claims: { key } })
+  const insert = (db: pg.PoolClient) => db.query("INSERT INTO refunds VALUES ('1001')")
 
   test('two identical calls at the same time make one change', async () => {
     const shop = tools(async (_, __, db) => {
@@ -40,7 +41,7 @@ describe('postgresOnce', { skip: !url && 'TEST_DATABASE_URL is not set' }, () =>
     assert.equal(await count(), 1)
   })
 
-  const saved = async (key) => (await pool.query('SELECT answer FROM multipaas_once WHERE key = $1', [key])).rows
+  const saved = async (key: string) => (await pool.query<{ answer: string | null }>('SELECT answer FROM multipaas_once WHERE key = $1', [key])).rows
 
   test('after Refused, neither the change nor the key is saved', async () => {
     const before = await count()
@@ -50,12 +51,13 @@ describe('postgresOnce', { skip: !url && 'TEST_DATABASE_URL is not set' }, () =>
     assert.deepEqual(await saved('refused'), [])
   })
 
-  for (const [name, use] of [
+  const broken: [string, Change][] = [
     ['an error', async (_, __, db) => { await insert(db); throw new Error('broke') }],
     ['a failed query that the tool caught', async (_, __, db) => { await insert(db); await db.query('SELECT nope').catch(() => {}); return {} }],
     ['a tool that rolls back itself', async (_, __, db) => { await db.query('ROLLBACK'); return {} }],
     ['an answer that is too long', async (_, __, db) => { await insert(db); return { x: 'x'.repeat(70_000) } }],
-  ]) {
+  ]
+  for (const [name, use] of broken) {
     test(`after ${name}, the change is undone, the key stays, and it is not run again`, async () => {
       const before = await count()
       let runs = 0
@@ -80,12 +82,12 @@ describe('postgresOnce', { skip: !url && 'TEST_DATABASE_URL is not set' }, () =>
   })
 
   test('a second try while the first runs gets a 503 at once', async () => {
-    let finish, started
-    const running = new Promise((resolve) => (started = resolve))
+    let finish = () => {}, started = () => {}
+    const running = new Promise<void>((resolve) => (started = resolve))
     const shop = tools(async (_, __, db) => {
       await insert(db)
       started()
-      await new Promise((resolve) => (finish = resolve))
+      await new Promise<void>((resolve) => (finish = resolve))
       return { ok: true }
     })
     const first = shop.handle(refund('slow'))
