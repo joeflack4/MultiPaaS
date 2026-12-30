@@ -127,7 +127,7 @@ Decided by Joe, 2026-12-23 ([#12](https://github.com/joeflack4/MultiPaaS/issues/
 - **Joe chooses in Control what a client sees.** What he hides disappears for the client. The server leaves it out, so it isn't only hidden on the page ([how](dashboard.md#what-the-client-sees)). At first, cost and tokens are hidden.
 - **We have no account of our own in a client's dashboard.** The first owner gets a link, and only they know their password.
 - **It opens from the client's own app,** already signed in, if that is switched on ([how](dashboard.md#from-the-clients-own-app)).
-- **A summary for Joe's Mission Control too** ([#9](https://github.com/joeflack4/MultiPaaS/issues/9)) isn't needed for this, because Control asks each copy itself.
+- **A summary for Joe's Mission Control too** ([private issue 4](https://github.com/joeflack4/MultiPaaS-private/issues/4)) isn't needed for this, because Control asks each copy itself.
 
 ## Managing clients
 

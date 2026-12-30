@@ -1,6 +1,6 @@
 # How a client makes a node their own
 
-**Status: proposed.** Waits for Joe's final approval ([issue 72](https://github.com/joeflack4/MultiPaaS/issues/72)). Levels 1 to 3 and 5 work today. Level 3 is new, and off unless a client uses it.
+**Status: proposed.** Waits for Joe's final approval ([private issue 9](https://github.com/joeflack4/MultiPaaS-private/issues/9)). Levels 1 to 3 and 5 work today. Level 3 is new, and off unless a client uses it.
 
 ## The idea
 
@@ -78,7 +78,7 @@ docker push $R/APP-agents-base:multipaas-COMMIT
 
 The last line prints the digest for the `Dockerfile`. Under that name the newest two stay: the version in use and the one before it. Push nothing else there.
 
-If the version is already gone, take a newer one, or copy the client's own node image that was built on it. A rule in the registry that keeps pinned versions would make this step unnecessary ([#76](https://github.com/joeflack4/MultiPaaS/issues/76)).
+If the version is already gone, take a newer one, or copy the client's own node image that was built on it. A rule in the registry that keeps pinned versions would make this step unnecessary ([private issue 10](https://github.com/joeflack4/MultiPaaS-private/issues/10)).
 
 ## Thought about, and left out
 
