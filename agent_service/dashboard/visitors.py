@@ -7,7 +7,7 @@ from typing import Any, Callable, Dict, List
 from agent_service.dashboard.roles import VIEWER
 
 # All that they may ask, and only by GET. What is added to the dashboard later stays closed to them until it's named here
-MAY_ASK = re.compile(r"/api/(me|report|catalog|runs|runs/[^/]+|review|agents|evaluations|evaluations/[^/]+)")
+MAY_ASK = re.compile(r"/api/(me|report|catalog|runs|runs/[^/]+|waiting|review|agents|evaluations|evaluations/[^/]+)")
 # Nobody can be added with a capital letter in the name, so this is never a person's
 VISITOR: Dict[str, Any] = {"name": "Viewer", "role": VIEWER, "see_text": False, "factor": False, "setup": False, "visitor": True}
 IDLE_MINUTES = 10  # After this long unused, an open page stops refreshing, so that the demo can go to sleep

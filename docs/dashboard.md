@@ -51,7 +51,7 @@ A [second factor](#a-second-factor) stays.
 - **Nobody can make a tool looser than the agents file.**
 - **An owner is both super user and admin.** With one client in each copy, two roles would mean the same. There is always at least one owner.
 
-**A run whose text is deleted** ([when](api.md#deleting-runs)) says so, with its status, times, cost and numbers. It has no steps, can't be rated and isn't listed for review.
+**A run whose text is deleted** ([when](api.md#deleting-runs)) says so, with its status, times, cost and numbers. It has no steps, can't be rated and isn't listed to be rated.
 Earlier ratings stay as right or wrong, without who gave them or why.
 
 ## Sign in with a company account
@@ -163,6 +163,14 @@ most that the app may give. It never gives `owner`.
 - **They show up as `app:...`** under People and on the record. Without a password, they can come in only from the app.
 - **Taking the right away in the app** doesn't end an open sign-in. That lasts 12 hours at most. An owner can end it at once, and so does switching this
   setting off.
+
+## Reviews needed
+
+**The bell** at the top right of every page shows how many runs wait for somebody's decision, and opens them. It's kept current while the page is in use.
+
+- **To decide:** what an agent asks for, with the evidence. Whoever may approve does it here.
+- **To rate:** finished runs that somebody should look at. They aren't urgent, so the bell doesn't count them.
+- An [access review](company-sign-in.md) is something else: there an owner confirms who may get in.
 
 ## Let visitors look around
 

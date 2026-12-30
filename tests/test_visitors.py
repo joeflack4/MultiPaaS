@@ -10,7 +10,7 @@ from agent_service.dashboard.visitors import ALL, EACH, VISITOR, Limit, may_ask
 from tests.helpers import settings
 from tests.test_dashboard import HOME, KEY, PASSWORD, SECRET, Browser, _requests, dashboard
 
-OPEN_TO_VISITORS = {"/me", "/report", "/catalog", "/runs", "/runs/{id}", "/review", "/agents", "/evaluations", "/evaluations/{id}"}
+OPEN_TO_VISITORS = {"/me", "/report", "/catalog", "/runs", "/runs/{id}", "/waiting", "/review", "/agents", "/evaluations", "/evaluations/{id}"}
 
 
 def _inner(web):
@@ -24,6 +24,7 @@ def test_a_visitor_sees_what_a_viewer_sees(postgres):
             assert (await visitor.get("/hello")).json()["visitors"] is True
             me = (await visitor.get("/me")).json()
             assert (me["name"], me["role"], me["rights"], me["visitor"]) == ("Viewer", "viewer", ["view"], True)
+            assert (await visitor.get("/waiting")).json() == {"waiting": 1}
             for path in ("/catalog", "/runs", f"/runs/{run['id']}", "/review", "/agents", "/evaluations"):
                 seen = await visitor.get(path)
                 assert seen.status_code == 200 and seen.json() == (await client.who["vera"].get(path)).json(), path

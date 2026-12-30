@@ -70,7 +70,7 @@ def test_off_by_default_and_the_app_key_never_opens_it(postgres):
 def _requests(run, other):
     return [
         ("GET", "/me", None, roles.VIEW), ("GET", "/report", None, roles.VIEW), ("GET", "/catalog", None, roles.VIEW), ("GET", "/runs", None, roles.VIEW),
-        ("GET", f"/runs/{run}", None, roles.VIEW), ("GET", "/review", None, roles.VIEW), ("GET", "/agents", None, roles.VIEW),
+        ("GET", f"/runs/{run}", None, roles.VIEW), ("GET", "/review", None, roles.VIEW), ("GET", "/waiting", None, roles.VIEW), ("GET", "/agents", None, roles.VIEW),
         ("GET", "/evaluations", None, roles.VIEW), ("GET", "/evaluations/none", None, roles.VIEW),
         ("POST", f"/runs/{run}/decision", {"approval_id": "x", "approve": True}, roles.DECIDE), ("POST", f"/runs/{other}/stop", {}, roles.STOP),
         ("POST", f"/runs/{other}/rating", {"good": True, "why": "right"}, roles.RATE),

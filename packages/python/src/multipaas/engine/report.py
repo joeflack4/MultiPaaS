@@ -226,7 +226,7 @@ def alerts(month: Sequence[Fact], opened: Sequence[Fact], day_counts: Dict[str, 
         add("cost_today", "critical" if v["today"]["value"] >= 1 else "warning", "Today's cost limit is near", f"{v['today']['value']:.0%} used", "today")
     if v["oldest_wait"]["verdict"] == "bad":
         waiting = [run for run in opened if run["status"] == "waiting_for_approval"]
-        add("waiting", "warning", "Somebody has waited long for a decision", f"{v['oldest_wait']['value'] / 3600:.0f} hours, {len(waiting)} waiting",
+        add("waiting", "warning", "A review has been open too long", f"{v['oldest_wait']['value'] / 3600:.0f} hours, {len(waiting)} waiting",
             "oldest_wait", waiting)
     if v["stuck"]["value"]:
         add("stuck", "warning", "A run hangs", f"{v['stuck']['value']} for more than 15 minutes", "stuck",
