@@ -61,6 +61,8 @@ class Settings(EngineSettings, BaseSettings):
     dashboard_url: Optional[str] = None
     dashboard_note: str = Field("", max_length=200)  # Shown on top of each page, also before signing in
     dashboard_shows: str = AT_FIRST  # What the client sees of cost, tokens and models: all, none, or ids of parts (dashboard/view.py)
+    # Whether strangers may look around without signing in, as a viewer who reads no text. Only for a demo with made-up data
+    dashboard_visitors: Literal["off", "viewer"] = "off"
     dashboard_from_app: Literal["off", "viewer", "operator"] = "off"  # The most that the app's own link into the dashboard may give
     # A second factor (docs/dashboard.md#a-second-factor). There is none without the key: 32 bytes as base64url
     dashboard_factor_key: Optional[SecretStr] = None
@@ -187,6 +189,10 @@ class Settings(EngineSettings, BaseSettings):
             raise ValueError("dashboard_factor required needs dashboard_factor_key")
         if self.dashboard_from_app != "off" and not self.dashboard_url:
             raise ValueError("dashboard_from_app needs dashboard_url")
+        if self.dashboard_visitors != "off" and not self.dashboard_url:
+            raise ValueError("dashboard_visitors needs dashboard_url")
+        if self.dashboard_visitors != "off" and self.control_node:
+            raise ValueError("dashboard_visitors is only for a demo, and not for a copy that MultiPaaS Control looks after")
         if self.dashboard_company_file and not self.dashboard_url:
             raise ValueError("company sign-in needs dashboard_url")
         if self.dashboard_oidc_secret and not self.dashboard_company_file:

@@ -280,7 +280,7 @@ Environment variables, all starting with `AGENTS_` ([config.py](../agent_service
 | `EXTENSION` | [Rules of your own](customizing.md#level-3-own-rules) |
 | `ALERT_URL`, `ALERT_KIND`, `ALERT_TOKEN` | [Alerts sent to you](metrics.md#alerts-sent-to-you) |
 | `OTEL_ENDPOINT`, `OTEL_HEADERS`, `OTEL_WITH_ORG` | Traces and metrics for [your own tools](metrics.md#send-it-to-your-own-tools) |
-| `DASHBOARD_URL`, `DASHBOARD_NOTE`, `DASHBOARD_FROM_APP` | [The dashboard](dashboard.md) |
+| `DASHBOARD_URL`, `DASHBOARD_NOTE`, `DASHBOARD_FROM_APP`, `DASHBOARD_VISITORS` | [The dashboard](dashboard.md) |
 | `DASHBOARD_SHOWS` | What the dashboard shows of cost and models: `all`, `none`, or some of `cost_total`, `cost_run`, `cost_parts`, `tokens`, `limit`, `cost_evals` and `models`, with commas between them. At first only `models` |
 | `DASHBOARD_FACTOR_KEY`, `DASHBOARD_FACTOR` | [A second factor](dashboard.md#a-second-factor) in it |
 | `DASHBOARD_COMPANY_FILE`, `DASHBOARD_OIDC_SECRET`, `DASHBOARD_REVIEWS` | [Company sign-in and access reviews](company-sign-in.md) |

@@ -20,6 +20,7 @@ from agent_service.dashboard.redact import run_shown
 from agent_service.dashboard.reviews import Reviews, review_routes
 from agent_service.dashboard.switching import NotAllowed, change_switch
 from agent_service.dashboard.view import SETTING as VIEW_SETTING, View
+from agent_service.dashboard.visitors import IDLE_MINUTES, VISITOR, Limit, may_ask
 from multipaas.engine import api, facts, report
 from multipaas.engine.catalog import GROUPS, LEFT_OUT, shown
 from multipaas.engine.runner import STRICTNESS, Service
@@ -149,8 +150,9 @@ class NoSockets:
 
 def create_dashboard(address: str, service: Callable[[], Service], people: Callable[[], People],
                      control: Callable[[], Optional[Control]], note: str = "", company: Optional[Company] = None,
-                     reviews: Callable[[], Optional[Reviews]] = lambda: None) -> FastAPI:
-    """`address` is where browsers find the service, such as https://agents.example.com. Requests that change something must come from there."""
+                     reviews: Callable[[], Optional[Reviews]] = lambda: None, visitors: bool = False) -> FastAPI:
+    """`address` is where browsers find the service, such as https://agents.example.com. Requests that change something must come from there.
+    `visitors`: whoever isn't signed in may look around as a viewer (visitors.py)."""
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(address))
     secure = origin.startswith("https://")
     # With __Host- the browser sends it only here, only over https, and no other site under the same domain can set it
@@ -159,6 +161,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     attempt = {way: f"{cookie}-company-{way}" for way in PATHS}  # While somebody is at the company's sign-in. It opens nothing either
     ways = company.ways if company else []
     opened = OPEN | {"/api/company/start"} if company else OPEN
+    limit = Limit()
     opened |= {*(PATHS[way] for way in ways), *({METADATA} if SAML in ways else ())}
 
     # ---- Who asks
@@ -176,8 +179,16 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             most = service().settings.dashboard_from_app
             person = None if most == "off" else {**person, "role": roles.VIEWER, "see_text": person["see_text"] and person["role"] == roles.VIEWER} \
                 if most == roles.VIEWER else person
+        if not person and visitors and may_ask(request.method, path) and (not secret or path == "/api/me"):
+            # Somebody whose sign-in ended is told so first, by the refusal below. The page then asks for /api/me again, and is a visitor
+            if not limit.allows(_address(request)):
+                return JSONResponse({"error": "Too many requests. Wait a minute, then try again"}, 429)
+            person = VISITOR
         if not person:
-            return JSONResponse({"error": "Sign in first"}, 401)
+            refusal = JSONResponse({"error": "Sign in first"}, 401)
+            if visitors and secret:
+                take(refusal, cookie)
+            return refusal
         if person["setup"] and path not in SET_UP:
             return JSONResponse({"error": "Set up your second factor first", "setup": True}, 403)
         request.state.me = {**person, "rights": frozenset() if person["setup"] else roles.rights(person)}
@@ -302,8 +313,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.get("/api/hello")
     async def hello() -> Dict[str, Any]:
-        """The only answer for somebody who hasn't signed in."""
-        return {"note": note, **({"company": {"name": company.name, "ways": ways, "only_owners": company.only_owners}} if company else {})}
+        """The only answer for somebody who hasn't signed in, unless visitors may look around."""
+        return {"note": note, **({"visitors": True} if visitors else {}), **({"company": {"name": company.name, "ways": ways, "only_owners": company.only_owners}} if company else {})}
 
     # ---- Signing in and out
 
@@ -410,10 +421,14 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         return {"ok": True}
 
     @app.get("/api/me")
-    async def who(me: Me) -> Dict[str, Any]:
+    async def who(me: Me, request: Request, response: Response) -> Dict[str, Any]:
         own = service()
         found: Dict[str, Any] = {"name": me["name"], "role": me["role"], "rights": sorted(me["rights"]), "idle_minutes": int(IDLE.total_seconds() / 60)}
-        if (people().can_set_up or me["factor"]) and not me["name"].startswith(ELSEWHERE):
+        if me.get("visitor"):
+            found.update(visitor=True, idle_minutes=IDLE_MINUTES)
+            if request.cookies.get(cookie):  # Of a sign-in that ended
+                take(response, cookie)
+        elif (people().can_set_up or me["factor"]) and not me["name"].startswith(ELSEWHERE):
             found["factor"] = {"on": me["factor"], "setup": me["setup"], "left": await people().codes_left(me["name"])}
         if me["setup"]:  # Nothing about the service before that
             return found

@@ -217,7 +217,7 @@ def create_app(settings: Optional[Settings] = None, service: Optional[Service] =
     if settings.dashboard_url:
         app.mount("/dashboard", create_dashboard(settings.dashboard_url, lambda: app.state.service, lambda: app.state.people,
                                                  lambda: getattr(app.state, "control", None), settings.dashboard_note, company,
-                                                 lambda: getattr(app.state, "reviews", None)))
+                                                 lambda: getattr(app.state, "reviews", None), settings.dashboard_visitors == VIEWER))
     if settings.control_node:
         app.mount("/control", create_control_api(lambda: app.state.control))
     return app
