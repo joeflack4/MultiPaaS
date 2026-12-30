@@ -66,4 +66,4 @@ repo. It needs the packed file ([how](../packages/node/README.md#install)).
 
 ## Still to decide
 
-**Publishing on PyPI and npm.** Both names (`multipaas`) were free on 2026-12-23. It needs accounts, so nothing is published. Until then, install from this repo. The licence is [MIT](../LICENSE).
+**Publishing on PyPI and npm.** Both names (`multipaas`) were free on 2026-12-23. It needs accounts, so nothing is published. Until then, install from this repo. The licence is [GPL-3.0](../LICENSE), version 3 only.

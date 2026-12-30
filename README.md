@@ -61,4 +61,4 @@ They run twice: with runs kept in memory, and in Postgres if it's installed. The
 
 ## Licence
 
-[MIT](LICENSE)
+[GPL-3.0](LICENSE), version 3 only. Copyright (c) 2026 Joe Flack. The versions published here before 30 December 2026 were under MIT, and stay so for whoever has them.
