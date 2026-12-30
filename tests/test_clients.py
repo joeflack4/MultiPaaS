@@ -74,7 +74,8 @@ def test_every_setting_of_the_service_has_its_place():
     env = {**client.env(), **client.secret_env()}
     ours = {f"AGENTS_{name.upper()}" for name in Settings.model_fields} - {
         "AGENTS_AGENTS_FILE", "AGENTS_EXTENSION", "AGENTS_RELEASE",
-        "AGENTS_HELP_PROMPT", "AGENTS_HELP_EMBEDDING_URL"}  # For evaluations and tests: a client runs what is the default
+        "AGENTS_HELP_PROMPT", "AGENTS_HELP_EMBEDDING_URL",  # For evaluations and tests: a client runs what is the default
+        "AGENTS_DASHBOARD_VISITORS"}  # Only for our demo: a client's file can't open the dashboard to strangers
     assert set(env) == ours
     assert env["AGENTS_BACKUP_MODELS"] == "n,o" and env["AGENTS_DASHBOARD_SHOWS"] == "tokens,limit" and env["AGENTS_OTEL_WITH_ORG"] == "true"
     # And the service reads them as they are
