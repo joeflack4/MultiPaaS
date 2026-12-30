@@ -1,4 +1,5 @@
 """The dashboard's pages and requests. Each request is checked here: who asks, from where, and whether they may."""
+import asyncio
 import copy
 import hashlib
 import logging
@@ -20,7 +21,7 @@ from agent_service.dashboard.redact import run_shown
 from agent_service.dashboard.reviews import Reviews, review_routes
 from agent_service.dashboard.switching import NotAllowed, change_switch
 from agent_service.dashboard.view import SETTING as VIEW_SETTING, View
-from agent_service.dashboard.visitors import IDLE_MINUTES, VISITOR, Limit, may_ask
+from agent_service.dashboard.visitors import AT_ONCE, IDLE_MINUTES, VISITOR, Limit, may_ask, nameless
 from multipaas.engine import api, facts, report
 from multipaas.engine.catalog import GROUPS, LEFT_OUT, shown
 from multipaas.engine.runner import STRICTNESS, Service
@@ -161,7 +162,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     attempt = {way: f"{cookie}-company-{way}" for way in PATHS}  # While somebody is at the company's sign-in. It opens nothing either
     ways = company.ways if company else []
     opened = OPEN | {"/api/company/start"} if company else OPEN
-    limit = Limit()
+    limit, few = Limit(), asyncio.Semaphore(AT_ONCE)
     opened |= {*(PATHS[way] for way in ways), *({METADATA} if SAML in ways else ())}
 
     # ---- Who asks
@@ -172,23 +173,22 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))  # As the router reads it
         if path in opened:
             return None
-        secret = request.cookies.get(cookie)
+        # The page says as whom it was opened. So one tab never shows a visitor's answers to somebody who was signed in, or the other way round
+        asks_as = request.headers.get("x-as") if visitors else None
+        secret = request.cookies.get(cookie) if asks_as != "visitor" else None
         # A page that refreshes by itself isn't somebody using it, so it doesn't keep the sign-in alive
         person = await people().who(secret, request.headers.get("x-refresh") != "1") if secret else None
         if person and person["name"].startswith(FROM_APP):  # The setting counts for people who are in already, too
             most = service().settings.dashboard_from_app
             person = None if most == "off" else {**person, "role": roles.VIEWER, "see_text": person["see_text"] and person["role"] == roles.VIEWER} \
                 if most == roles.VIEWER else person
-        if not person and visitors and may_ask(request.method, path) and (not secret or path == "/api/me"):
-            # Somebody whose sign-in ended is told so first, by the refusal below. The page then asks for /api/me again, and is a visitor
-            if not limit.allows(_address(request)):
+        if not person and visitors and asks_as != "person" and may_ask(request.method, path):
+            # /api/me is cheap and isn't counted: without it nobody would find the sign-in while strangers use up the limit
+            if path != "/api/me" and not limit.allows(_address(request)):
                 return JSONResponse({"error": "Too many requests. Wait a minute, then try again"}, 429)
             person = VISITOR
         if not person:
-            refusal = JSONResponse({"error": "Sign in first"}, 401)
-            if visitors and secret:
-                take(refusal, cookie)
-            return refusal
+            return JSONResponse({"error": "Sign in first"}, 401)
         if person["setup"] and path not in SET_UP:
             return JSONResponse({"error": "Set up your second factor first", "setup": True}, 403)
         request.state.me = {**person, "rights": frozenset() if person["setup"] else roles.rights(person)}
@@ -201,7 +201,14 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
     async def guard(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         try:
             wrong = _forged(request)
-            response = JSONResponse({"error": wrong[1]}, wrong[0]) if wrong else await gate(request) or await call_next(request)
+            refusal = JSONResponse({"error": wrong[1]}, wrong[0]) if wrong else await gate(request)
+            if refusal:
+                response = refusal
+            elif getattr(request.state, "me", {}).get("visitor"):
+                async with few:
+                    response = await call_next(request)
+            else:
+                response = await call_next(request)
         except Exception as error:  # Only the kind is logged: the text could hold a client's data
             logger.error("Dashboard %s: %s", request.method, type(error).__name__)
             response = JSONResponse({"error": "Something went wrong in the service"}, 500)
@@ -421,13 +428,11 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         return {"ok": True}
 
     @app.get("/api/me")
-    async def who(me: Me, request: Request, response: Response) -> Dict[str, Any]:
+    async def who(me: Me) -> Dict[str, Any]:
         own = service()
         found: Dict[str, Any] = {"name": me["name"], "role": me["role"], "rights": sorted(me["rights"]), "idle_minutes": int(IDLE.total_seconds() / 60)}
         if me.get("visitor"):
             found.update(visitor=True, idle_minutes=IDLE_MINUTES)
-            if request.cookies.get(cookie):  # Of a sign-in that ended
-                take(response, cookie)
         elif (people().can_set_up or me["factor"]) and not me["name"].startswith(ELSEWHERE):
             found["factor"] = {"on": me["factor"], "setup": me["setup"], "left": await people().codes_left(me["name"])}
         if me["setup"]:  # Nothing about the service before that
@@ -510,6 +515,8 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             await people().note(me["name"], "run.read", id)
         ratings = [one for one in await own.records.ratings(datetime(2020, 1, 1, tzinfo=timezone.utc)) if one["run"] == id]
         ended = report.ending(own.watch._derive(run)) if run["status"] in facts.ENDED else None
+        if me.get("visitor"):
+            ratings = nameless(ratings)
         return await view().trim("run", {**run_shown(copy.deepcopy(run), text), "ending": ended, "ratings": ratings,
                                          "rated_by_me": any(one["by"] == me["name"] for one in ratings)})
 
@@ -565,11 +572,12 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     # ---- Agents and their switches
 
-    @app.get("/api/agents", dependencies=[may(roles.VIEW)])
-    async def agents() -> Dict[str, Any]:
+    @app.get("/api/agents")
+    async def agents(me: Annotated[Person, may(roles.VIEW)]) -> Dict[str, Any]:
         own = service()
         assert own.records
-        switches = {one["scope"]: one for one in await own.records.switches_shown()}
+        rows = await own.records.switches_shown()
+        switches = {one["scope"]: one for one in (nameless(rows) if me.get("visitor") else rows)}
         known = {"all", *(f"agent:{name}" for name in own.agents), *(f"tool:{name}/{tool.name}" for name, spec in own.agents.items() for tool in spec.tools)}
         return {"all": switches.get("all"), "left_over": [one for scope, one in switches.items() if scope not in known], "agents": [{
             "agent": name, "version": spec.version, "build": own.watch.builds[name]["build"], "check": spec.check, "scope": spec.scope is not None,

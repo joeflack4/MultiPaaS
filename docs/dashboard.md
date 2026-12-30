@@ -169,7 +169,7 @@ most that the app may give. It never gives `owner`.
 **Only for a demo with made-up data. Off unless `AGENTS_DASHBOARD_VISITORS` is `viewer`.** Then the dashboard opens at once for everybody, with "Sign in" at the
 top right. [Our demo](https://jf4.dev/multipaas-demo) works this way.
 
-- **A visitor is a viewer without text:** numbers, how runs went, agents and their switches, evaluations. No messages or answers, no people, no record.
+- **A visitor is a viewer without text:** numbers, how runs went, agents and their switches, evaluations. No messages or answers, no names of people, no record.
 - **The service refuses everything else,** whatever the page shows: a visitor may make only the few requests named in `visitors.py`, and none that changes something.
   A request that is added later is closed to them until it's named there.
 - **At most 120 requests a minute** from one address, and 600 from all visitors together. People who are signed in aren't held up by that. Each copy of the service counts for itself.

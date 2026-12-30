@@ -95,14 +95,19 @@ def test_signing_in_and_out_where_visitors_may_look(postgres):
             browser = Browser(client.web)
             assert (await browser.post("/sign-in", {"name": "otto", "password": PASSWORD})).status_code == 200
             assert (await browser.get("/me")).json()["name"] == "otto" and (await browser.get("/record")).status_code == 200
-            # A sign-in that ended isn't quietly somebody else's page: first a refusal, which also takes the cookie away
+            # The page of somebody whose sign-in ended says so. It doesn't quietly go on with a visitor's answers
             await client.people._pool.execute("DELETE FROM dash_sessions WHERE name = 'otto'")
-            assert (await browser.get("/runs")).status_code == 401 and not browser.http.cookies
-            assert (await browser.get("/me")).json()["visitor"] is True and (await browser.get("/record")).status_code == 401
+            ended = await browser.http.get("/dashboard/api/runs", headers={"X-As": "person"})
+            assert ended.status_code == 401 and "set-cookie" not in ended.headers  # Another tab may have a new cookie by now
             # Whoever comes back later with an old cookie sees the demo at once
-            browser.http.cookies.set("multipaas-local", "old", domain="service.local", path="/")
-            assert (await browser.get("/me")).json()["visitor"] is True
+            again = await browser.get("/me")
+            assert again.json()["visitor"] is True and "set-cookie" not in again.headers and (await browser.get("/record")).status_code == 401
             olga = client.who["olga"]
+            # A tab that was opened as a visitor stays one, also when somebody signs in in another
+            run = await client.start(message=f"I'm {SECRET}")
+            seen = await olga.http.get(f"/dashboard/api/runs/{run['id']}", headers={"X-As": "visitor"})
+            assert seen.status_code == 200 and SECRET not in seen.text and SECRET in (await olga.get(f"/runs/{run['id']}")).text
+            assert (await olga.http.get("/dashboard/api/record", headers={"X-As": "visitor"})).status_code == 401
             assert (await olga.post("/sign-out")).status_code == 200 and (await olga.get("/me")).json()["visitor"] is True
     asyncio.run(go())
 
@@ -113,6 +118,31 @@ def test_somebody_who_must_set_up_a_second_factor_isnt_a_visitor(postgres):
             client.people.required = True
             assert (await client.who["olga"].get("/report")).status_code == 403
             assert "visitor" not in (await client.who["olga"].get("/me")).json()
+    asyncio.run(go())
+
+
+def test_a_visitor_sees_no_names_of_people(postgres):
+    async def go():
+        async with dashboard(postgres, dashboard_visitors="viewer") as client:
+            run, otto = await client.start(), client.who["otto"]
+            assert (await otto.post(f"/runs/{run['id']}/decision", {"approval_id": run["approval"]["id"], "approve": True})).status_code == 200
+            assert (await otto.post(f"/runs/{run['id']}/rating", {"good": True, "why": "right"})).status_code == 200
+            for scope, mode in (("all", "pause"), ("agent:support", "pause"), ("tool:support/find_order", "ask")):
+                assert (await otto.post("/switch", {"scope": scope, "mode": mode})).status_code == 200
+            for path in sorted(OPEN_TO_VISITORS):
+                path = path.replace("/runs/{id}", f"/runs/{run['id']}").replace("{id}", "x")
+                assert "otto" not in (await Browser(client.web).get(path)).text, path
+            assert (await Browser(client.web).get("/agents")).json()["all"]["by"] == "Somebody"
+            assert "otto" in (await client.who["vera"].get("/agents")).text
+    asyncio.run(go())
+
+
+def test_with_the_setting_off_the_page_can_say_what_it_likes(postgres):
+    async def go():
+        async with dashboard(postgres) as client:
+            for said in ("visitor", "person"):
+                assert (await client.who["olga"].http.get("/dashboard/api/people", headers={"X-As": said})).status_code == 200
+                assert (await Browser(client.web).http.get("/dashboard/api/me", headers={"X-As": said})).status_code == 401
     asyncio.run(go())
 
 
@@ -134,6 +164,8 @@ def test_the_limit_of_requests(postgres):
             assert limit.allows("2.2.2.2")
             codes = [await ask(f"9.9.9.{n}, 1.1.1.1") for n in range(EACH * 2 + 1)]  # Made-up addresses in front don't help
             assert 429 in codes and codes[0] == 200
+            me = await visitor.get("/dashboard/api/me", headers={"X-Forwarded-For": "1.1.1.1"})
+            assert me.status_code == 200  # So that the page opens, with its way to the sign-in
             assert (await client.who["vera"].http.get("/dashboard/api/catalog", headers={"X-Forwarded-For": "1.1.1.1"})).status_code == 200
             await visitor.aclose()
     asyncio.run(go())

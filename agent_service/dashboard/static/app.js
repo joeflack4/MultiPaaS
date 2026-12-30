@@ -168,8 +168,9 @@ let refreshing = false; // The page asks by itself, which doesn't count as use
 
 async function api(path, body) {
   let response;
+  const as = me ? { 'X-As': me.visitor ? 'visitor' : 'person' } : {}; // Another tab may have signed in or out since
   try {
-    response = await fetch(`api/${path}`, body === undefined ? { headers: refreshing ? { 'X-Refresh': '1' } : {} } : { method: 'POST', headers: { 'X-Dashboard': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    response = await fetch(`api/${path}`, body === undefined ? { headers: refreshing ? { ...as, 'X-Refresh': '1' } : as } : { method: 'POST', headers: { ...as, 'X-Dashboard': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch {
     throw new Error('The service can\u2019t be reached. Check the connection, then try again');
   }
@@ -306,7 +307,8 @@ const signOutButton = (className) => button('Sign out', (event) => attempt(event
   history.replaceState(null, '', location.pathname);
   flash = null;
   signedOut = true;
-  if ((await hello.catch(() => ({}))).visitors) await start(); // Back to looking around
+  entrance('Signed out'); // Nothing of theirs stays on the screen, whatever happens next
+  if ((await hello.catch(() => ({}))).visitors) await start().catch(() => showSignIn()); // Back to looking around
   else showSignIn();
 }), { class: className });
 
@@ -328,6 +330,7 @@ function frame() {
 }
 
 async function start() {
+  me = null; // Whoever it was, ask anew
   me = await api('me');
   if (me.factor?.setup) {
     showSetUp();

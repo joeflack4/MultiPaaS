@@ -2,7 +2,7 @@
 import ipaddress
 import re
 import time
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, List
 
 from agent_service.dashboard.roles import VIEWER
 
@@ -12,10 +12,16 @@ MAY_ASK = re.compile(r"/api/(me|report|catalog|runs|runs/[^/]+|review|agents|eva
 VISITOR: Dict[str, Any] = {"name": "Viewer", "role": VIEWER, "see_text": False, "factor": False, "setup": False, "visitor": True}
 IDLE_MINUTES = 10  # After this long unused, an open page stops refreshing, so that the demo can go to sleep
 EACH, ALL = 120, 600  # Requests in a minute: from one address, and from all visitors together
+AT_ONCE = 2  # So that a crowd leaves the database's connections to those who are signed in
 
 
 def may_ask(method: str, path: str) -> bool:
     return method == "GET" and MAY_ASK.fullmatch(path) is not None
+
+
+def nameless(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Without who did it: people's names aren't for strangers."""
+    return [{**row, "by": "Somebody"} if row.get("by") else row for row in rows]
 
 
 def _place(address: str) -> str:
