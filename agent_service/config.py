@@ -86,7 +86,7 @@ class Settings(EngineSettings, BaseSettings):
     help_database_url: Optional[SecretStr] = None  # Where the documents are. Without it, the service's own database
     help_embedding_url: Optional[str] = None  # "mock", or the hosted embedding model
     help_per_user_per_hour: int = Field(30, ge=1, le=100_000)
-    help_prompt: Literal["1", "2", "3"] = "3"  # help/agents.py
+    help_prompt: Literal["1", "2", "3", "4"] = "4"  # help/agents.py
 
     @field_validator("dashboard_url", "control_url", mode="before")
     @classmethod

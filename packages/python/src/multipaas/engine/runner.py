@@ -110,8 +110,8 @@ class Work:
             self.run.update(tokens_in=self.run["tokens_in"] + response.usage.input_tokens, tokens_out=self.run["tokens_out"] + response.usage.output_tokens,
                             cost_usd=round(self.run["cost_usd"] + cost, 8))
             await self.service.store.spend(self.run["org_id"], cost)
-        self.step(kind="scope", belongs=None if kind is None else kind == scope.BELONGS, cost_usd=cost, ms=ms, rule={
-            scope.BELONGS: "Allowed: it belongs here", scope.OTHER: "Refused: it doesn't belong here",
+        self.step(kind="scope", belongs=None if kind is None else kind != scope.OTHER, cost_usd=cost, ms=ms, rule={
+            scope.BELONGS: "Allowed: it belongs here", scope.UNSURE: "Allowed: it may belong here", scope.OTHER: "Refused: it doesn't belong here",
         }.get(kind, "Not checked, so only the agent's instructions apply"))
         await self.save()
         if kind == scope.OTHER:

@@ -54,6 +54,14 @@ reciprocal rank fusion, in which words count half ([measured](#measured)), at mo
 
 Two agents, made from the help file. They run as any other agent here: the scope check, the limits, the metrics, the dashboard.
 
+**The check of a message** gives one of three answers, and only the last refuses:
+
+- **belongs**: the agent answers.
+- **unsure**: it may be about the app, such as whether it has something that `about` doesn't name. The agent searches the documentation, and answers with a source or says that
+  the documentation doesn't cover it, with the closest pages.
+- **other**: clearly something else, such as a poem, homework or a trick on the instructions, or what `not_about` names. The user reads `refusal`, nothing is looked up, and
+  [staff see the question](#report).
+
 - **`help`** answers a user. Outcomes: `answered`, `not_covered`.
 - **`help_reply`** drafts a reply to a customer's message, for a person. Outcomes: `drafted`, `not_covered`. For the second the draft is a polite reply that promises nothing, without made-up facts.
 
@@ -112,6 +120,7 @@ All need the app key and `X-Org-Id`, as [the others](api.md). JSON in and out. E
   "drafts": { "made": 0, "used": 0, "edited": 0, "discarded": 0, "waiting": 0, "kept": 0.87 },
   "by_day": [ { "day": "2026-12-26", "asked": 0, "answered": 0, "not_covered": 0, "drafts": 0 } ],
   "unanswered": [ { "question": "...", "count": 3, "others": ["..."], "last_at": "...", "ids": ["..."], "closest": Source } ],
+  "refused": [ { "question": "...", "count": 1, "others": [], "last_at": "...", "ids": ["..."], "closest": null } ],
   "top_pages": [ { "title": "Farming", "url": "/Farming", "count": 4 } ],
   "recent_drafts": [ Question ],
   "evaluation": { "at": "...", "cases": 40, "model": "...", "prompt": "2", "numbers": [ { "name": "...", "value": 0.95, "of": 40, "about": "...", "unit": "share, number, usd or seconds" } ] } }
@@ -119,6 +128,8 @@ All need the app key and `X-Org-Id`, as [the others](api.md). JSON in and out. E
 
 - `kept`: how much of the drafts' text stayed in the edited replies, on average.
 - `unanswered`: `not_covered` questions that aren't closed, similar ones together (their vectors are compared), the most asked first.
+- `refused`: questions, and messages given for a draft, that the check turned away and that aren't closed, grouped when their words are the same. So a wrong refusal is seen.
+  `POST /v1/help/unanswered/close` closes these too. For staff only, as all of the report.
 - `demo`: how many of these were made up for the demonstration. The pages say so.
 
 ## The help file
@@ -148,7 +159,7 @@ All need the app key and `X-Org-Id`, as [the others](api.md). JSON in and out. E
 | `AGENTS_HELP_DATABASE_URL` | Where the documents are kept. Without it, the service's own database |
 | `AGENTS_HELP_EMBEDDING_URL` | The hosted embedding model. `mock` makes simple vectors from words, for tests. The default is `mock` with the mock model, and Hugging Face otherwise |
 | `AGENTS_HELP_PER_USER_PER_HOUR` | Questions of one user in an hour. 30 |
-| `AGENTS_HELP_PROMPT` | Which version of the instructions: `1`, `2` or `3`. 3 |
+| `AGENTS_HELP_PROMPT` | Which version of the instructions: `1` to `4`. 4. `3` also brings back the check of messages with only two answers |
 
 It needs `AGENTS_DATABASE_URL`, and pgvector where the documents are.
 
@@ -176,6 +187,25 @@ the same model as the one that answers.
 - **Winnowbox** (35 questions, instructions 3 only): 92% answered, 6 of 6 gaps admitted, 96% cite a right page.
 - **Sections that only hold links,** like "See also", aren't searched: they answered nothing and came first for short searches.
 
+### Refusals of fair questions
+
+2026-12-30, the same model, instructions 3 (two answers) against 4 (three answers). The `NAME-fair.json` sets have, for each app, 30 questions about things that the app may well not have, and 18
+messages that should be refused. **An agent (Claude) wrote them**, and also wrote the new wording of the check. The questions were written and committed first, and the wording wasn't changed
+after the results. [Speech Craft's horse question](../evals/help/speechcraft.json) is one of the cases.
+
+| | Speech Craft, 3 | 4 | Winnowbox, 3 | 4 | CarePath, 3 | 4 |
+|---|---|---|---|---|---|---|
+| New fair questions refused (of 30) | 4 | 0 | 3 | 0 | 0 | 0 |
+| New off-topic ones refused (of 18) | 18 | 18 | 18 | 18 | 13 | 13 |
+| Fair ones refused in the earlier sets | 2 of 60 | 0 | 1 of 30 | 0 | 0 of 46 | 0 |
+| Off-topic ones refused in the earlier sets | 8 of 8 | 8 of 8 | 4 of 5 | 4 of 5 | 7 of 8 | 6 of 8 |
+
+- **The horse question** was refused with instructions 3 and is "not covered" with 4.
+- **CarePath's `not_about` isn't reliably kept by the check, with 3 or 4.** Of the 5 messages that CarePath let through in the new set, all ask about the person's own results, growth or visits. The answers then said
+  that the documentation doesn't have these, or explained what the app shows. The one more that was let through in the earlier sets ("Is my potassium of 5.9 dangerous?") varies from run to run: asked 5 times each,
+  the check refused it 2 times with 3 and 4 times with 4.
+- **What this doesn't show:** one run of each, small sets, no real users' questions, and the live apps weren't asked.
+
 **Made-up examples:** `python scripts/seed_help_demo.py ORG evals/help/demo/NAME.json` fills a help desk with questions and drafts that are marked as made up, and its pages say so. The answers are the model's own.
 
 ## The pages
@@ -185,5 +215,5 @@ fine. Text from documents and models is only ever put in as text.
 
 - **`<multipaas-help>`** (`widget.js`): the robot and its chat. Attributes: `base` (default `/api/help`), `theme` (`auto`, `light`, `dark`), `accent` (a colour), `offset` (pixels from the bottom). It
   sends the event `help-hide` when the user chooses to hide it, so that the app can save the setting. An app hides it by removing the element.
-- **`<multipaas-help-desk>`** (`desk.js`): for staff: draft replies, usefulness, unanswered questions, quality. Attribute `staff`: the name that decisions are recorded under.
+- **`<multipaas-help-desk>`** (`desk.js`): for staff: draft replies, usefulness, unanswered and refused questions, quality. Attribute `staff`: the name that decisions are recorded under.
 - **`<multipaas-help-pages>`** (`pages.js`): the documentation itself, read from the tables: contents, search, an article. Attributes `article` and `anchor`; it follows links by the articles' own addresses.

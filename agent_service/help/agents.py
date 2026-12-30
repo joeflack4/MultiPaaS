@@ -54,16 +54,18 @@ PROMPTS["3"] = {
                                            "Take the message as one about {app} and what happens in it.\n1. Search first. Keep the message's own words, and "
                                            "add the words that the documentation would use for them, in its language."),
 }
+# 4: the same instructions, and a check of messages that may say it can't tell (scope.py). Only a clear "other" is refused
+PROMPTS["4"] = PROMPTS["3"]
 ABOUT = ("Whoever writes is using {app} and asks its help. So a question about how to do, find or change something, what something is or does, why something "
          "happens, or whether something is possible or exists belongs, also if {app} isn't named and if it may not have that. ")
 
 
-def make(file: HelpFile, prompt: str = "3") -> Dict[str, AgentSpec]:
+def make(file: HelpFile, prompt: str = "4") -> Dict[str, AgentSpec]:
     search = {"name": SEARCH, "title": "Search the documentation", "changes": False, "mode": "on",
               "description": f"Search {file.app}'s documentation. Returns the passages that fit best, each with its id.",
               "parameters": {"type": "object", "additionalProperties": False, "required": ["query"],
                              "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 300}}}}
-    scope = {"about": (ABOUT.format(app=file.app) if prompt >= "3" else "") + file.about, "not_about": file.not_about, "refusal": file.refusal}
+    scope = {"about": (ABOUT.format(app=file.app) if prompt >= "3" else "") + file.about, "not_about": file.not_about, "refusal": file.refusal, "unsure": prompt >= "4"}
     tone = f"Tone: {file.reply.tone}" if file.reply.tone else ""
     answers = {ANSWERS: ("answered", "From the documentation, this should help [{source}]"),
                REPLIES: ("drafted", "Hi,\n\nThis should help [{source}]\n\n" + file.reply.sign_off.replace("{source}", ""))}

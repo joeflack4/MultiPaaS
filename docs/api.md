@@ -225,6 +225,8 @@ Without this, only the instructions keep a shop's assistant from writing poems o
 - **What doesn't belong** ends as `done` with the outcome `refused`, and `refusal` as the answer, always in the same words.
 - **It runs beside the agent's first step,** so it adds little time. No tool is used and nothing is answered before it says yes.
 - **Follow-ups:** it also sees the user's last three messages from `history`.
+- **`"unsure": true`** lets the check say that it can't tell. Such a message goes on to the agent, which must be able to say that it doesn't know. Only a clear "no" is refused. Off unless set;
+  the [help assistant](help.md#answers) uses it.
 - **If it can't be reached,** the run goes on, and only the instructions apply. The step `scope` in `steps` says so. CarePath's chat does the same.
 - **Not with the mock model.**
 - **Describe `about` generously,** and name what people's data holds. For a made-up bookkeeping firm, "why did my rent go up?" was refused until `about` mentioned the client's own

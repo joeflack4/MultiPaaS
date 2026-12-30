@@ -458,16 +458,27 @@ export class MultiPaaSHelpDesk extends HTMLElement {
   }
 
   #unanswered(report) {
-    const groups = report.unanswered ?? []
-    const intro = h('div', {}, h('h3', {}, 'Questions the documentation didn’t cover'),
-      h('p', { class: 'soft' }, 'Similar questions are grouped, the most asked first. Write or extend a page, then mark the group as covered.'))
+    return [
+      ...this.#waiting(report, 'unanswered', 'Questions the documentation didn’t cover',
+        'Similar questions are grouped, the most asked first. Write or extend a page, then mark the group as covered.',
+        'Mark as covered', 'Marked as covered.'),
+      ...this.#waiting(report, 'refused', 'Refused questions',
+        'These were turned away as not being about this app, and nothing was looked up. Some are meant to be. Look for ones that were fair.',
+        'Dismiss', 'Dismissed.'),
+    ]
+  }
+
+  // One list of questions that wait for staff: report[key], with a button that closes a group
+  #waiting(report, key, title, about, action, done) {
+    const groups = report[key] ?? []
+    const intro = h('div', {}, h('h3', {}, title), h('p', { class: 'soft' }, about))
     const none = () => h('p', { class: 'empty' }, `Nothing is waiting from the last ${report.days} days.`)
     if (!groups.length) return [intro, none()]
     const list = h('ul', { class: 'list questions' })
     for (const group of groups) {
       const link = group.closest && safeUrl(group.closest.url)
       const problem = h('p', { role: 'status' })
-      const button = h('button', { type: 'button', class: 'btn', 'aria-label': `Mark as covered: ${group.question}` }, icon('check'), 'Mark as covered')
+      const button = h('button', { type: 'button', class: 'btn', 'aria-label': `${action}: ${group.question}` }, icon('check'), action)
       const item = h('li', {},
         h('div', {},
           h('h4', {}, group.question),
@@ -485,10 +496,10 @@ export class MultiPaaSHelpDesk extends HTMLElement {
           problem.textContent = `That couldn't be saved. ${error.message}`
           return
         }
-        report.unanswered = report.unanswered.filter(g => g !== group)
+        report[key] = report[key].filter(g => g !== group)
         const next = (item.nextElementSibling ?? item.previousElementSibling)?.querySelector('button')
         item.remove()
-        this.live.textContent = 'Marked as covered.'
+        this.live.textContent = done
         if (next) next.focus()
         else { list.replaceWith(none()); this.panels.unanswered.focus() }
       })
