@@ -72,7 +72,7 @@ export default defineConfig({
           tsconfig: './.typedoc-tsconfig.json',
           output: 'node/reference',
           sidebar: { label: 'Reference', collapsed: true },
-          // No "Defined in" links: the repo is private
+          // No "Defined in" links: they would point at one commit
           typeDoc: { disableSources: true, excludeExternals: true, entryFileName: 'index', plugin: [fileURLToPath(new URL('./scripts/typedoc_names.mjs', import.meta.url))] },
         }),
         starlightOpenAPI([{ base: 'docs/service/reference', schema: '../docs/openapi.json', sidebar: { group: httpReference, label: 'HTTP reference' } }]),

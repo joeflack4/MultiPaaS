@@ -9,6 +9,15 @@ See `README.md` for what this is and how to run it. [docs/releasing.md](docs/rel
 - **The one exception:** deploy without asking when you know that another app is waiting on this update. Tell Joe which app.
 
 ## Tickets
+There are two project boards. This repo is public, so choose the place for each issue before you write it:
+
+| Board | For | Issues are in |
+|---|---|---|
+| [MultiPaaS](https://github.com/users/joeflack4/projects/23) | Features, bugs and ideas. Everybody can read the issues | `joeflack4/MultiPaaS` |
+| [MultiPaaS private](https://github.com/users/joeflack4/projects/37) | Open security weaknesses, and accounts, hosting and client setup | `joeflack4/MultiPaaS-private` |
+
+- When unsure, use the private one: an issue can move from there to here by writing it again, but what was public stays known.
+- Pull requests, commits, comments and run logs here are public too. Don't describe an open weakness in them, and don't name or describe a client's business.
 - When you start work on a GitHub issue, set its project board Status to "In Progress".
 - When it is merged or closed, set its Status to "Done".
 - Push your work and merge your own PRs once your local tests pass, unless Joe asked otherwise. Changes to sign-in, account deletion, secrets or personal data get a separate review by another agent before merging.

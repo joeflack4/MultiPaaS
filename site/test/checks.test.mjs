@@ -24,13 +24,14 @@ const list = () => privateEntries(join(folder({ list: 'Zebrafish\n\nblue  mango\
 test('public patterns are found in text, attributes and highlighted code', () => {
   const dist = folder({
     'a.html': '<p><span>github.com/</span><span>joeflack4</span></p><img alt="x@example.org">',
+    'd.txt': 'github.com/joeflack4/MultiPaaS-private',
     'b.json': '{"at": "https://thing-abc.us.run.app and \\u004aoe"}',
     'c.txt': 'cool-name-123456 projects/42 /Users/someone issue #7 CarePath',
   })
   const found = check(dist, rules, list()).join('\n')
-  for (const name of ['link to the private repo', 'email address', 'Cloud Run', 'name of a person', 'GCP project id', 'GCP project number', 'path on a computer', 'ticket number', 'name of a project'])
+  for (const name of ['link to another repo of ours', 'email address', 'Cloud Run', 'name of a person', 'GCP project id', 'GCP project number', 'path on a computer', 'ticket number', 'name of a project'])
     assert.match(found, new RegExp(name))
-  assert.deepEqual(check(folder({ 'ok.html': '<p>Joel and joey are fine</p>' }), rules, list()), [])
+  assert.deepEqual(check(folder({ 'ok.html': '<p>Joel and joey are fine, and github.com/joeflack4/MultiPaaS/issues</p>', 'b.html': '' }), rules, list()), [])
 })
 
 test('private entries are found everywhere, and never printed', () => {
