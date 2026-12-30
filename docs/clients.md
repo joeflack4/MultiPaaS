@@ -2,7 +2,7 @@
 
 One file for each client says whether it's on, which version it runs, and with what settings. `clients/<name>.json` holds them, and `clients/<name>/` holds its `agents.json`, and `extension.py` if it has [its own rules](customizing.md). A client's own repo can hold the same two instead ([below](#in-a-clients-own-repo)).
 
-**Going online needs Joe's OK.** Nothing here runs by itself.
+**Going online needs Joe's OK.** Nothing here runs by itself. What is still to do for clients' accounts and hosting is on the [private board](https://jf4.dev/multipaas-private-board), which only Joe can open.
 
 ## The file
 

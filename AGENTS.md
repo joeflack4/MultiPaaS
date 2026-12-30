@@ -13,8 +13,8 @@ There are two project boards. This repo is public, so choose the place for each 
 
 | Board | For | Issues are in |
 |---|---|---|
-| [MultiPaaS](https://github.com/users/joeflack4/projects/23) | Features, bugs and ideas. Everybody can read the issues | `joeflack4/MultiPaaS` |
-| [MultiPaaS private](https://github.com/users/joeflack4/projects/37) | Open security weaknesses, and accounts, hosting and client setup | `joeflack4/MultiPaaS-private` |
+| [jf4.dev/multipaas-board](https://jf4.dev/multipaas-board) (project 23) | Features, bugs and ideas. Everybody can read the issues | `joeflack4/MultiPaaS` |
+| [jf4.dev/multipaas-private-board](https://jf4.dev/multipaas-private-board) (project 37) | Open security weaknesses, and accounts, hosting and client setup | `joeflack4/MultiPaaS-private` |
 
 - When unsure, use the private one: an issue can move from there to here by writing it again, but what was public stays known.
 - Pull requests, commits, comments and run logs here are public too. Don't describe an open weakness in them, and don't name or describe a client's business.

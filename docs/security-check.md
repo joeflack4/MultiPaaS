@@ -1,6 +1,6 @@
 # Security check before real client data
 
-The part of [issue 8](https://github.com/joeflack4/MultiPaaS/issues/8) that can be tested on one computer, with made-up data. What a person has to do for a real client is [at the end](#what-is-left-for-a-real-client).
+The part of [private issue 3](https://github.com/joeflack4/MultiPaaS-private/issues/3) that can be tested on one computer, with made-up data. What a person has to do for a real client is [at the end](#what-is-left-for-a-real-client).
 
 ## Run it again
 
@@ -106,6 +106,8 @@ Our demo services turn Cloud Run's own check of callers off on purpose ([setup](
 - **A new input or log line** is only covered if the log test sends it a mark.
 
 ## What is left for a real client
+
+Open weaknesses and these steps are tracked on the [private board](https://jf4.dev/multipaas-private-board), which only Joe can open.
 
 - A Google project of its own, with a spend cap, and `who_can` run on it.
 - A [second factor](dashboard.md#a-second-factor) `required` in the dashboard.
