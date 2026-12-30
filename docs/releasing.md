@@ -1,7 +1,6 @@
 # Tests and deploys
 
-GitHub gives private repos a fixed number of free minutes a month, and every job counts as at least one. So tests run where they cost
-nothing first, and merging and deploying are separate.
+Tests run on your own computer first, and merging and deploying are separate.
 
 ## Before a merge
 

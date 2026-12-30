@@ -61,10 +61,9 @@ packages/node/      npm: multipaas
 
 **The same words in both:** `client.start()`, `get()`, `recent()`, `decide()`, `stop()`, and `tools.handle()`.
 
-**Installing from the private repo:** Python can install from a Git address. Node can't, since the package isn't at the top of the
+**Installing from the repo:** Python can install from a Git address. Node can't, since the package isn't at the top of the
 repo. It needs the packed file ([how](../packages/node/README.md#install)).
 
-## For Joe to decide
+## Still to decide
 
-1. **Publishing.** Both names (`multipaas`) were free on PyPI and npm on 2026-12-23. Publishing makes the code public and needs accounts in your name, so nothing is published. Clients can install from the private repo until then.
-2. **The licence.** Without one, a client has no clear right to use it. Open source (MIT or Apache 2.0) is simple and builds trust. A paid licence keeps more control.
+**Publishing on PyPI and npm.** Both names (`multipaas`) were free on 2026-12-23. It needs accounts, so nothing is published. Until then, install from this repo. The licence is [MIT](../LICENSE).

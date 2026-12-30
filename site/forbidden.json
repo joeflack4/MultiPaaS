@@ -1,6 +1,6 @@
 {
   "patterns": [
-    { "name": "link to the private repo", "regex": "github\\.com[/:]joeflack4", "flags": "i" },
+    { "name": "link to another repo of ours", "regex": "github\\.com[/:]joeflack4(?!/MultiPaaS(?![\\w-]))", "flags": "i" },
     { "name": "Cloud Run address", "regex": "[a-z0-9.-]*\\.run\\.app\\b", "flags": "i" },
     { "name": "GCP project id", "regex": "\\b[a-z]+-[a-z]+-\\d{6}\\b" },
     { "name": "GCP project number", "regex": "\\bprojects/\\d+", "flags": "i" },

@@ -1,6 +1,6 @@
 # The docs website
 
-**Its address:** https://multipaas.jf4.dev/docs/, or [jf4.dev/multipaas-docs](https://jf4.dev/multipaas-docs). The host's own address, https://multipaas-docs.web.app/docs/, works too. It's public, and this repo is private. So only what is on a list gets there.
+**Its address:** https://multipaas.jf4.dev/docs/, or [jf4.dev/multipaas-docs](https://jf4.dev/multipaas-docs). The host's own address, https://multipaas-docs.web.app/docs/, works too. Only what is on a list gets there, so that readers find what they need, and nothing about our own accounts and clients.
 
 The Markdown in this repo stays the only source. `site/` turns it into pages: long files are split, links point to the right page, and chosen notes become callouts.
 

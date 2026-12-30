@@ -56,5 +56,9 @@ They run twice: with runs kept in memory, and in Postgres if it's installed. The
 - [The clients' files](docs/clients.md): add, change, undo, switch off
 - [How a client makes a node their own](docs/customizing.md)
 - [As a package, for Python and Node](docs/packages.md)
-- [Issues](https://jf4.dev/multipaas-board)
+- [Issues](https://github.com/joeflack4/MultiPaaS/issues)
 - [Trial: Pydantic AI for the agent loop](trials/pydantic_ai_loop/README.md)
+
+## Licence
+
+[MIT](LICENSE)

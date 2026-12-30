@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Use a MultiPaaS service from your app, and offer it tools safely"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = ["httpx>=0.27,<1", "PyJWT>=2.12,<3"]
 classifiers = ["Typing :: Typed", "Private :: Do Not Upload"]  # PyPI refuses an upload with the last one
 
@@ -20,7 +22,7 @@ test = ["pytest", "fastapi", "uvicorn", "asyncpg", "mypy"]
 packages = ["src/multipaas"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "README.md"]
+include = ["src", "README.md", "LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

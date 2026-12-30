@@ -7,7 +7,7 @@ The package needs only httpx and PyJWT. With the extra `engine`, it can also [ru
 It isn't published yet, so install it from this repo:
 
 ```bash
-pip install ./packages/python   # or: pip install "git+ssh://git@github.com/joeflack4/MultiPaaS.git#subdirectory=packages/python"
+pip install ./packages/python   # or: pip install "git+https://github.com/joeflack4/MultiPaaS.git#subdirectory=packages/python"
 pip install "./packages/python[engine]"   # With the engine
 ```
 

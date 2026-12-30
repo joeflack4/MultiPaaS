@@ -1,6 +1,6 @@
 /**
  * What the site publishes from the repo. Only what's listed here is published, and the repo's Markdown stays the only source.
- * Read a page before you add it: the repo is private, and the site isn't (docs/site.md).
+ * Read a page before you add it: the site is for readers who don't know us (docs/site.md).
  * One entry is one page. Every name, phrase and replacement has to be found, or the build fails.
  *
  *   source       The file, from the repo's root
@@ -160,7 +160,7 @@ export const pages = [
     replace: [
       [' ([why](../../docs/packages.md))', ''],
       ['`npm install` from a Git address doesn\'t work, because the package isn\'t at the top of the repo. What', 'What'],
-      ['It isn\'t published. Build a file from this repo, and install that:', 'It isn\'t on npm yet, so `npm install multipaas` doesn\'t work. \n\nNeither the package nor the service is available publicly at the moment. If you were given the code, build a file from it and install that:'],
+      ['It isn\'t published. Build a file from this repo, and install that:', 'It isn\'t on npm yet, so `npm install multipaas` doesn\'t work. \n\nThe code is [on GitHub](https://github.com/joeflack4/MultiPaaS). Clone it, build a file from it, and install that:'],
     ],
     sections: ['Install'],
     asides: [
@@ -210,8 +210,8 @@ export const pages = [
     intro: true,
     replace: [
       ['Use a [MultiPaaS service](../../README.md)', 'Use a MultiPaaS service'],
-      ['\nIt isn\'t published yet, so install it from this repo:', '\n\nIt isn\'t on PyPI yet, so `pip install multipaas` doesn\'t work. \n\nNeither the package nor the service is available publicly at the moment. If you were given the code, install it from there:'],
-      ['   # or: pip install "git+ssh://git@github.com/joeflack4/MultiPaaS.git#subdirectory=packages/python"', ''],
+      ['\nIt isn\'t published yet, so install it from this repo:', '\n\nIt isn\'t on PyPI yet, so `pip install multipaas` doesn\'t work. \n\nThe code is [on GitHub](https://github.com/joeflack4/MultiPaaS). Clone it, and install it from there:'],
+      ['   # or: pip install "git+https://github.com/joeflack4/MultiPaaS.git#subdirectory=packages/python"', ''],
     ],
     asides: [{ starts: 'It isn’t on PyPI yet', type: 'caution', title: 'Not on PyPI yet' }],
     codeTitles: { 'pip install': 'Terminal' },
