@@ -70,16 +70,16 @@ for secret in database-url app-key pass-key; do # Not the people's passwords: th
   run gcloud secrets add-iam-policy-binding "$NAME-$secret" --project "$P" --member "serviceAccount:$SA" --role roles/secretmanager.secretAccessor
 done
 
-for person in vera:viewer otto:operator olga:owner; do
-  role="${person#*:}" secret="$NAME-${person#*:}"
+for role in viewer operator owner; do  # Each person is named after their role
+  secret="$NAME-$role"
   if exists "$secret"; then continue; fi
-  if [ -n "$DRY" ]; then echo "would add ${person%:*} as $role"; continue; fi
+  if [ -n "$DRY" ]; then echo "would add $role"; continue; fi
   password="$(openssl rand -base64 24 | tr -d '/+=\n')"
   AGENTS_DATABASE_URL="$(gcloud secrets versions access latest --secret "$NAME-database-url" --project "$P")" \
-    "${PYTHON:-python3}" -m agent_service.dashboard.people add "${person%:*}" --role "$role" --with-password <<< "$password"
+    "${PYTHON:-python3}" -m agent_service.dashboard.people add "$role" --role "$role" --with-password <<< "$password"
   printf %s "$password" | save "$secret"
   # `security` takes commands from standard input, so the password isn't an argument that other programs can see
-  printf 'add-generic-password -U -a %s -s %s -w %s\n' "${person%:*}" "$secret" "$password" | security -i > /dev/null
+  printf 'add-generic-password -U -a %s -s %s -w %s\n' "$role" "$secret" "$password" | security -i > /dev/null
   unset password
 done
 run gh variable set DEMO_RUNTIME_SA --repo "$REPO" --body "$SA"

@@ -164,6 +164,18 @@ most that the app may give. It never gives `owner`.
 - **Taking the right away in the app** doesn't end an open sign-in. That lasts 12 hours at most. An owner can end it at once, and so does switching this
   setting off.
 
+## Let visitors look around
+
+**Only for a demo with made-up data. Off unless `AGENTS_DASHBOARD_VISITORS` is `viewer`.** Then the dashboard opens at once for everybody, with "Sign in" at the
+top right. [Our demo](https://jf4.dev/multipaas-demo) works this way.
+
+- **A visitor is a viewer without text:** numbers, how runs went, agents and their switches, evaluations. No messages or answers, no people, no record.
+- **The service refuses everything else,** whatever the page shows: a visitor may make only the few requests named in `visitors.py`, and none that changes something.
+  A request that is added later is closed to them until it's named there.
+- **At most 120 requests a minute** from one address, and 600 from all visitors together. People who are signed in aren't held up by that. Each copy of the service counts for itself.
+- **Nothing is kept about visitors,** and they get no cookie.
+- **A client's file has no such setting,** and a copy that is connected to MultiPaaS Control doesn't start with it.
+
 ## Pausing and stricter tools
 
 - **Paused:** working runs stop before their next step. New runs are made, and end at once as `stopped` with the reason "Paused by a person", so an
@@ -175,7 +187,7 @@ most that the app may give. It never gives `owner`.
 
 - **Passwords** have 12 characters or more, and are kept only as scrypt hashes. After 5 wrong ones, that name has to wait 15 minutes at that address. After 50 from anywhere, it waits everywhere.
 - **A [second factor](#a-second-factor)** can be asked for, or demanded.
-- **Every request** is checked for a sign-in in one place, so that a new one can't be forgotten.
+- **Every request** is checked for a sign-in in one place, so that a new one can't be forgotten. Only a demo can [let visitors look](#let-visitors-look-around).
 - **A sign-in** ends after an hour without use, and after 12 hours anyway. Only its hash is in the database.
 - **The cookie** can't be read by scripts, and isn't sent from other sites. Each change also needs the right origin and a header that other sites can't send.
 - **The app's key never opens the dashboard,** and no dashboard page or answer holds a key.
@@ -187,4 +199,5 @@ most that the app may give. It never gives `owner`.
 
 ## Try it
 
-`AGENTS_DATABASE_URL=... DEMO_PASSWORD=... demo/run.sh` starts a copy with a made-up shop and three weeks of made-up runs.
+`AGENTS_DATABASE_URL=... DEMO_PASSWORD=... demo/run.sh` starts a copy with a made-up shop and three weeks of made-up runs. Anybody may look around in it. To change something, sign in as
+`operator` or `owner`. There is also `viewer`.

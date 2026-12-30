@@ -219,6 +219,13 @@ const go = (changes) => { location.hash = hrefWith(changes); };
 
 async function render({ quiet = false } = {}) {
   if (!me) return;
+  if (address().page === 'sign-in') {
+    if (me.visitor) {
+      showSignIn();
+      return;
+    }
+    history.replaceState(null, '', '#/'); // Signed in now
+  }
   const own = ++generation;
   const { page, id, query } = address();
   const path = `${page}/${id || ''}`;
@@ -299,7 +306,8 @@ const signOutButton = (className) => button('Sign out', (event) => attempt(event
   history.replaceState(null, '', location.pathname);
   flash = null;
   signedOut = true;
-  showSignIn();
+  if ((await hello.catch(() => ({}))).visitors) await start(); // Back to looking around
+  else showSignIn();
 }), { class: className });
 
 function frame() {
@@ -312,10 +320,11 @@ function frame() {
     h('div', { class: 'brand' }, h('p', {}, h('strong', {}, 'MultiPaaS'), h('small', {}, me.client)), toggle),
     h('div', { class: 'fold', id: 'nav' },
       h('nav', { 'aria-label': 'Pages' }, h('ul', {}, PAGES.filter(([page, , right]) => (!right || can(right)) && (page !== 'reviews' || me.review !== undefined)).map(([page, name]) => h('li', {}, link(`#/${page}`, name, { 'data-page': page }))))),
-      own));
+      me.visitor ? null : own));
   main = h('main', { id: 'main' });
+  const top = me.visitor ? h('div', { class: 'top' }, h('span', {}, 'Viewer'), link('#/sign-in', 'Sign in', { class: 'button primary' })) : null;
   const skip = (event) => { event.preventDefault(); main.querySelector('h1')?.focus(); };
-  app.replaceChildren(h('a', { class: 'skip', href: '#main', onclick: skip }, 'Skip to the page'), h('div', { class: 'shell' }, side, main));
+  app.replaceChildren(h('a', { class: 'skip', href: '#main', onclick: skip }, 'Skip to the page'), h('div', { class: 'shell' }, side, h('div', { class: 'body' }, top, main)));
 }
 
 async function start() {
@@ -375,8 +384,9 @@ function companyWays({ name, ways }) {
 async function showSignIn(why = '') {
   if (app.querySelector('.sign-in, .join')) return;
   showPassword();
-  const { company } = await hello.catch(() => ({}));
+  const { company, visitors } = await hello.catch(() => ({}));
   const box = app.querySelector('.sign-in');
+  if (visitors && box) app.querySelector('.entrance').append(h('p', { class: 'back' }, button('Look around without signing in', (event) => attempt(event.target, lookAround), { class: 'quiet' })));
   if (!company || !box) return;
   const says = COMPANY_SAYS[why];
   if (why === 'no-group' || why === 'off') signedOut = true; // So that somebody else can try, or the same person with another account
@@ -385,6 +395,11 @@ async function showSignIn(why = '') {
   box.before(...[says ? h('p', { class: 'error', role: 'alert' }, icon('bad'), says(company.name)) : null, companyWays(company), own].filter(Boolean));
   own.append(box, hint);
   app.querySelector('.ways button').focus();
+}
+
+async function lookAround() {
+  history.replaceState(null, '', '#/');
+  await start();
 }
 
 function showPassword() {
@@ -745,7 +760,8 @@ async function askedBox(id, titles) {
       h('h3', {}, `The agent wants to: ${asking.title}`),
       shownValue(asking.arguments),
       evidenceList(asking.evidence),
-    ] : h('p', {}, 'You can\u2019t read the text of runs, so you can\u2019t see the details or decide. Operators and owners who may read text can. An owner can give you this.'),
+    ] : h('p', {}, me.visitor ? 'Here an operator reads what the agent wants to do and why, and approves or refuses it. A viewer can\u2019t see the details or decide.'
+      : 'You can\u2019t read the text of runs, so you can\u2019t see the details or decide. Operators and owners who may read text can. An owner can give you this.'),
     run.waiting.length ? h('p', { class: 'hint' }, `After this one, the run also asks for: ${run.waiting.map((tool) => titles.get(`${run.agent}/${tool}`) || tool).join(', ')}`) : null,
     can('decide') ? h('div', { class: 'actions big' },
       confirmButton('Approve', `Approve \u201c${asking.title}\u201d?`, decide(true), 'primary', `approve-${id}`),
@@ -1396,7 +1412,10 @@ async function takeLink() {
   try {
     // A link that was used already is no harm to somebody who is in
     const failed = await api('enter', { link: token }).then(() => null, (error) => error);
-    if (failed && !(await fetch('api/me')).ok) throw failed;
+    if (failed) {
+      const now = await fetch('api/me');
+      if (!now.ok || (await now.json()).visitor) throw failed;
+    }
     await start();
   } catch (error) {
     if (!(error instanceof SignedOut)) entrance('This link didn\u2019t work', h('p', { class: 'error', role: 'alert' }, icon('bad'), error.message), button('Sign in with a password', () => { app.replaceChildren(); showSignIn(); }, { class: 'quiet' }));
@@ -1409,7 +1428,8 @@ async function takeAnswer() {
   if (!location.hash.startsWith('#company=')) return false;
   const why = location.hash.slice('#company='.length);
   history.replaceState(null, '', `${location.pathname}${location.search}`);
-  if ((await fetch('api/me')).ok) return false; // Somebody is in, such as in another tab
+  const now = await fetch('api/me');
+  if (now.ok && !(await now.json()).visitor) return false; // Somebody is in, such as in another tab
   await showSignIn(Object.hasOwn(COMPANY_SAYS, why) ? why : 'refused');
   return true;
 }
@@ -1420,6 +1440,8 @@ window.addEventListener('hashchange', () => {
   // Kept when only the query changes, such as when a decided run closes
   if (address().page !== shownPath?.split('/')[0]) flash = null;
   if (me) render();
+  // Back from the sign-in page, where visitors may look around
+  else if (app.querySelector('.sign-in') && address().page !== 'sign-in') hello.then(({ visitors }) => (visitors ? start() : null)).catch(() => {});
 });
 
 async function boot() {

@@ -109,6 +109,9 @@ form > .field, form > .hint { margin-bottom: 10px; }
 .own summary::after { content: "▾"; margin-left: auto; }
 .own[open] summary::after { content: "▴"; }
 .own button { width: 100%; justify-content: flex-start; border: 0; background: none; }
+.body { min-width: 0; }
+.top { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 16px 0; }
+.top span { color: var(--soft); font-weight: 600; }
 main { width: 100%; max-width: 1120px; min-width: 0; padding: 20px 16px 60px; }
 main.loading > :not(h1) { opacity: .65; }
 
@@ -118,12 +121,15 @@ main.loading > :not(h1) { opacity: .65; }
   .menu-button { display: none; }
   .brand { padding: 16px 18px; }
   .fold { display: block; }
-  main { flex: 1; margin: 0 auto; padding: 28px 32px 80px; }
+  .body { flex: 1; }
+  .top { padding: 14px 24px 0; }
+  main { margin: 0 auto; padding: 28px 32px 80px; }
 }
 
 .entrance { max-width: 420px; margin: 0 auto; padding: 40px 16px; }
 .wordmark { font-weight: 700; text-align: center; color: var(--soft); }
 .entrance .primary { width: 100%; }
+.entrance .back { text-align: center; }
 .entrance form .actions > * { flex: 1; }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 12px 0; min-width: 0; }
