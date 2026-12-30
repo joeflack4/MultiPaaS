@@ -8,3 +8,6 @@ node_modules/
 .terraform/
 *.tfstate*
 examples/company/.local/
+# Made by scripts/build_css.py, and the program that it downloads
+agent_service/dashboard/static/style.css
+.tools/

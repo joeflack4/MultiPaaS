@@ -1,5 +1,7 @@
 // Access reviews: each quarter an owner keeps or removes everybody who can sign in. The page, and the reminder on the others
-import { DASH, badge, card, count, empty, h, icon, link, pairs, table, words } from './charts.js';
+import {
+  BUTTON_ROW, BOX, CARD, DASH, HINT, ITEMS, LABEL, badge, btn, card, count, empty, h, icon, link, pairs, table, words,
+} from './charts.js';
 
 const SOURCES = { password: 'A password here', app: 'Your app', company: 'Company sign-in' };
 const yes = (value) => (value ? 'Yes' : 'No');
@@ -10,7 +12,8 @@ const late = () => badge('bad', 'critical', 'Late');
 // On each page, for owners, until the review is finished
 export function reviewBanner(review) {
   if (!review) return null;
-  return h('p', { class: review.overdue ? 'review-banner late' : 'review-banner' }, icon(review.overdue ? 'critical' : 'warning'),
+  const tone = review.overdue ? 'border-bad-mark text-bad [&_a]:text-inherit' : 'border-warn-mark';
+  return h('p', { class: `flex items-start gap-2 mt-0 mb-4 mx-0 py-2.5 px-3.5 border border-l-[6px] rounded-lg bg-surface ${tone}` }, icon(review.overdue ? 'critical' : 'warning', 'mt-[3px]'),
     h('span', {}, h('strong', {}, review.overdue ? 'The access review is late. ' : 'Access review. '),
       review.left ? `${count(review.left, 'person', 'people')} still to check, ` : 'Everybody is checked, and it still has to be finished, ',
       review.overdue ? 'it was due on ' : 'due on ', day(review.due_at), '. ', link('#/reviews', 'Open the review')));
@@ -40,18 +43,18 @@ function personCard(one, quarter, send, tools) {
   else if (!one.may_remove && one.name !== tools.me) hint = 'The last owner with a password can\u2019t be removed.';
   const answer = (keep) => send('reviews/answer', { quarter, name: one.name, keep }, `${keep ? 'Kept' : 'Removed'} ${one.shown || one.name}.`, id);
   const keep = one.may_confirm && !(one.answer === 'keep' && answered)
-    ? h('button', { type: 'button', class: 'primary', key: `keep-${id}`, 'aria-describedby': id, onclick: (event) => tools.attempt(event.target, () => answer(true)) }, 'Keep') : null;
+    ? h('button', { type: 'button', class: btn('primary'), key: `keep-${id}`, 'aria-describedby': id, onclick: (event) => tools.attempt(event.target, () => answer(true)) }, 'Keep') : null;
   const remove = one.may_remove ? tools.confirmButton('Remove', `Remove ${one.shown || one.name}?`, () => answer(false), 'danger', `remove-${id}`) : null;
   remove?.setAttribute('aria-describedby', id);
-  return h('li', { class: 'card person' },
-    h('div', { class: 'person-head' }, h('h3', { id, key: id, tabindex: -1 }, one.shown || one.name, one.name === tools.me ? ' (you)' : ''), outcome(one, true)),
+  return h('li', { class: `${BOX} p-4 m-0 flex flex-col` },
+    h('div', { class: 'flex flex-wrap items-center justify-between gap-2' }, h('h3', { class: 'm-0', id, key: id, tabindex: -1 }, one.shown || one.name, one.name === tools.me ? ' (you)' : ''), outcome(one, true)),
     pairs([
       ['Name here', one.shown ? tools.person(one.name) : null], ['Role', words(one.role)], ['May read text', yes(one.see_text)], ['Signs in with', SOURCES[one.source]],
       ['Company groups', one.groups?.length ? one.groups.join(', ') : null], ['Last sign-in', one.last_at ? tools.when(one.last_at) : 'Never'],
-    ]),
-    said ? h('p', { class: 'hint' }, said) : null,
-    hint ? h('p', { class: 'hint' }, hint) : null,
-    keep || remove ? h('div', { class: 'actions' }, keep, remove) : null);
+    ], '[&_.pairs>div]:grid-cols-[110px_1fr]! [&>div]:grid-cols-[110px_1fr]!'),
+    said ? h('p', { class: HINT }, said) : null,
+    hint ? h('p', { class: HINT }, hint) : null,
+    keep || remove ? h('div', { class: `${BUTTON_ROW} mt-auto! pt-3 mb-0!` }, keep, remove) : null);
 }
 
 // What was decided, which doesn't change any more
@@ -69,16 +72,16 @@ function progress(review, send, tools) {
   const done = all - review.left;
   const checked = `${done} of ${all} checked`;
   const finish = h('button', {
-    type: 'button', class: 'primary finish', key: 'finish', disabled: review.left > 0, 'aria-describedby': 'finish-why',
+    type: 'button', class: `${btn('primary')} disabled:cursor-not-allowed!`, key: 'finish', disabled: review.left > 0, 'aria-describedby': 'finish-why',
   }, 'Finish the review');
   finish.addEventListener('click', () => tools.attempt(finish, () => send('reviews/finish', { quarter: review.quarter }, 'The access review is finished.')));
   return card(
     h('h2', {}, named(review.quarter)),
     h('p', {}, review.overdue ? [late(), ' It was due on '] : 'Due on ', day(review.due_at), '.'),
-    h('p', { class: 'label', id: 'checked' }, checked),
+    h('p', { class: LABEL, id: 'checked' }, checked),
     h('progress', { max: all || 1, value: done, 'aria-labelledby': 'checked' }),
-    h('div', { class: 'actions' }, finish),
-    h('p', { class: 'hint', id: 'finish-why' }, review.left ? `It can be finished once everybody has an answer. ${review.left} to go.` : 'Everybody has an answer. Once it\u2019s finished, nothing in it can be changed.'));
+    h('div', { class: BUTTON_ROW }, finish),
+    h('p', { class: HINT, id: 'finish-why' }, review.left ? `It can be finished once everybody has an answer. ${review.left} to go.` : 'Everybody has an answer. Once it\u2019s finished, nothing in it can be changed.'));
 }
 
 export async function reviewsPage(tools) {
@@ -98,9 +101,9 @@ export async function reviewsPage(tools) {
     h('p', {}, 'Once a quarter, an owner checks everybody who can sign in: keep them, or remove them. Removing switches them off and ends their sign-ins at once.'),
     review.done_at
       ? [card(h('h2', {}, named(review.quarter)), h('p', {}, badge('good', 'good', 'Finished'), ' By ', tools.person(review.done_by), ', ', tools.when(review.done_at), '. ', tally(review))), decided(review, tools)]
-      : [progress(review, send, tools), h('h2', {}, 'People'), h('ul', { class: 'items review-people' }, review.people.map((one) => personCard(one, review.quarter, send, tools)))],
+      : [progress(review, send, tools), h('h2', {}, 'People'), h('ul', { class: `${ITEMS} grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-3` }, review.people.map((one) => personCard(one, review.quarter, send, tools)))],
     h('h2', {}, 'Earlier reviews'),
-    found.past.length ? found.past.map((old) => h('details', { key: `review-${old.quarter}`, class: 'card' },
+    found.past.length ? found.past.map((old) => h('details', { key: `review-${old.quarter}`, class: CARD },
       h('summary', {}, h('strong', {}, named(old.quarter)), ' ', old.missed ? badge('bad', 'bad', 'Not finished') : badge('good', 'good', 'Finished')),
       h('p', {}, old.done_at ? ['Finished by ', tools.person(old.done_by), ', ', tools.when(old.done_at), '. ', tally(old)] : ['It was due on ', day(old.due_at), '. The next quarter began first.']),
       decided(old, tools))) : empty('None yet'),

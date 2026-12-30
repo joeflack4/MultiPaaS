@@ -5,6 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 PORT="${PORT:-8080}"
 export PORT AGENTS_CLIENT=demo-shop AGENTS_DASHBOARD_URL="http://localhost:$PORT" AGENTS_DASHBOARD_NOTE="Demo with made-up data" AGENTS_USD_PER_DAY=0.05 AGENTS_DASHBOARD_VISITORS=viewer AGENTS_DASHBOARD_SHOWS="${AGENTS_DASHBOARD_SHOWS:-all}"
+# The dashboard's stylesheet. The first time, this downloads Tailwind's program into .tools/
+"${PYTHON:-python3}" scripts/build_css.py
 AGENTS_APP_KEY="$(openssl rand -hex 32)" AGENTS_PASS_KEY="$(openssl rand -hex 32)"
 export AGENTS_APP_KEY AGENTS_PASS_KEY
 for role in viewer operator owner; do

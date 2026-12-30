@@ -40,6 +40,8 @@ jobs:
         with: { python-version: "3.11", cache: "${{ inputs.ref == '' && 'pip' || '' }}", cache-dependency-path: "requirements*.txt" }
       - run: pip install -q -r requirements-dev.txt
       - run: pip check
+      # The dashboard's stylesheet isn't committed. A version from before it was built has no such script
+      - run: test ! -f scripts/build_css.py || python scripts/build_css.py
       # Side by side, unless it's a version from before the tests could do that
       - run: python -m pytest -q -W ignore $(grep -q pytest-xdist requirements-dev.txt && echo "-n 4 --dist worksteal") tests
       - run: python -m multipaas.engine.evals run evals/shop-mock.json --agents examples/shop/agents.json # The mock model, so it costs nothing

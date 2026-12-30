@@ -1,5 +1,7 @@
 *
 !agent_service/**
+!styles/**
+!scripts/build_css.py
 !requirements.txt
 !packages/python/pyproject.toml
 !packages/python/README.md

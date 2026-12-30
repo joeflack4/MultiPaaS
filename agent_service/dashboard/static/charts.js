@@ -1,4 +1,61 @@
 // What the pages are built from: elements, numbers in words, and the charts
+// ---- Classes of what several pages use. Tailwind finds classes by reading these files, so each is written out in full
+
+const BUTTON = 'inline-flex items-center justify-center min-h-10 py-[7px] px-4 border rounded-lg cursor-pointer no-underline hover:border-text disabled:opacity-55 disabled:cursor-wait data-armed:bg-text data-armed:border-text data-armed:text-surface data-armed:font-bold';
+const TONES = {
+  plain: 'border-control bg-surface',
+  primary: 'primary border-accent bg-accent text-on-accent font-semibold',
+  danger: 'border-bad bg-surface text-bad font-semibold',
+  quiet: 'border-line bg-surface text-[0.9rem]',
+};
+export const btn = (tone = 'plain') => `${BUTTON} ${TONES[tone]}`;
+
+const CONTROL = 'min-h-10 py-1.5 px-2.5 border border-control rounded-lg bg-surface w-full min-w-0';
+export const INPUT = CONTROL;
+export const SELECT = CONTROL;
+export const CHECKBOX = 'size-5 m-0 accent-accent';
+export const FIELD = 'flex flex-col gap-[3px] min-w-0';
+export const FIELD_NAME = 'text-[0.82rem] text-soft';
+export const CHECK = 'inline-flex items-center gap-2 min-h-10';
+
+export const HINT = 'hint text-soft text-[0.9rem]';
+export const LABEL = 'font-semibold';
+export const LINE = 'block';
+export const BUTTON_ROW = 'actions flex flex-wrap items-end gap-2.5 mt-3 mb-1';
+export const FILTERS = 'flex flex-wrap gap-2.5 my-4 [&>label]:flex-[1_1_140px] [&>label]:max-w-60';
+export const NARROW = 'max-w-[360px]';
+export const CHIP = 'chip inline-flex items-center min-h-10 min-w-10 py-1 px-2.5 border border-line rounded-lg bg-surface';
+export const CHIPS = 'flex flex-wrap items-center gap-2';
+
+// A card without its space around and inside, then the usual one
+export const BOX = 'bg-surface border border-line rounded-xl min-w-0 [&>h2:first-child]:mt-0 [&>h3:first-child]:mt-0';
+export const CARD = `${BOX} p-4 my-3`;
+export const CALM = 'flex flex-wrap items-center gap-3';
+export const ITEMS = 'list-none p-0';
+
+export const ERROR = 'error flex items-start gap-2 py-2.5 px-3.5 rounded-lg border border-bad bg-surface text-bad [&_p]:m-0 [&>.icon]:mt-[3px]';
+export const FLASH = 'flex items-start gap-2 py-2.5 px-3.5 rounded-lg border bg-surface mb-[18px] [&>.icon]:mt-[3px]';
+
+const BADGE = 'badge inline-flex items-center gap-[5px] py-px pr-[9px] pl-[7px] border rounded-full text-[0.84rem] font-semibold align-middle whitespace-nowrap';
+const BADGES = { good: 'border-line text-good', warn: 'border-warn-mark text-warn', bad: 'border-bad-mark text-bad', neutral: 'border-line text-soft' };
+
+const SCROLL = 'overflow-x-auto max-w-full';
+const TABLE = 'w-full border-collapse bg-surface text-[0.9rem]';
+const TH = 'text-left align-top border-b border-line text-[0.8rem] text-soft font-semibold';
+const TD = 'text-left align-top border-b border-line';
+const CELL = 'py-[9px] px-2.5';
+// On a narrow screen each row is a card of its own, and each cell carries its column's name
+const AS_CARDS = 'max-md:block max-md:bg-transparent [&_td_.chip]:whitespace-nowrap lg:[&_td_small]:min-w-[100px]';
+const CARDS_HEAD = 'max-md:absolute max-md:size-px max-md:overflow-hidden max-md:[clip-path:inset(50%)]';
+const CARDS_BODY = 'max-md:block';
+const CARDS_ROW = 'max-md:block max-md:bg-surface max-md:border max-md:border-line max-md:rounded-xl max-md:py-1.5 max-md:px-3 max-md:mb-2.5';
+const CARDS_CELL = 'py-[9px] px-2.5 max-md:grid max-md:grid-cols-[minmax(100px,38%)_1fr] max-md:gap-2.5 max-md:py-[7px] max-md:px-0 max-md:last:border-b-0 max-md:before:content-[attr(data-label)] max-md:before:text-[0.8rem] max-md:before:text-soft max-md:[&>div]:min-w-0';
+// What each role may do: it stays a table, and is kept small
+const ROLES_CELL = 'py-2 px-1.5 first:min-w-[130px] [&_.badge]:border-0 [&_.badge]:p-0';
+
+const PAIRS = 'pairs my-2 [&_ul]:m-0';
+const PAIR = 'grid grid-cols-[minmax(110px,180px)_1fr] gap-3 py-1 max-xs:grid-cols-1 max-xs:gap-0';
+
 const SVG = 'http://www.w3.org/2000/svg';
 export const DASH = '–';
 const HEIGHT = 220;
@@ -50,10 +107,10 @@ const ICONS = {
   node: 'M2 5h5M11 5h3M9 3a2 2 0 1 0 .01 0M2 11h1M7 11h7M5 9a2 2 0 1 0 .01 0',
 };
 
-export function icon(name) {
+export function icon(name, more = '') {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('class', 'icon');
+  svg.setAttribute('class', `icon size-4 flex-[0_0_16px] fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] ${more}`.trim());
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(SVG, 'path');
   path.setAttribute('d', ICONS[name]);
@@ -99,13 +156,16 @@ export function amount(value, unit) {
   return value.toLocaleString('en');
 }
 
-export const badge = (tone, glyph, words) => h('span', { class: `badge ${tone}` }, icon(glyph), words);
-export const card = (...children) => h('section', { class: 'card' }, ...children);
-export const empty = (words) => h('p', { class: 'empty' }, words);
+export const badge = (tone, glyph, words) => h('span', { class: `${BADGE} ${BADGES[tone]}` }, icon(glyph), words);
+export const card = (...children) => h('section', { class: CARD }, ...children);
+export const empty = (words) => h('p', { class: 'text-soft' }, words);
 export const link = (href, words, props) => h('a', { href, ...props }, words);
-export const button = (words, onclick, props) => h('button', { type: 'button', onclick, ...props }, words);
-export function pairs(list) {
-  return h('dl', { class: 'pairs' }, list.filter((one) => one && one[1] !== null && one[1] !== undefined && one[1] !== '').map(([name, value]) => h('div', {}, h('dt', {}, name), h('dd', {}, value))));
+export const button = (words, onclick, props) => h('button', { type: 'button', onclick, class: btn(), ...props }, words);
+export function pairs(list, more = '') {
+  const shown = list.filter((one) => one && one[1] !== null && one[1] !== undefined && one[1] !== '');
+  // A list of pairs inside another has less room for the names
+  return h('dl', { class: `${PAIRS} [&_.pairs>div]:grid-cols-[minmax(70px,120px)_1fr] ${more}` },
+    shown.map(([name, value]) => h('div', { class: PAIR }, h('dt', { class: 'text-soft text-[0.88rem]' }, name), h('dd', { class: 'm-0 min-w-0' }, value))));
 }
 
 export function shownValue(value) {
@@ -115,21 +175,24 @@ export function shownValue(value) {
   return value === null || value === undefined || value === '' ? DASH : String(value);
 }
 
-export function table(label, columns, rows, className = 'cards') {
-  return h('div', { class: 'scroll', tabindex: 0, role: 'region', 'aria-label': label },
-    h('table', { class: className },
-      h('thead', {}, h('tr', {}, columns.map((name) => h('th', { scope: 'col' }, name)))),
-      h('tbody', {}, rows.map((row) => h('tr', {}, row.map((cell, i) => h('td', { 'data-label': columns[i], class: cell === DASH ? 'blank' : null }, h('div', {}, cell))))))));
+export function table(label, columns, rows, kind = 'cards') {
+  const cards = kind === 'cards';
+  return h('div', { class: SCROLL, tabindex: 0, role: 'region', 'aria-label': label },
+    h('table', { class: cards ? `${TABLE} ${AS_CARDS}` : TABLE },
+      h('thead', { class: cards ? CARDS_HEAD : null }, h('tr', {}, columns.map((name) => h('th', { scope: 'col', class: `${TH} ${cards ? CELL : ROLES_CELL}` }, name)))),
+      h('tbody', { class: cards ? CARDS_BODY : null }, rows.map((row) => h('tr', { class: cards ? CARDS_ROW : null }, row.map((cell, i) => h('td', {
+        'data-label': columns[i], class: `${TD} ${cards ? CARDS_CELL : ROLES_CELL}${cards && cell === DASH ? ' max-md:hidden' : ''}`,
+      }, h('div', {}, cell))))))));
 }
 
 export function select(label, key, options, value, onchange) {
-  const node = h('select', { key, onchange }, options.map(([own, name]) => h('option', { value: own }, name)));
+  const node = h('select', { key, onchange, class: SELECT }, options.map(([own, name]) => h('option', { value: own }, name)));
   node.value = value;
-  return h('label', { class: 'field' }, h('span', {}, label), node);
+  return h('label', { class: FIELD }, h('span', { class: FIELD_NAME }, label), node);
 }
 
 export function input(label, props) {
-  return h('label', { class: 'field' }, h('span', {}, label), h('input', props));
+  return h('label', { class: FIELD }, h('span', { class: FIELD_NAME }, label), h('input', { class: INPUT, ...props }));
 }
 
 export function hideTooltip() {
@@ -139,15 +202,15 @@ export function hideTooltip() {
 
 function showTooltip(anchor, row, series, format) {
   hideTooltip();
-  tooltip = h('div', { class: 'tooltip' });
+  tooltip = h('div', { class: 'absolute z-10 max-w-[min(260px,90vw)] py-2 px-3 bg-surface border border-axis rounded-lg shadow-[0_4px_16px_rgb(0_0_0/20%)] text-[0.85rem] pointer-events-none' });
   tooltip.setAttribute('role', 'tooltip');
-  tooltip.append(h('p', { class: 'tooltip-title' }, row.full));
+  tooltip.append(h('p', { class: 'my-0.5 font-bold' }, row.full));
   for (const one of series) {
-    const line = h('p', { class: 'tooltip-row' });
-    line.append(h('span', { class: `key ${one.color}` }), h('strong', {}, format(row.values[one.key])), h('span', {}, one.label));
+    const line = h('p', { class: 'flex items-center gap-2 my-0.5 text-soft' });
+    line.append(h('span', { class: `w-3.5 h-[3px] rounded-[2px] flex-[0_0_14px] ${one.color}` }), h('strong', { class: 'text-text' }, format(row.values[one.key])), h('span', {}, one.label));
     tooltip.append(line);
   }
-  for (const mark of row.marks) tooltip.append(h('p', { class: 'tooltip-mark' }, `▾ ${mark}`));
+  for (const mark of row.marks) tooltip.append(h('p', { class: 'my-0.5 text-soft' }, `▾ ${mark}`));
   document.body.append(tooltip);
   const box = anchor.getBoundingClientRect();
   const width = tooltip.offsetWidth;
@@ -181,9 +244,9 @@ function draw(width, { label, rows, series, format, tick, whole }) {
   const total = (row) => series.reduce((sum, one) => sum + row.values[one.key], 0);
   const { top, ticks } = scale(Math.max(...rows.map(total)), whole);
   const y = (value) => PLOT.top + tall - (value / top) * tall;
-  const svg = el('svg', { width, height: HEIGHT, viewBox: `0 0 ${width} ${HEIGHT}`, role: 'group', 'aria-label': `${label}. Use the arrow keys to move between days.` });
+  const svg = el('svg', { width, height: HEIGHT, viewBox: `0 0 ${width} ${HEIGHT}`, role: 'group', 'aria-label': `${label}. Use the arrow keys to move between days.`, class: 'block max-w-full overflow-visible' });
   for (const value of ticks) {
-    svg.append(el('line', { class: value ? 'grid' : 'axis', x1: PLOT.left, x2: width - PLOT.right, y1: y(value), y2: y(value) }));
+    svg.append(el('line', { class: value ? 'grid-line' : 'axis', x1: PLOT.left, x2: width - PLOT.right, y1: y(value), y2: y(value) }));
     const text = el('text', { class: 'tick', x: PLOT.left - 6, y: y(value) + 4, 'text-anchor': 'end' });
     text.textContent = tick(value);
     svg.append(text);
@@ -233,19 +296,19 @@ function draw(width, { label, rows, series, format, tick, whole }) {
 }
 
 function valueTable({ label, rows, series, format }) {
-  const box = h('div', { class: 'scroll' });
+  const box = h('div', { class: SCROLL });
   box.tabIndex = 0;
   box.setAttribute('role', 'region');
   box.setAttribute('aria-label', label);
-  const grid = h('table', { class: 'plain' });
+  const grid = h('table', { class: TABLE });
   const marked = rows.some((row) => row.marks.length);
   const head = h('tr');
-  for (const name of ['Day', ...series.map((one) => one.label), ...(marked ? ['What changed'] : [])]) head.append(h('th', {}, name));
+  for (const name of ['Day', ...series.map((one) => one.label), ...(marked ? ['What changed'] : [])]) head.append(h('th', { class: `${TH} ${CELL}` }, name));
   grid.append(head);
   for (const row of [...rows].reverse()) {
     const line = h('tr');
-    line.append(h('td', {}, row.full), ...series.map((one) => h('td', { class: 'number' }, format(row.values[one.key]))));
-    if (marked) line.append(h('td', {}, row.marks.join('. ')));
+    line.append(h('td', { class: `${TD} ${CELL}` }, row.full), ...series.map((one) => h('td', { class: `${TD} ${CELL} tabular-nums text-right!` }, format(row.values[one.key]))));
+    if (marked) line.append(h('td', { class: `${TD} ${CELL}` }, row.marks.join('. ')));
     grid.append(line);
   }
   box.append(grid);
@@ -253,24 +316,25 @@ function valueTable({ label, rows, series, format }) {
 }
 
 export function columnChart(spec) {
-  const figure = h('figure', { class: 'chart card' });
-  const head = h('figcaption', { class: 'chart-head' });
-  const toggle = h('button', { class: 'quiet' });
+  const figure = h('figure', { class: `${BOX} p-4 mt-4 mb-0 mx-0` });
+  const head = h('figcaption', { class: 'flex flex-wrap justify-between items-center gap-2' });
+  const toggle = h('button', { class: btn('quiet') });
   toggle.type = 'button';
   toggle.dataset.key = `table-${spec.id}`;
-  head.append(h('h2', {}, spec.label), toggle);
+  head.append(h('h2', { class: 'm-0' }, spec.label), toggle);
   figure.append(head);
   if (spec.series.length > 1 || spec.rows.some((row) => row.marks.length)) {
-    const legend = h('ul', { class: 'legend' });
+    const legend = h('ul', { class: 'flex flex-wrap gap-y-1 gap-x-4 list-none p-0 text-[0.85rem] text-soft' });
+    const ENTRY = 'flex items-center gap-1.5';
     for (const one of spec.series.length > 1 ? spec.series : []) {
-      const item = h('li');
-      item.append(h('span', { class: `swatch ${one.color}` }), h('span', {}, one.label));
+      const item = h('li', { class: ENTRY });
+      item.append(h('span', { class: `size-[11px] rounded-[3px] ${one.color}` }), h('span', {}, one.label));
       legend.append(item);
     }
-    if (spec.rows.some((row) => row.marks.length)) legend.append(h('li', {}, '▾ An agent changed'));
+    if (spec.rows.some((row) => row.marks.length)) legend.append(h('li', { class: ENTRY }, '▾ An agent changed'));
     figure.append(legend);
   }
-  const body = h('div', { class: 'chart-body' });
+  const body = h('div', { class: 'min-w-0 mt-2' });
   figure.append(body);
   let width = 0;
   const render = () => {
