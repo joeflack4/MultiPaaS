@@ -204,7 +204,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
             refusal = JSONResponse({"error": wrong[1]}, wrong[0]) if wrong else await gate(request)
             if refusal:
                 response = refusal
-            elif getattr(request.state, "me", {}).get("visitor"):
+            elif getattr(request.state, "me", {}).get("visitor") and not request.url.path.endswith("/api/me"):
                 async with few:
                     response = await call_next(request)
             else:

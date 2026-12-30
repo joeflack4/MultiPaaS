@@ -330,8 +330,14 @@ function frame() {
 }
 
 async function start() {
+  const before = me;
   me = null; // Whoever it was, ask anew
-  me = await api('me');
+  try {
+    me = await api('me');
+  } catch (error) {
+    if (!(error instanceof SignedOut)) me = before; // The page that is open goes on working
+    throw error;
+  }
   if (me.factor?.setup) {
     showSetUp();
     return;
