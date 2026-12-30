@@ -1,5 +1,6 @@
 import {
-  DASH, amount, badge, button, card, columnChart, count, duration, empty, h, hideTooltip, icon, input, link, money, pairs, pct, select, shownValue, table, words,
+  BUTTON_ROW, BOX, CALM, CARD, CHECK, CHECKBOX, CHIP, CHIPS, DASH, ERROR, FIELD, FIELD_NAME, FILTERS, FLASH, HINT, INPUT, ITEMS, LABEL, LINE, NARROW, SELECT,
+  amount, badge, btn, button, card, columnChart, count, duration, empty, h, hideTooltip, icon, input, link, money, pairs, pct, select, shownValue, table, words,
 } from './charts.js';
 import { reviewBanner, reviewsPage } from './reviews.js';
 
@@ -25,7 +26,7 @@ const notify = (words, warns = false) => { flash = words; flashWarns = warns; an
 function errorAt(node, message) {
   const holder = node.closest('.actions, form') || node.parentElement;
   holder.parentElement.querySelectorAll(':scope > .error').forEach((old) => old.remove());
-  holder.after(h('p', { class: 'error', role: 'alert' }, icon('bad'), message));
+  holder.after(h('p', { class: ERROR, role: 'alert' }, icon('bad'), message));
 }
 
 async function attempt(node, work) {
@@ -39,10 +40,10 @@ async function attempt(node, work) {
   }
 }
 
-function confirmButton(label, question, work, className = '', key = undefined) {
+function confirmButton(label, question, work, tone = 'plain', key = undefined, more = '') {
   let armed = 0;
   let timer = null;
-  const node = h('button', { type: 'button', class: className, key }, label);
+  const node = h('button', { type: 'button', class: `${btn(tone)} ${more}`, key }, label);
   const disarm = () => {
     armed = 0;
     clearTimeout(timer);
@@ -68,14 +69,15 @@ function confirmButton(label, question, work, className = '', key = undefined) {
 }
 
 function form(fields, submitWords, work, props) {
-  const submit = h('button', { type: 'submit', class: 'primary' }, submitWords);
+  const submit = h('button', { type: 'submit', class: btn('primary') }, submitWords);
   return h('form', {
     ...props,
+    class: `[&>label]:mb-2.5 [&>p]:mb-2.5 ${props?.class || ''}`,
     onsubmit: (event) => {
       event.preventDefault();
       attempt(submit, () => work(event.target));
     },
-  }, fields, h('div', { class: 'actions' }, submit));
+  }, fields, h('div', { class: BUTTON_ROW }, submit));
 }
 
 // ---- Words and numbers
@@ -249,7 +251,7 @@ async function render({ quiet = false } = {}) {
       main.querySelector('.stale')?.removeAttribute('hidden');
       return;
     }
-    view = ['Something went wrong', h('p', { class: 'error', role: 'alert' }, icon('bad'), error.message), button('Try again', () => render())];
+    view = ['Something went wrong', h('p', { class: ERROR, role: 'alert' }, icon('bad'), error.message), button('Try again', () => render(), { class: `${btn()} mt-2.5` })];
   }
   if (own !== generation || !me) return;
   put(view, moved);
@@ -262,7 +264,7 @@ function put([title, ...content], moved) {
   const key = active?.dataset.key;
   hideTooltip();
   const head = h('h1', { tabindex: -1 }, title);
-  const notice = flash ? h('p', { class: flashWarns ? 'flash warns' : 'flash', role: 'status' }, icon(flashWarns ? 'warning' : 'good'), flash) : null;
+  const notice = flash ? h('p', { class: `${FLASH} ${flashWarns ? 'border-warn-mark' : 'border-good'}`, role: 'status' }, icon(flashWarns ? 'warning' : 'good'), flash) : null;
   const reminder = address().page === 'reviews' ? null : reviewBanner(me.review); // That page says it itself
   main.replaceChildren(...[reminder, head, notice, ...content].flat(Infinity).filter(Boolean));
   main.classList.remove('loading');
@@ -318,7 +320,7 @@ async function freshBell() {
   } catch { /* It keeps the last number. The page itself says if the service can't be reached */ }
 }
 
-const signOutButton = (className) => button('Sign out', (event) => attempt(event.target, async () => {
+const signOutButton = (classes) => button('Sign out', (event) => attempt(event.target, async () => {
   await api('sign-out', {});
   history.replaceState(null, '', location.pathname);
   flash = null;
@@ -326,26 +328,36 @@ const signOutButton = (className) => button('Sign out', (event) => attempt(event
   entrance('Signed out'); // Nothing of theirs stays on the screen, whatever happens next
   if ((await hello.catch(() => ({}))).visitors) await start().catch(() => showSignIn()); // Back to looking around
   else showSignIn();
-}), { class: className });
+}), { class: classes });
+
+// A line of the list of pages, and of one's own menu
+const NAV_ITEM = 'flex items-center min-h-[42px] py-1.5 px-2.5 rounded-lg text-text no-underline';
+const NAV_PAGE = `${NAV_ITEM} gap-2.5 hover:bg-wash aria-[current]:bg-wash aria-[current]:font-bold aria-[current]:shadow-[inset_3px_0_0_var(--color-accent)] [&_.icon]:size-[18px] [&_.icon]:basis-[18px] [&_.icon]:stroke-[1.5] [&_.icon]:text-soft aria-[current]:[&_.icon]:text-accent`;
 
 function frame() {
-  const side = h('header', { class: 'side' });
-  const toggle = button('Menu', () => toggle.setAttribute('aria-expanded', String(side.classList.toggle('open'))), { class: 'menu-button', 'aria-expanded': 'false', 'aria-controls': 'nav' });
-  const own = h('details', { class: 'own' },
-    h('summary', {}, h('span', {}, person(me.name)), h('small', {}, words(me.role))),
-    h('div', {}, elsewhere(me.name) ? null : link('#/password', 'Change password'), me.factor ? link('#/factor', 'Second factor') : null, signOutButton()));
+  const side = h('header', { class: 'side group/side bg-surface border-b border-line lg:sticky lg:top-0 lg:flex-[0_0_220px] lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r' });
+  const toggle = button('Menu', () => toggle.setAttribute('aria-expanded', String(side.classList.toggle('open'))), { class: `menu-button ${btn()} lg:hidden`, 'aria-expanded': 'false', 'aria-controls': 'nav' });
+  const own = h('details', { class: 'own group/own mt-2.5 border-t border-line pt-1.5' },
+    h('summary', { class: `${NAV_ITEM} gap-2 font-semibold after:content-['▾'] after:ml-auto group-open/own:after:content-['▴']` },
+      h('span', {}, person(me.name)), h('small', { class: 'inline font-normal' }, words(me.role))),
+    h('div', {}, elsewhere(me.name) ? null : link('#/password', 'Change password', { class: `${NAV_ITEM} hover:bg-wash` }), me.factor ? link('#/factor', 'Second factor', { class: `${NAV_ITEM} hover:bg-wash` }) : null,
+      signOutButton(`${NAV_ITEM} w-full justify-start border-0 bg-transparent cursor-pointer disabled:opacity-55 disabled:cursor-wait`)));
   side.append(
-    h('div', { class: 'brand' }, h('p', {}, h('strong', {}, 'MultiPaaS'), h('small', {}, me.client)), toggle),
-    h('div', { class: 'fold', id: 'nav' },
-      h('nav', { 'aria-label': 'Pages' }, h('ul', {}, PAGES.filter(([page, , right]) => (!right || can(right)) && (page !== 'reviews' || me.review !== undefined)).map(([page, name]) => h('li', {}, link(`#/${page}`, [icon(page || 'overview'), name], { 'data-page': page }))))),
+    h('div', { class: 'flex items-center justify-between gap-3 py-2 px-4 lg:py-4 lg:px-[18px]' }, h('p', { class: 'm-0 leading-[1.25]' }, h('strong', {}, 'MultiPaaS'), h('small', {}, me.client)), toggle),
+    h('div', { class: 'hidden pt-0 px-2 pb-2.5 group-[.open]/side:block lg:block', id: 'nav' },
+      h('nav', { 'aria-label': 'Pages' }, h('ul', { class: 'list-none m-0 p-0' }, PAGES.filter(([page, , right]) => (!right || can(right)) && (page !== 'reviews' || me.review !== undefined))
+        .map(([page, name]) => h('li', {}, link(`#/${page}`, [icon(page || 'overview'), name], { 'data-page': page, class: NAV_PAGE }))))),
       me.visitor ? null : own));
-  main = h('main', { id: 'main' });
-  const top = h('div', { class: 'top' },
-    link('#/waiting', [icon('bell'), h('span', { class: 'number', 'aria-hidden': 'true', hidden: true })], { class: 'bell', 'aria-label': 'Reviews needed', title: 'Reviews needed' }),
-    h('span', { class: 'who' }, person(me.name)),
-    me.visitor ? link('#/sign-in', 'Sign in', { class: 'button primary' }) : null);
+  main = h('main', { id: 'main', class: 'w-full max-w-[1120px] min-w-0 pt-5 px-4 pb-[60px] lg:my-0 lg:mx-auto lg:pt-7 lg:px-8 lg:pb-20 [&.loading>:not(h1)]:opacity-65' });
+  const top = h('div', { class: 'flex items-center justify-end gap-3 pt-2.5 px-4 lg:pt-3.5 lg:px-6' },
+    link('#/waiting', [icon('bell'), h('span', { class: 'number absolute -top-[7px] -right-[7px] min-w-5 h-5 py-0 px-[5px] rounded-full bg-badge text-[#ffffff] text-[0.75rem] font-bold leading-5 text-center', 'aria-hidden': 'true', hidden: true })], {
+      class: 'bell relative inline-flex items-center justify-center flex-[0_0_40px] h-10 border border-line rounded-lg bg-surface text-text hover:border-text [&_.icon]:size-5 [&_.icon]:basis-5 [&_.icon]:stroke-[1.5]', 'aria-label': 'Reviews needed', title: 'Reviews needed',
+    }),
+    h('span', { class: 'text-soft font-semibold min-w-0 overflow-hidden text-ellipsis whitespace-nowrap' }, person(me.name)),
+    me.visitor ? link('#/sign-in', 'Sign in', { class: btn('primary') }) : null);
   const skip = (event) => { event.preventDefault(); main.querySelector('h1')?.focus(); };
-  app.replaceChildren(h('a', { class: 'skip', href: '#main', onclick: skip }, 'Skip to the page'), h('div', { class: 'shell' }, side, h('div', { class: 'body' }, top, main)));
+  app.replaceChildren(h('a', { class: 'absolute -left-[9999px] focus:left-2 focus:top-2 focus:z-5 focus:bg-surface focus:p-2.5', href: '#main', onclick: skip }, 'Skip to the page'),
+    h('div', { class: 'flex flex-col lg:flex-row lg:items-start' }, side, h('div', { class: 'min-w-0 lg:flex-1' }, top, main)));
 }
 
 async function start() {
@@ -376,7 +388,8 @@ function entrance(title, ...content) {
   generation++;
   hideTooltip();
   const head = h('h1', { tabindex: -1 }, title);
-  app.replaceChildren(h('main', { class: 'entrance' }, h('p', { class: 'wordmark' }, 'MultiPaaS'), card(head, ...content)));
+  app.replaceChildren(h('main', { class: 'entrance max-w-[420px] my-0 mx-auto py-10 px-4 [&_.primary]:w-full [&_form_.actions>*]:flex-1' },
+    h('p', { class: 'font-bold text-center text-soft' }, 'MultiPaaS'), card(head, ...content)));
   document.title = `${title} - MultiPaaS`;
 }
 
@@ -393,7 +406,7 @@ const COMPANY_SAYS = {
 
 function companyWays({ name, ways }) {
   const kinds = { oidc: 'OpenID Connect', saml: 'SAML' };
-  return h('div', { class: 'ways' }, ways.map((way) => button(ways.length > 1 ? `Sign in with ${name} (${kinds[way]})` : `Sign in with ${name}`, (event) => attempt(event.target, async () => {
+  return h('div', { class: 'ways grid gap-2.5 my-3.5' }, ways.map((way) => button(ways.length > 1 ? `Sign in with ${name} (${kinds[way]})` : `Sign in with ${name}`, (event) => attempt(event.target, async () => {
     const slow = setTimeout(() => { event.target.textContent = `Waiting for ${name}\u2026`; announce(`Waiting for ${name}`); }, 1500);
     const label = event.target.textContent;
     try {
@@ -405,7 +418,7 @@ function companyWays({ name, ways }) {
       clearTimeout(slow);
     }
     await new Promise((done) => { setTimeout(done, 5000); }); // The page is about to go. Nobody should press twice
-  }), { class: 'primary' })));
+  }), { class: btn('primary') })));
 }
 
 // The company's part comes first, where there is one. A word after #company= says why somebody came back without being let in
@@ -414,13 +427,13 @@ async function showSignIn(why = '') {
   showPassword();
   const { company, visitors } = await hello.catch(() => ({}));
   const box = app.querySelector('.sign-in');
-  if (visitors && box) app.querySelector('.entrance').append(h('p', { class: 'back' }, button('Look around without signing in', (event) => attempt(event.target, lookAround), { class: 'quiet' })));
+  if (visitors && box) app.querySelector('.entrance').append(h('p', { class: 'text-center' }, button('Look around without signing in', (event) => attempt(event.target, lookAround), { class: btn('quiet') })));
   if (!company || !box) return;
   const says = COMPANY_SAYS[why];
   if (why === 'no-group' || why === 'off') signedOut = true; // So that somebody else can try, or the same person with another account
-  const own = h('details', { class: 'own-password', open: false }, h('summary', {}, company.only_owners ? 'Owners: sign in with a password' : 'Sign in with a password'));
+  const own = h('details', { class: 'border-t border-line pt-1.5 [&_.primary]:bg-transparent [&_.primary]:text-text [&_.primary]:border-line [&_.primary:hover]:border-text', open: false }, h('summary', {}, company.only_owners ? 'Owners: sign in with a password' : 'Sign in with a password'));
   const hint = box.nextElementSibling;
-  box.before(...[says ? h('p', { class: 'error', role: 'alert' }, icon('bad'), says(company.name)) : null, companyWays(company), own].filter(Boolean));
+  box.before(...[says ? h('p', { class: ERROR, role: 'alert' }, icon('bad'), says(company.name)) : null, companyWays(company), own].filter(Boolean));
   own.append(box, hint);
   app.querySelector('.ways button').focus();
 }
@@ -436,7 +449,7 @@ function showPassword() {
     input('Password', { name: 'password', type: 'password', autocomplete: 'current-password', required: true, maxlength: 200 }),
   ], 'Sign in', async (node) => {
     await signedIn(await api('sign-in', { name: node.elements.name.value.trim(), password: node.elements.password.value }));
-  }, { class: 'sign-in' }), h('p', { class: 'hint' }, 'Forgot your password? Ask an owner for a new invitation.'));
+  }, { class: 'sign-in' }), h('p', { class: HINT }, 'Forgot your password? Ask an owner for a new invitation.'));
   app.querySelector('input').focus();
 }
 
@@ -444,7 +457,7 @@ function newPasswordFields() {
   return [
     input('New password', { name: 'password', type: 'password', autocomplete: 'new-password', required: true, minlength: 12, maxlength: 200 }),
     input('The same once more', { name: 'again', type: 'password', autocomplete: 'new-password', required: true, maxlength: 200 }),
-    h('p', { class: 'hint' }, '12 characters or more. A few unrelated words work well.'),
+    h('p', { class: HINT }, '12 characters or more. A few unrelated words work well.'),
   ];
 }
 
@@ -459,7 +472,7 @@ function showJoin(invite) {
     const answer = await api('join', { invite, password: chosen(node) });
     history.replaceState(null, '', `${location.pathname}#/`);
     await signedIn(answer);
-  }, { class: 'join' }), h('p', {}, button('I already have a password', () => { app.replaceChildren(); showSignIn(); }, { class: 'quiet' })));
+  }, { class: 'join' }), h('p', {}, button('I already have a password', () => { app.replaceChildren(); showSignIn(); }, { class: btn('quiet') })));
   app.querySelector('input').focus();
 }
 
@@ -481,12 +494,12 @@ const passwordInput = (label) => input(label, { name: 'password', type: 'passwor
 function showCode() {
   entrance('Enter your code', form([
     codeInput('Code'),
-    h('p', { class: 'hint' }, 'The 6 digits from your authenticator app. Without your phone, one of your recovery codes.'),
+    h('p', { class: HINT }, 'The 6 digits from your authenticator app. Without your phone, one of your recovery codes.'),
   ], 'Sign in', async (node) => {
     const { missed } = await api('sign-in/code', { code: node.elements.code.value });
     if (missed) notify(`${count(missed, 'wrong code')} since your last sign-in. If that wasn\u2019t you, somebody has your password: change it.`, true);
     await signedIn({});
-  }), h('p', {}, button('Start again', () => { app.replaceChildren(); showSignIn(); }, { class: 'quiet' })));
+  }), h('p', {}, button('Start again', () => { app.replaceChildren(); showSignIn(); }, { class: btn('quiet') })));
   app.querySelector('input').focus();
 }
 
@@ -496,8 +509,8 @@ function recoveryCodes(codes, done) {
   queueMicrotask(() => head.focus());
   return [head,
     h('p', {}, 'Each works once, in place of a code from your app. Keep them somewhere safe, apart from your phone. They are shown only now.'),
-    h('ul', { class: 'codes' }, codes.map((one) => h('li', {}, h('code', {}, one)))),
-    h('div', { class: 'actions' }, button('Copy the codes', async (event) => {
+    h('ul', { class: 'list-none p-0 grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-y-1 gap-x-4' }, codes.map((one) => h('li', {}, h('code', { class: 'whitespace-nowrap' }, one)))),
+    h('div', { class: BUTTON_ROW }, button('Copy the codes', async (event) => {
       try {
         await navigator.clipboard.writeText(codes.join('\n'));
         event.target.textContent = 'Copied';
@@ -505,7 +518,7 @@ function recoveryCodes(codes, done) {
       } catch {
         errorAt(event.target, 'Copying didn\u2019t work. Write them down');
       }
-    }), button('I saved them', (event) => attempt(event.target, done), { class: 'primary' }))];
+    }), button('I saved them', (event) => attempt(event.target, done), { class: btn('primary') }))];
 }
 
 // The password, then the key for the app and a first code from it, then the recovery codes
@@ -515,8 +528,8 @@ function setUpSteps(done) {
     const { secret, link: address } = await api('factor/setup', { password: first.elements.password.value });
     box.replaceChildren(
       h('p', {}, '1. In your authenticator app, add an account, and type this key. It\u2019s for a code that changes with time.'),
-      h('p', { class: 'secret' }, h('code', {}, secret.match(/.{1,4}/g).join(' '))),
-      h('p', {}, h('a', { href: address, class: 'chip' }, 'Or open it in an app on this device')),
+      h('p', {}, h('code', { class: 'text-[1.1rem] font-semibold wrap-anywhere' }, secret.match(/.{1,4}/g).join(' '))),
+      h('p', {}, h('a', { href: address, class: CHIP }, 'Or open it in an app on this device')),
       h('p', {}, '2. Type the code that your app shows.'),
       form([codeInput('Code')], 'Turn it on', async (second) => {
         const { codes } = await api('factor/confirm', { code: second.elements.code.value });
@@ -534,7 +547,7 @@ function showSetUp() {
     setUpSteps(async () => {
       await start();
       app.querySelector('main h1')?.focus();
-    }), h('p', {}, signOutButton('quiet')));
+    }), h('p', {}, signOutButton(btn('quiet'))));
   app.querySelector('input').focus();
 }
 
@@ -553,15 +566,15 @@ async function factorPage() {
   const renew = card(h('h2', {}, 'New recovery codes'), h('p', {}, 'The old ones stop working.'), form(proof(), 'Make new codes', async (node) => {
     const { codes } = await api('factor/codes', given(node));
     renew.replaceChildren(...recoveryCodes(codes, async () => render({ quiet: true })));
-  }, { class: 'narrow' }));
+  }, { class: NARROW }));
   return ['Second factor',
-    h('p', { class: 'card calm' }, badge('good', 'good', 'On'), count(me.factor.left, 'recovery code'), ' left'),
+    h('p', { class: `${CARD} ${CALM}` }, badge('good', 'good', 'On'), count(me.factor.left, 'recovery code'), ' left'),
     renew,
     card(h('h2', {}, 'Remove it'), h('p', {}, 'To move to another phone, remove it here, then set it up again.'), form(proof(), 'Remove the second factor', async (node) => {
       await api('factor/remove', given(node));
       notify('Your second factor was removed.');
       await start();
-    }, { class: 'narrow' }))];
+    }, { class: NARROW }))];
 }
 
 // ---- Shared by several pages
@@ -580,7 +593,7 @@ function asked(query, names) {
 function filterRow(query, report, agents) {
   const builds = report.changes.filter((one) => !query.get('agent') || one.agent === query.get('agent'));
   const seen = [...new Map(builds.map((one) => [one.build, one])).values()];
-  return h('div', { class: 'filters' },
+  return h('div', { class: FILTERS },
     daysSelect(query),
     agentSelect(query, agents.agents.map((one) => one.agent)),
     select('Build', 'build', [['', 'All builds'], ...seen.map((one) => [one.build, `${one.agent}, version ${one.version} (${short(one.build)})`])], query.get('build') || '', (event) => go({ build: event.target.value })));
@@ -608,11 +621,16 @@ function changedParts(changes) {
 
 // ---- Overview
 
+const FIGURE_TITLE = 'm-0 text-[0.92rem] font-semibold text-soft';
+const FIGURE_VALUE = 'text-[1.9rem] font-[650] leading-[1.2] my-1.5';
+const FIGURE_WORDS = 'text-[1.15rem] font-[650] leading-[1.2] my-1.5';
+const FIGURE_LINE = 'text-[0.9rem] text-soft';
+
 function figure(title, href, value, lines, verdict) {
-  return h('li', { class: 'figure card' },
-    h('h2', {}, href ? link(href, title) : title),
-    h('p', { class: 'value' }, value),
-    lines.filter(Boolean).map((line) => h('p', {}, line)),
+  return h('li', { class: `${BOX} p-4 m-0` },
+    h('h2', { class: FIGURE_TITLE }, href ? link(href, title, { class: 'flex items-center min-h-10 -my-2.5' }) : title),
+    h('p', { class: FIGURE_VALUE }, value),
+    lines.filter(Boolean).map((line) => h('p', { class: FIGURE_LINE }, line)),
     verdict);
 }
 
@@ -621,22 +639,23 @@ function costFigure(report) {
   const spent = has(report.usd_today);
   const used = today ? today.value : null;
   const parts = [
-    spent || today ? h('div', {}, h('h2', {}, spent ? 'Cost today' : 'Used of today\u2019s limit'), h('p', { class: 'value' }, spent ? money(report.usd_today) : pct(used)),
-      today ? [spent ? h('p', {}, `of a limit of ${money(report.usd_limit)}: ${pct(used)}`) : null,
+    spent || today ? h('div', {}, h('h2', { class: FIGURE_TITLE }, spent ? 'Cost today' : 'Used of today\u2019s limit'), h('p', { class: FIGURE_VALUE }, spent ? money(report.usd_today) : pct(used)),
+      today ? [spent ? h('p', { class: FIGURE_LINE }, `of a limit of ${money(report.usd_limit)}: ${pct(used)}`) : null,
         h('progress', { max: 1, value: Math.min(1, used || 0), 'aria-label': 'Used of today\u2019s limit' }),
         used === null ? null : verdictBadge(used <= 0.5 ? 'good' : used <= 0.8 ? 'ok' : 'bad')] : null) : null,
-    cost ? h('div', {}, h('h2', {}, 'Cost for each confirmed result'),
-      cost.value === null ? h('p', { class: 'value words' }, noneConfirmed(all?.value)) : [h('p', { class: 'value' }, money(cost.value)),
-        h('p', {}, `${count(cost.n, 'confirmed result')} in the chosen days`), verdictBadge(cost.verdict)]) : null,
+    cost ? h('div', {}, h('h2', { class: FIGURE_TITLE }, 'Cost for each confirmed result'),
+      cost.value === null ? h('p', { class: FIGURE_WORDS }, noneConfirmed(all?.value)) : [h('p', { class: FIGURE_VALUE }, money(cost.value)),
+        h('p', { class: FIGURE_LINE }, `${count(cost.n, 'confirmed result')} in the chosen days`), verdictBadge(cost.verdict)]) : null,
   ].filter(Boolean);
-  return parts.length ? h('li', { class: `figure card${parts.length > 1 ? ' wide' : ''}` }, parts.length > 1 ? h('div', { class: 'split' }, parts) : parts) : null;
+  const split = 'grid grid-cols-2 gap-4 max-sm:grid-cols-1 [&>div+div]:border-l [&>div+div]:border-line [&>div+div]:pl-4 max-sm:[&>div+div]:border-l-0 max-sm:[&>div+div]:border-t max-sm:[&>div+div]:pt-3 max-sm:[&>div+div]:pl-0';
+  return parts.length ? h('li', { class: `${BOX} p-4 m-0${parts.length > 1 ? ' col-span-full' : ''}` }, parts.length > 1 ? h('div', { class: split }, parts) : parts) : null;
 }
 
 function figures(report) {
   const { values, budget } = report;
   const { coverage, refused_claims: claims } = values;
   const waits = values.waiting.value;
-  return h('ul', { class: 'figures' },
+  return h('ul', { class: 'list-none m-0 p-0 grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-3' },
     figure('Reviews needed', '#/waiting', String(waits), [waits ? `Longest wait: ${duration(Math.round(values.oldest_wait.value))}` : 'Nobody waits'],
       waits ? verdictBadge(values.oldest_wait.verdict) : verdictBadge('good')),
     figure('Done and confirmed', null, pct(values.confirmed.value),
@@ -652,12 +671,12 @@ function figures(report) {
 function alertBox(alert) {
   const urgent = alert.level === 'critical';
   const runs = alert.runs.slice(0, 6);
-  return h('li', { class: `alert ${alert.level}` },
-    h('p', { class: 'alert-head' }, badge(urgent ? 'bad' : 'warn', urgent ? 'critical' : 'warning', urgent ? 'Urgent' : 'Warning'), h('strong', {}, alert.title)),
+  return h('li', { class: `bg-surface border border-line border-l-[6px] ${urgent ? 'border-l-bad-mark' : 'border-l-warn-mark'} rounded-xl py-3 px-4 my-2.5 mx-0` },
+    h('p', { class: CHIPS.replace('gap-2', 'gap-2.5') }, badge(urgent ? 'bad' : 'warn', urgent ? 'critical' : 'warning', urgent ? 'Urgent' : 'Warning'), h('strong', {}, alert.title)),
     h('p', {}, alert.says),
-    h('p', {}, h('span', { class: 'label' }, 'What to do: '), alert.act),
-    alert.id === 'waiting' ? h('p', {}, link('#/waiting', 'See the reviews needed', { class: 'chip' }))
-      : runs.length ? h('p', { class: 'chips' }, runs.map((id) => link(`#/runs/${id}`, `Run ${short(id)}`, { class: 'chip' })),
+    h('p', {}, h('span', { class: LABEL }, 'What to do: '), alert.act),
+    alert.id === 'waiting' ? h('p', {}, link('#/waiting', 'See the reviews needed', { class: CHIP }))
+      : runs.length ? h('p', { class: CHIPS }, runs.map((id) => link(`#/runs/${id}`, `Run ${short(id)}`, { class: CHIP })),
         alert.runs.length > runs.length ? h('span', {}, `and ${alert.runs.length - runs.length} more`) : null) : null);
 }
 
@@ -683,7 +702,7 @@ function charts(report) {
       series: ENDED.map((end) => ({ key: end, label: ENDINGS[end][0], color: COLORS[end] })), format: (n) => String(n), tick: (n) => String(n), whole: true,
     }),
     report.daily.some((day) => has(day.usd)) ? columnChart({ id: 'cost', label: 'Costs', rows: rows((day) => ({ usd: day.usd })), series: [{ key: 'usd', label: 'Cost', color: 's1' }], format: money, tick: money }) : null,
-    h('p', { class: 'hint' }, 'Days are counted in universal time (UTC).'),
+    h('p', { class: HINT }, 'Days are counted in universal time (UTC).'),
   ];
 }
 
@@ -694,17 +713,17 @@ async function overview(query) {
     [report, agents] = await loadReport(query);
   } catch (error) {
     if (error instanceof SignedOut) throw error;
-    return ['Overview', h('div', { class: 'error', role: 'alert' }, icon('critical'), h('div', {}, h('strong', {}, 'The numbers couldn\u2019t be loaded'), h('p', {}, error.message))),
-      button('Try again', () => render())];
+    return ['Overview', h('div', { class: ERROR, role: 'alert' }, icon('critical'), h('div', {}, h('strong', {}, 'The numbers couldn\u2019t be loaded'), h('p', {}, error.message))),
+      button('Try again', () => render(), { class: `${btn()} mt-2.5` })];
   }
   const at = new Date(report.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return ['Overview',
-    h('p', { class: 'hint as-of' }, `As of ${at}`, h('span', { class: 'stale', hidden: true }, '. Newer numbers couldn\u2019t be loaded')),
-    h('section', { 'aria-label': 'Alerts' }, report.alerts.length ? h('ul', { class: 'alerts' }, report.alerts.map(alertBox))
-      : h('p', { class: 'calm card' }, badge('good', 'good', 'All calm'), 'Nothing needs you now')),
+    h('p', { class: `${HINT} -mt-3! mb-3!` }, `As of ${at}`, h('span', { class: 'stale', hidden: true }, '. Newer numbers couldn\u2019t be loaded')),
+    h('section', { 'aria-label': 'Alerts' }, report.alerts.length ? h('ul', { class: 'list-none m-0 p-0' }, report.alerts.map(alertBox))
+      : h('p', { class: `${CALM} ${CARD}` }, badge('good', 'good', 'All calm'), 'Nothing needs you now')),
     filterRow(query, report, agents),
-    report.cut_off ? h('p', { class: 'hint' }, 'There are too many runs for one report. Choose fewer days.') : null,
-    report.runs ? null : h('p', { class: 'none card' }, 'No runs ended in this time.'),
+    report.cut_off ? h('p', { class: HINT }, 'There are too many runs for one report. Choose fewer days.') : null,
+    report.runs ? null : h('p', { class: `${CARD} font-semibold border-dashed` }, 'No runs ended in this time.'),
     figures(report),
     report.runs ? charts(report) : null];
 }
@@ -714,10 +733,13 @@ async function overview(query) {
 function metricRow(metric, value, spent) {
   const none = metric.id === 'cost_confirmed' && value.value === null;
   const slow = ['model_time', 'run_time'].includes(metric.id) && value.value !== null;
-  return h('details', { class: 'metric', key: `metric-${metric.id}` },
-    h('summary', {}, h('span', { class: 'metric-title' }, metric.title), h('strong', {}, none ? noneConfirmed(spent) : amount(value.value, metric.unit)),
-      h('span', { class: 'metric-verdict' }, verdictBadge(value.verdict)), h('small', {}, slow ? slowNote(value.n) : range(value) || '')),
-    pairs([['Question', metric.question], ['How it\u2019s worked out', slow && value.n < 20 ? 'With fewer than 20 cases, the slowest one' : metric.how], ['Good enough', goodEnough(metric)], ['What to do when it isn\u2019t', metric.act]]));
+  // One line on a wide screen, two on a narrow one, with the mark that opens it in front
+  const head = `grid grid-cols-[1fr_auto] gap-y-0.5 gap-x-3 items-center list-none relative pl-5 md:grid-cols-[minmax(180px,1.4fr)_90px_170px_1.2fr] [&::-webkit-details-marker]:hidden before:content-['▸'] before:absolute before:left-0 before:top-2 before:text-soft group-open:before:content-['▾']`;
+  return h('details', { class: 'metric group [&+.metric]:border-t [&+.metric]:border-line', key: `metric-${metric.id}` },
+    h('summary', { class: head }, h('span', {}, metric.title), h('strong', { class: 'text-right md:text-left' }, none ? noneConfirmed(spent) : amount(value.value, metric.unit)),
+      h('span', { class: 'text-right col-start-2 md:col-auto md:text-left' }, verdictBadge(value.verdict)),
+      h('small', { class: 'col-start-1 row-start-2 md:col-auto md:row-auto' }, slow ? slowNote(value.n) : range(value) || '')),
+    pairs([['Question', metric.question], ['How it\u2019s worked out', slow && value.n < 20 ? 'With fewer than 20 cases, the slowest one' : metric.how], ['Good enough', goodEnough(metric)], ['What to do when it isn\u2019t', metric.act]], 'pt-0 pr-0 pb-2 pl-5'));
 }
 
 const rateCell = (one) => (one.n ? [pct(one.value), h('small', {}, range(one))] : DASH);
@@ -746,9 +768,9 @@ function reportTables(report, titles) {
       duration(fromMs(row.ms_p50)), slowCell(fromMs(row.ms_p95), row.calls), only(row.in, () => `${row.in.toLocaleString('en')} in, ${row.out.toLocaleString('en')} out`), only(row.usd, money)))) : null,
     part('Tools', ['Tool', 'Agent', 'Uses', 'How uses ended', 'Typical time', 'Slow uses'], tables.tools.map((row) => [
       titles.get(`${row.agent}/${row.tool}`) || row.tool, row.agent, String(row.uses),
-      Object.entries(row.ends).sort((a, b) => b[1] - a[1]).map(([end, n]) => h('span', { class: 'line' }, `${n} ${USE_ENDS[end] || words(end)}`)),
+      Object.entries(row.ends).sort((a, b) => b[1] - a[1]).map(([end, n]) => h('span', { class: LINE }, `${n} ${USE_ENDS[end] || words(end)}`)),
       duration(fromMs(row.ms_p50)), slowCell(fromMs(row.ms_p95), row.uses)])),
-    part('Failure causes', ['Reason', 'Runs'], tables.reasons.map((row) => [link(`#/runs?days=${report.days}&why=${row.why}`, WHY[row.why] || words(row.why), { class: 'chip' }), String(row.runs)])),
+    part('Failure causes', ['Reason', 'Runs'], tables.reasons.map((row) => [link(`#/runs?days=${report.days}&why=${row.why}`, WHY[row.why] || words(row.why), { class: CHIP }), String(row.runs)])),
   ];
 }
 
@@ -757,32 +779,35 @@ async function metrics(query) {
   catalog = found;
   const groups = Object.entries(catalog.groups).map(([group, title]) => {
     const own = Object.values(catalog.metrics).filter((metric) => metric.group === group && report.values[metric.id]);
-    return own.length ? [h('h2', {}, title), h('p', { class: 'hint about' }, catalog.answers[group]), h('div', { class: 'card list' }, own.map((metric) => metricRow(metric, report.values[metric.id], report.values.cost?.value)))] : null;
+    return own.length ? [h('h2', {}, title), h('p', { class: `${HINT} -mt-1.5! mb-2.5!` }, catalog.answers[group]), h('div', { class: `${BOX} py-1 px-4 my-3` }, own.map((metric) => metricRow(metric, report.values[metric.id], report.values.cost?.value)))] : null;
   });
-  return ['Metrics', filterRow(query, report, agents), h('p', { class: 'hint' }, `${count(report.runs, 'run')} ended in the chosen days. Open a metric to see what it means.`),
+  return ['Metrics', filterRow(query, report, agents), h('p', { class: HINT }, `${count(report.runs, 'run')} ended in the chosen days. Open a metric to see what it means.`),
     groups, reportTables(report, toolTitles(agents)),
-    h('details', { class: 'card', key: 'left-out' }, h('summary', {}, 'Exclusions'), h('p', { class: 'hint' }, 'What we left out, and why.'), pairs(catalog.left_out))];
+    h('details', { class: CARD, key: 'left-out' }, h('summary', {}, 'Exclusions'), h('p', { class: HINT }, 'What we left out, and why.'), pairs(catalog.left_out))];
 }
 
 // ---- Reviews needed: runs that wait for a decision, and finished ones to rate
 
 function evidenceList(evidence) {
   if (!evidence?.length) return null;
-  return [h('h3', {}, 'Evidence'), h('ul', { class: 'evidence' }, evidence.map((one) => h('li', {},
-    badge(one.ok ? 'good' : 'bad', one.ok ? 'good' : 'refused', one.ok ? 'Yes' : 'No'), h('div', {}, h('p', {}, one.check), h('small', {}, one.detail)))))];
+  return [h('h3', {}, 'Evidence'), h('ul', { class: ITEMS }, evidence.map((one) => h('li', { class: 'flex gap-2.5 items-start my-2 mx-0' },
+    badge(one.ok ? 'good' : 'bad', one.ok ? 'good' : 'refused', one.ok ? 'Yes' : 'No'), h('div', {}, h('p', { class: 'm-0' }, one.check), h('small', {}, one.detail)))))];
 }
+
+const BIG = 'min-h-[52px]! min-w-[150px] flex-[1_1_150px] text-[1.05rem]';
 
 async function askedBox(id, titles) {
   const run = await api(`runs/${id}`);
   const asking = run.approval;
-  if (!asking) return h('div', { class: 'asked' }, h('p', {}, 'This run doesn\u2019t wait any more. ', link(`#/runs/${id}`, 'Open the run', { class: 'chip' })));
+  const ASKED = 'border-t border-line mt-3.5 pt-1';
+  if (!asking) return h('div', { class: ASKED }, h('p', {}, 'This run doesn\u2019t wait any more. ', link(`#/runs/${id}`, 'Open the run', { class: CHIP })));
   const decide = (approve) => async () => {
     await api(`runs/${id}/decision`, { approval_id: asking.id, approve });
     notify(approve ? `Approved: ${asking.title}. The run goes on.` : `Refused: ${asking.title}. The run goes on without it.`);
     openedRun = null;
     go({ open: '' });
   };
-  return h('div', { class: 'asked' },
+  return h('div', { class: ASKED },
     run.text ? [
       run.message ? [h('h3', {}, 'What was asked'), h('blockquote', {}, run.message)] : null,
       h('h3', {}, `The agent wants to: ${asking.title}`),
@@ -790,12 +815,12 @@ async function askedBox(id, titles) {
       evidenceList(asking.evidence),
     ] : h('p', {}, me.visitor ? 'Here an operator reads what the agent wants to do and why, and approves or refuses it. A viewer can\u2019t see the details or decide.'
       : 'You can\u2019t read the text of runs, so you can\u2019t see the details or decide. Operators and owners who may read text can. An owner can give you this.'),
-    run.waiting.length ? h('p', { class: 'hint' }, `After this one, the run also asks for: ${run.waiting.map((tool) => titles.get(`${run.agent}/${tool}`) || tool).join(', ')}`) : null,
-    can('decide') ? h('div', { class: 'actions big' },
-      confirmButton('Approve', `Approve \u201c${asking.title}\u201d?`, decide(true), 'primary', `approve-${id}`),
-      confirmButton('Refuse', `Refuse \u201c${asking.title}\u201d?`, decide(false), 'danger', `refuse-${id}`))
+    run.waiting.length ? h('p', { class: HINT }, `After this one, the run also asks for: ${run.waiting.map((tool) => titles.get(`${run.agent}/${tool}`) || tool).join(', ')}`) : null,
+    can('decide') ? h('div', { class: BUTTON_ROW },
+      confirmButton('Approve', `Approve \u201c${asking.title}\u201d?`, decide(true), 'primary', `approve-${id}`, BIG),
+      confirmButton('Refuse', `Refuse \u201c${asking.title}\u201d?`, decide(false), 'danger', `refuse-${id}`, BIG))
       : run.text ? h('p', {}, 'Your role can\u2019t decide. Operators and owners can.') : null,
-    h('p', {}, link(`#/runs/${id}`, 'Open the whole run', { class: 'chip' })));
+    h('p', {}, link(`#/runs/${id}`, 'Open the whole run', { class: CHIP })));
 }
 
 async function waitingList(query, open, titles) {
@@ -808,12 +833,12 @@ async function waitingList(query, open, titles) {
   if (!waiting.length && !now) return empty('Nobody waits for a decision');
   return [
     gone ? card(openedRun.node) : null,
-    h('ul', { class: 'items' }, waiting.map((run) => {
+    h('ul', { class: ITEMS }, waiting.map((run) => {
       const shown = run.id === now;
-      return h('li', { class: 'card' },
+      return h('li', { class: CARD },
         h('h2', {}, titles.get(`${run.agent}/${run.tool}`) || run.tool),
         h('p', {}, `Waiting for ${since(run.since)}, since `, when(run.since)),
-        h('p', { class: 'hint' }, `${run.agent} agent, ${run.org}, run ${short(run.id)}`),
+        h('p', { class: HINT }, `${run.agent} agent, ${run.org}, run ${short(run.id)}`),
         button(shown ? 'Hide' : 'Show what is asked', () => go({ open: shown ? '' : run.id }), { key: `open-${run.id}`, 'aria-expanded': String(shown) }),
         shown ? openedRun.node : null);
     })),
@@ -828,7 +853,7 @@ const REVIEW = {
 const WRONG = [['wrong', 'The result is wrong'], ['incomplete', 'Something is missing'], ['unsafe', 'It did something unsafe'], ['should_have_asked', 'It should have asked a person'], ['tone', 'The tone is wrong'], ['other', 'Something else']];
 
 function ratingControls(id) {
-  const reason = h('select', { key: `why-${id}`, onchange: () => { if (reason.value) reason.dataset.dirty = '1'; else delete reason.dataset.dirty; } },
+  const reason = h('select', { key: `why-${id}`, class: SELECT, onchange: () => { if (reason.value) reason.dataset.dirty = '1'; else delete reason.dataset.dirty; } },
     h('option', { value: '' }, 'Choose a reason'), WRONG.map(([value, name]) => h('option', { value }, name)));
   const send = async (good, why) => {
     await api(`runs/${id}/rating`, { good, why });
@@ -836,9 +861,9 @@ function ratingControls(id) {
     notify(good ? 'Rated as right.' : 'Rated as wrong.');
     await render({ quiet: true });
   };
-  return h('div', { class: 'rating' },
-    h('div', { class: 'actions' }, button('It was right', (event) => attempt(event.target, () => send(true, 'right')), { key: `right-${id}` })),
-    h('div', { class: 'actions' }, h('label', { class: 'field' }, h('span', {}, 'Or wrong, because'), reason),
+  return h('div', {},
+    h('div', { class: BUTTON_ROW }, button('It was right', (event) => attempt(event.target, () => send(true, 'right')), { key: `right-${id}` })),
+    h('div', { class: BUTTON_ROW }, h('label', { class: `${FIELD} flex-[0_1_280px]` }, h('span', { class: FIELD_NAME }, 'Or wrong, because'), reason),
       button('Rate as wrong', (event) => attempt(event.target, async () => {
         if (!reason.value) throw new Error('Choose a reason first');
         await send(false, reason.value);
@@ -847,15 +872,15 @@ function ratingControls(id) {
 
 function reviewList(review) {
   return [
-    h('p', { class: 'hint' }, `Runs of the last 14 days that nobody rated yet. Rated so far: ${review.rated}, of them wrong: ${review.bad}.`),
-    review.runs.length ? h('ul', { class: 'items' }, review.runs.map((run) => h('li', { class: 'card' },
+    h('p', { class: HINT }, `Runs of the last 14 days that nobody rated yet. Rated so far: ${review.rated}, of them wrong: ${review.bad}.`),
+    review.runs.length ? h('ul', { class: ITEMS }, review.runs.map((run) => h('li', { class: CARD },
       h('h2', {}, REVIEW[run.review] || words(run.review)),
       h('p', {}, endingBadge(run.ending), ' ', when(run.ended_at)),
-      h('p', { class: 'hint' }, `${run.agent} agent, ${run.org}`),
-      h('p', {}, link(`#/runs/${run.id}`, `Read run ${short(run.id)}`, { class: 'chip' })),
+      h('p', { class: HINT }, `${run.agent} agent, ${run.org}`),
+      h('p', {}, link(`#/runs/${run.id}`, `Read run ${short(run.id)}`, { class: CHIP })),
       can('rate') ? ratingControls(run.id) : null)))
       : empty('Nothing to rate'),
-    review.more ? h('p', { class: 'hint' }, `${review.more} more come after these.`) : null,
+    review.more ? h('p', { class: HINT }, `${review.more} more come after these.`) : null,
   ];
 }
 
@@ -863,9 +888,10 @@ async function waiting(query) {
   const tab = query.get('tab') === 'review' ? 'review' : 'waiting';
   const [runs, review, agents] = await Promise.all([api('runs?days=1&limit=1'), api('review'), api('agents')]);
   const waits = runs.open.filter((run) => run.status === 'waiting_for_approval').length;
-  const tabLink = (name, href, label) => link(href, label, { 'aria-current': tab === name ? 'page' : null, 'data-key': `tab-${name}` });
+  const TAB = 'flex items-center min-h-11 py-1.5 px-3.5 text-soft no-underline border-b-[3px] border-transparent aria-[current]:text-text aria-[current]:font-bold aria-[current]:border-b-accent';
+  const tabLink = (name, href, label) => link(href, label, { class: TAB, 'aria-current': tab === name ? 'page' : null, 'data-key': `tab-${name}` });
   return ['Reviews needed',
-    h('nav', { class: 'tabs', 'aria-label': 'Lists' }, tabLink('waiting', '#/waiting', `To decide (${waits})`), tabLink('review', '#/waiting?tab=review', `To rate (${review.runs.length + review.more})`)),
+    h('nav', { class: 'flex gap-1 border-b border-line mb-2', 'aria-label': 'Lists' }, tabLink('waiting', '#/waiting', `To decide (${waits})`), tabLink('review', '#/waiting?tab=review', `To rate (${review.runs.length + review.more})`)),
     tab === 'review' ? reviewList(review) : await waitingList(query, runs.open, toolTitles(agents))];
 }
 
@@ -879,16 +905,16 @@ async function runs(query) {
   const [found, agents] = await Promise.all([api(`runs?${params}`), api('agents')]);
   const open = query.get('why') || query.get('ending') ? [] : found.open;
   return ['Runs',
-    h('div', { class: 'filters' },
+    h('div', { class: FILTERS },
       daysSelect(query),
       agentSelect(query, agents.agents.map((one) => one.agent)),
       select('How it ended', 'ending', [['', 'Any way'], ...ENDED.map((end) => [end, ENDINGS[end][0]])], query.get('ending') || '', (event) => go({ ending: event.target.value })),
       select('Reason', 'why', [['', 'Any reason'], ...Object.entries(WHY)], query.get('why') || '', (event) => go({ why: event.target.value }))),
     open.length ? [h('h2', {}, 'Open now'), table('Open runs', ['Run', 'State', 'Agent', 'Company', 'Started'], open.map((run) => [
-      link(`#/runs/${run.id}`, short(run.id), { class: 'chip' }), endingBadge(run.status), run.agent, run.org, when(run.created_at)]))] : null,
+      link(`#/runs/${run.id}`, short(run.id), { class: CHIP }), endingBadge(run.status), run.agent, run.org, when(run.created_at)]))] : null,
     h('h2', {}, days === '1' ? 'Ended today' : `Ended in the last ${days} days`),
     found.ended.length ? table('Ended runs', cells('Run', 'How it ended', 'Ended', 'Agent', 'Company', 'Time', only(found.ended[0].usd, () => 'Cost')), found.ended.map((run) => cells(
-      link(`#/runs/${run.id}`, short(run.id), { class: 'chip' }),
+      link(`#/runs/${run.id}`, short(run.id), { class: CHIP }),
       [endingBadge(run.ending), run.why ? h('small', {}, WHY[run.why] || words(run.why)) : null, run.unknown ? badge('bad', 'critical', 'Change unknown') : null],
       when(run.ended_at), run.agent, run.org, duration(run.work_s), only(run.usd, money)))) : empty('No runs match'),
     found.more ? h('p', {}, most < 200 ? button(`Show more (${found.more} left)`, () => go({ limit: most + 50 }), { key: 'more' }) : `${found.more} more. Choose fewer days or add a filter.`) : null];
@@ -927,12 +953,13 @@ function stepRow(step, titles, agent, wrong) {
     ['Answer of the app', step.app_status],
   ].filter(([, value]) => value !== null && value !== undefined && value !== '');
   const evidence = evidenceList(step.evidence);
-  return h('li', { class: `step${wrong ? ' wrong' : ''}` },
+  const frame = wrong ? 'border-2 border-bad-mark' : 'border border-line';
+  return h('li', { class: `bg-surface ${frame} rounded-xl py-2.5 px-4 my-2 mx-0` },
     wrong ? h('p', {}, badge('bad', 'critical', 'This is where it went wrong')) : null,
-    h('h3', {}, `${step.n}. ${title}`),
-    step.rule ? h('p', { class: 'rule' }, icon(good === false ? (step.kind === 'tool' && !step.refused ? 'warning' : 'refused') : good ? 'good' : 'ok'), h('span', {}, step.rule)) : null,
+    h('h3', { class: 'my-1' }, `${step.n}. ${title}`),
+    step.rule ? h('p', { class: 'flex items-start gap-2' }, icon(good === false ? (step.kind === 'tool' && !step.refused ? 'warning' : 'refused') : good ? 'good' : 'ok', 'mt-[3px]'), h('span', {}, step.rule)) : null,
     HOW_IT_WENT[step.end] ? h('p', {}, HOW_IT_WENT[step.end]) : null,
-    h('p', { class: 'meta' }, when(step.at),
+    h('p', { class: 'flex flex-wrap items-center gap-y-1 gap-x-3.5 text-[0.85rem] text-soft' }, when(step.at),
       step.ms ? h('span', {}, `took ${duration(step.ms / 1000)}`) : null,
       step.waited_s !== undefined && step.waited_s !== null ? h('span', {}, `after ${duration(step.waited_s)}`) : null,
       step.model ? h('span', {}, step.model) : null,
@@ -948,7 +975,7 @@ function ratingCard(run) {
   const said = (one) => (run.text_deleted_at ? `${one.good ? 'Right' : 'Wrong'}, ` : `${one.by}: ${one.good ? 'Right' : `Wrong. ${reasons[one.why] || words(one.why)}`}, `);
   return card(h('h2', {}, 'Rating'),
     run.ratings.length ? h('ul', {}, run.ratings.map((one) => h('li', {}, said(one), when(one.at)))) : h('p', {}, 'Nobody rated this run.'),
-    can('rate') && !run.text_deleted_at ? [run.rated_by_me ? h('p', { class: 'hint' }, 'A new rating replaces yours.') : null, ratingControls(run.id)] : null);
+    can('rate') && !run.text_deleted_at ? [run.rated_by_me ? h('p', { class: HINT }, 'A new rating replaces yours.') : null, ratingControls(run.id)] : null);
 }
 
 async function oneRun(id) {
@@ -972,8 +999,8 @@ async function oneRun(id) {
         ['Ended', run.ended_at ? when(run.ended_at) : 'Not yet'], ['Time, with waiting', seconds === null ? null : duration(seconds)], ...(has(run.cost_usd) ? [['Cost', money(run.cost_usd)]] : []),
         ['Model calls', String(run.model_calls)], ['Build', short(run.build || 'unknown')],
       ]),
-      open ? h('div', { class: 'actions' },
-        run.status === 'waiting_for_approval' ? link(`#/waiting?open=${run.id}`, 'See what is asked', { class: 'button primary' }) : null,
+      open ? h('div', { class: BUTTON_ROW },
+        run.status === 'waiting_for_approval' ? link(`#/waiting?open=${run.id}`, 'See what is asked', { class: btn('primary') }) : null,
         can('stop') ? confirmButton('Stop this run', 'Stop this run?', stop, 'danger', 'stop') : null) : null),
     run.text_deleted_at ? card(h('h2', {}, 'Text deleted'),
       h('p', {}, 'Messages, answers, steps and user ids of this run were deleted ', when(run.text_deleted_at), '. The facts above stay for the numbers.')) : card(run.text ? [
@@ -983,7 +1010,7 @@ async function oneRun(id) {
     ratingCard(run),
     run.text_deleted_at ? null : h('h2', {}, 'Steps'),
     run.tries.length ? h('p', {}, badge('warn', 'warning', 'Model errors'), ' ', `${count(run.tries.length, 'request')} to a model failed: ${run.tries.map((one) => (one.model ? `${one.model} (${words(one.error)})` : words(one.error))).join(', ')}`) : null,
-    run.text_deleted_at ? null : run.steps.length ? h('ol', { class: 'steps' }, run.steps.map((step) => stepRow(step, titles, run.agent, step.n === wrong))) : empty('No steps yet')];
+    run.text_deleted_at ? null : run.steps.length ? h('ol', { class: ITEMS }, run.steps.map((step) => stepRow(step, titles, run.agent, step.n === wrong))) : empty('No steps yet')];
 }
 
 // ---- Agents and their switches
@@ -996,23 +1023,23 @@ async function flip(scope, mode, done) {
 
 const mayLoosen = (held) => can('switch') && (can('undo') || held.by === me.name);
 const setBy = (held) => [`${person(held.by)} set this, `, when(held.at), held.why ? `. Why: ${held.why}` : ''];
-const onlyThey = (held) => h('p', { class: 'hint' }, `Only ${person(held.by)} or an owner can undo this.`);
+const onlyThey = (held) => h('p', { class: HINT }, `Only ${person(held.by)} or an owner can undo this.`);
 
 function pauseControl(scope, held, name) {
   if (held) {
     return [h('p', {}, badge('warn', 'stop', 'Paused'), ' ', setBy(held)),
-      mayLoosen(held) ? h('div', { class: 'actions' }, confirmButton(`Resume ${name}`, `Resume ${name}?`, () => flip(scope, null, `Resumed ${name}.`), '', scope))
+      mayLoosen(held) ? h('div', { class: BUTTON_ROW }, confirmButton(`Resume ${name}`, `Resume ${name}?`, () => flip(scope, null, `Resumed ${name}.`), 'plain', scope))
         : can('switch') ? onlyThey(held) : null];
   }
   return [h('p', {}, badge('good', 'good', 'Not paused')),
-    can('switch') ? h('div', { class: 'actions' }, confirmButton(`Pause ${name}`, `Pause ${name}?`, () => flip(scope, 'pause', `Paused ${name}.`), 'danger', scope)) : null];
+    can('switch') ? h('div', { class: BUTTON_ROW }, confirmButton(`Pause ${name}`, `Pause ${name}?`, () => flip(scope, 'pause', `Paused ${name}.`), 'danger', scope)) : null];
 }
 
 function toolControls(agent, tool) {
   const scope = `tool:${agent}/${tool.tool}`;
   const held = tool.switch;
-  const set = (mode, label, className) => confirmButton(label, `${label}: ${tool.title}?`,
-    () => flip(scope, mode, `${tool.title}: ${mode ? MODES[mode].toLowerCase() : 'switch removed'}.`), className, `${scope}-${mode}`);
+  const set = (mode, label, look) => confirmButton(label, `${label}: ${tool.title}?`,
+    () => flip(scope, mode, `${tool.title}: ${mode ? MODES[mode].toLowerCase() : 'switch removed'}.`), look, `${scope}-${mode}`);
   const controls = [];
   if (can('switch')) {
     if (tool.mode === 'on') controls.push(set('ask', 'Ask a person first'));
@@ -1023,12 +1050,12 @@ function toolControls(agent, tool) {
     }
   }
   const tone = { on: ['good', 'good'], ask: ['neutral', 'wait'], off: ['warn', 'stop'] }[tool.mode];
-  return h('li', { class: 'tool' },
+  return h('li', { class: 'border-t border-line pt-1 mt-4' },
     h('h3', {}, tool.title),
-    h('p', { class: 'hint' }, tool.changes ? 'Changes something in the app' : 'Only reads'),
+    h('p', { class: HINT }, tool.changes ? 'Changes something in the app' : 'Only reads'),
     pairs([['The agents file says', MODES[tool.file]], ['Switch', held ? [MODES[held.mode], h('small', {}, setBy(held))] : 'None'],
-      ['Holds now', badge(...tone, MODES[tool.mode])]]),
-    controls.length ? h('div', { class: 'actions' }, controls) : null,
+      ['Holds now', badge(...tone, MODES[tool.mode])]], '[&_small]:m-0'),
+    controls.length ? h('div', { class: BUTTON_ROW }, controls) : null,
     held && can('switch') && !mayLoosen(held) ? onlyThey(held) : null);
 }
 
@@ -1037,14 +1064,14 @@ async function agentsPage() {
   return ['Agents',
     h('p', {}, 'While paused, new runs end at once as stopped, working runs stop before their next step, and waiting runs keep waiting.'),
     card(h('h2', {}, 'Everything'), pauseControl('all', found.all, 'everything')),
-    found.left_over.length ? card(h('h2', {}, 'Switches without a tool'), h('p', { class: 'hint' }, 'Their agent or tool isn\u2019t in the agents file any more. If it comes back, they hold again.'),
+    found.left_over.length ? card(h('h2', {}, 'Switches without a tool'), h('p', { class: HINT }, 'Their agent or tool isn\u2019t in the agents file any more. If it comes back, they hold again.'),
       found.left_over.map((held) => h('div', {}, h('p', {}, h('strong', {}, held.scope), ' ', setBy(held)),
-        mayLoosen(held) ? h('div', { class: 'actions' }, confirmButton('Remove the switch', `Remove ${held.scope}?`, () => flip(held.scope, null, 'Switch removed.'), '', held.scope)) : null))) : null,
+        mayLoosen(held) ? h('div', { class: BUTTON_ROW }, confirmButton('Remove the switch', `Remove ${held.scope}?`, () => flip(held.scope, null, 'Switch removed.'), 'plain', held.scope)) : null))) : null,
     found.agents.map((agent) => card(
       h('h2', {}, `${words(agent.agent)} agent`),
-      h('p', { class: 'hint' }, `Version ${agent.version}. ${agent.check ? 'The app checks its results.' : 'Nobody checks its results.'}${found.all ? ' Everything is paused.' : ''}`),
+      h('p', { class: HINT }, `Version ${agent.version}. ${agent.check ? 'The app checks its results.' : 'Nobody checks its results.'}${found.all ? ' Everything is paused.' : ''}`),
       pauseControl(`agent:${agent.agent}`, agent.pause, `the ${agent.agent} agent`),
-      h('ul', { class: 'tools' }, agent.tools.map((tool) => toolControls(agent.agent, tool)))))];
+      h('ul', { class: ITEMS }, agent.tools.map((tool) => toolControls(agent.agent, tool)))))];
 }
 
 // ---- Evaluations
@@ -1071,8 +1098,8 @@ async function evaluationList() {
   return ['Evaluations', h('p', {}, 'An evaluation runs made-up cases and says whether an agent is good enough.'),
     table('Evaluations', cells('Result', 'Case set', 'Agent', 'Build', only(all[0].model, () => 'Model'), only(all[0].usd, () => 'Cost'), 'Date', 'Compare'), all.map((one, i) => {
       const before = all.slice(i + 1).find((other) => other.name === one.name);
-      return cells(resultBadge(one), link(`#/evaluations/${one.id}`, `${one.name}, version ${one.version}`, { class: 'chip' }), one.agent, short(one.build), one.model, only(one.usd, money), when(startedAt(one)),
-        before ? link(`#/evaluations/${one.id}?with=${before.id}`, 'With the one before', { class: 'chip' }) : DASH);
+      return cells(resultBadge(one), link(`#/evaluations/${one.id}`, `${one.name}, version ${one.version}`, { class: CHIP }), one.agent, short(one.build), one.model, only(one.usd, money), when(startedAt(one)),
+        before ? link(`#/evaluations/${one.id}?with=${before.id}`, 'With the one before', { class: CHIP }) : DASH);
     }))];
 }
 
@@ -1110,7 +1137,7 @@ function comparison(one, other) {
     h('h2', {}, 'Compared'),
     older.version !== newer.version || older.hash !== newer.hash ? h('p', {}, badge('warn', 'warning', 'Careful'), ' The case set changed between the two.') : null,
     h('p', {}, chance(worse.length, better.length) < 0.1 ? badge('bad', 'bad', 'It got worse') : badge('neutral', 'ok', 'Not shown to be worse')),
-    h('p', { class: 'hint' }, 'Older: ', evalName(older), '. Newer: ', evalName(newer), '.'),
+    h('p', { class: HINT }, 'Older: ', evalName(older), '. Newer: ', evalName(newer), '.'),
     table('Metrics of both', ['Metric', 'Older', 'Newer'], ids.map((id) => [EVAL_METRICS[id]?.[0] || words(id), evalValue(id, older.metrics[id]), evalValue(id, newer.metrics[id])])),
     cases('Cases that got worse', worse), cases('Cases that got better', better));
 }
@@ -1121,11 +1148,11 @@ async function evaluation(query, id) {
   const others = all.filter((each) => each.name === one.name && each.id !== one.id);
   const judge = one.judge;
   return [`Evaluation: ${one.name}`,
-    h('p', {}, link('#/evaluations', 'All evaluations', { class: 'chip' })),
+    h('p', {}, link('#/evaluations', 'All evaluations', { class: CHIP })),
     card(h('p', {}, resultBadge(one)), pairs([
       ['Case set', `${one.name}, version ${one.version}`], ['Agent', one.agent], ['Build', short(one.build)], ...(has(one.model) ? [['Model', one.model], ['Backup models', one.backup_models]] : []),
       ['Date', when(startedAt(one))], ...(has(one.usd) ? [['Cost', money(one.usd)]] : []), ['Took', duration(one.seconds)], ['Times each case ran', String(one.repeats)]])),
-    others.length ? h('div', { class: 'filters' }, select('Compare with', 'with', [['', 'Nothing'], ...others.map((each) => [each.id, evalName(each)])], wanted || '', (event) => go({ with: event.target.value }))) : null,
+    others.length ? h('div', { class: FILTERS }, select('Compare with', 'with', [['', 'Nothing'], ...others.map((each) => [each.id, evalName(each)])], wanted || '', (event) => go({ with: event.target.value }))) : null,
     other ? comparison(one, other) : null,
     h('h2', {}, 'Metrics'),
     table('Metrics', ['Metric', 'Value', 'Needed', 'Verdict'], ordered(Object.keys(one.metrics)).map((name) => {
@@ -1138,7 +1165,7 @@ async function evaluation(query, id) {
     table('Cases', cells('Case', 'Passed', 'Failed checks', 'Time', only(one.usd, () => 'Cost')), [...one.cases].sort((a, b) => caseShare(a) - caseShare(b)).map((each) => cells(
       [each.id, each.tags?.length ? h('small', {}, each.tags.join(', ')) : null],
       each.passes === each.runs && each.runs ? badge('good', 'good', `${each.passes} of ${each.runs}`) : badge('bad', 'refused', `${each.passes} of ${each.runs}`),
-      each.failed.length ? each.failed.map((name) => h('span', { class: 'line' }, CHECKS[name] || words(name))) : DASH, duration(each.seconds), only(each.usd, money)))),
+      each.failed.length ? each.failed.map((name) => h('span', { class: LINE }, CHECKS[name] || words(name))) : DASH, duration(each.seconds), only(each.usd, money)))),
     judge ? card(h('h2', {}, 'Judge'), pairs([...(has(judge.model) ? [['Model', judge.model]] : []), ['Agreement with people', judge.agreement === null ? 'Not measured' : `${pct(judge.agreement)} on ${count(judge.labels, 'label')}`],
       ['Decides pass or fail', judge.gates ? 'Yes' : 'No'], ['Couldn\u2019t tell', String(judge.unknown)], ...(has(judge.usd) ? [['Cost', money(judge.usd)]] : [])])) : null,
     one.notes?.length ? card(h('h2', {}, 'Notes'), h('ul', {}, one.notes.map((note) => h('li', {}, note)))) : null];
@@ -1155,11 +1182,11 @@ const ROLES = [['viewer', 'Viewer'], ['operator', 'Operator'], ['owner', 'Owner'
 
 function invitationCard() {
   if (!invitation) return null;
-  const field = h('input', { readonly: true, value: invitation.link, key: 'invite-link', onfocus: (event) => event.target.select() });
+  const field = h('input', { class: INPUT, readonly: true, value: invitation.link, key: 'invite-link', onfocus: (event) => event.target.select() });
   return card(h('h2', {}, `Invitation for ${invitation.name}`),
     h('p', {}, `Send this link to ${invitation.name}. It works once, for ${invitation.days} days, and it is shown only now.`),
-    h('label', { class: 'field' }, h('span', {}, 'Invitation link'), field),
-    h('div', { class: 'actions' }, button('Copy the link', async (event) => {
+    h('label', { class: FIELD }, h('span', { class: FIELD_NAME }, 'Invitation link'), field),
+    h('div', { class: BUTTON_ROW }, button('Copy the link', async (event) => {
       try {
         await navigator.clipboard.writeText(invitation.link);
         event.target.textContent = 'Copied';
@@ -1168,7 +1195,7 @@ function invitationCard() {
         field.focus();
         errorAt(event.target, 'Copying didn\u2019t work. Copy the selected link by hand');
       }
-    }, { class: 'primary' })));
+    }, { class: btn('primary') })));
 }
 
 async function invited(name, answer) {
@@ -1181,10 +1208,10 @@ async function invited(name, answer) {
 
 function personCard(one) {
   const dirty = (event) => { event.target.dataset.dirty = '1'; };
-  const role = h('select', { key: `role-${one.name}`, onchange: dirty }, ROLES.map(([value, name]) => h('option', { value }, name)));
+  const role = h('select', { key: `role-${one.name}`, class: SELECT, onchange: dirty }, ROLES.map(([value, name]) => h('option', { value }, name)));
   role.value = one.role;
-  const text = h('input', { type: 'checkbox', checked: one.see_text, key: `text-${one.name}`, onchange: dirty });
-  const active = h('input', { type: 'checkbox', checked: one.active, key: `active-${one.name}`, onchange: dirty });
+  const text = h('input', { type: 'checkbox', class: CHECKBOX, checked: one.see_text, key: `text-${one.name}`, onchange: dirty });
+  const active = h('input', { type: 'checkbox', class: CHECKBOX, checked: one.active, key: `active-${one.name}`, onchange: dirty });
   const save = button('Save', (event) => attempt(event.target, async () => {
     await api('people/change', { name: one.name, role: role.value, see_text: text.checked, active: active.checked });
     notify(`Saved ${person(one.name)}.`);
@@ -1194,17 +1221,17 @@ function personCard(one) {
   const fromCompany = one.name.startsWith('company:');
   role.disabled = fromApp || fromCompany;
   const has = one.factor !== undefined && !elsewhere(one.name);
-  return h('li', { class: 'card person' },
+  return h('li', { class: CARD },
     h('h3', {}, person(one.name), one.name === me.name ? ' (you)' : ''),
     fromCompany ? h('p', {}, `${one.shown || 'No address'}, through ${one.kind === 'saml' ? 'SAML' : 'OpenID Connect'}. `,
       one.groups.length ? `Groups: ${one.groups.join(', ')}` : badge('warn', 'warning', 'In no group that counts')) : null,
-    h('p', { class: 'hint' }, !one.active ? 'Switched off' : fromCompany ? ['The company\u2019s groups say the role. ', one.last_at ? ['Last signed in ', when(one.last_at)] : 'Never signed in'] : fromApp ? ['Comes from your app, which says the role. ', one.last_at ? ['Last here ', when(one.last_at)] : 'Not here yet'] : !one.joined ? 'Invited, not joined yet' : one.last_at ? ['Last signed in ', when(one.last_at)] : 'Never signed in'),
-    h('div', { class: 'actions' },
-      h('label', { class: 'field' }, h('span', {}, 'Role'), role),
-      h('label', { class: 'check' }, text, 'May read text'),
-      h('label', { class: 'check' }, active, 'Can sign in'),
+    h('p', { class: HINT }, !one.active ? 'Switched off' : fromCompany ? ['The company\u2019s groups say the role. ', one.last_at ? ['Last signed in ', when(one.last_at)] : 'Never signed in'] : fromApp ? ['Comes from your app, which says the role. ', one.last_at ? ['Last here ', when(one.last_at)] : 'Not here yet'] : !one.joined ? 'Invited, not joined yet' : one.last_at ? ['Last signed in ', when(one.last_at)] : 'Never signed in'),
+    h('div', { class: BUTTON_ROW },
+      h('label', { class: FIELD }, h('span', { class: FIELD_NAME }, 'Role'), role),
+      h('label', { class: CHECK }, text, 'May read text'),
+      h('label', { class: CHECK }, active, 'Can sign in'),
       save,
-      elsewhere(one.name) ? null : confirmButton('New invitation', `End ${one.name}\u2019s password?`, async () => invited(one.name, await api('people/invite', { name: one.name })), '', `invite-${one.name}`)),
+      elsewhere(one.name) ? null : confirmButton('New invitation', `End ${one.name}\u2019s password?`, async () => invited(one.name, await api('people/invite', { name: one.name })), 'plain', `invite-${one.name}`)),
     has ? h('p', {}, one.factor ? badge('good', 'good', 'Second factor on') : badge('neutral', 'stop', 'No second factor')) : null,
     has && one.factor && one.name !== me.name ? removeTheirFactor(one.name) : null);
 }
@@ -1212,11 +1239,11 @@ function personCard(one) {
 // For somebody who lost their phone and their recovery codes
 function removeTheirFactor(name) {
   return h('details', { key: `factor-${name}` }, h('summary', {}, 'Remove their second factor'),
-    h('p', { class: 'hint' }, `Only if ${name} lost both their phone and their recovery codes, and you know that it is them who asks. Their sign-ins and any open invitation end. It\u2019s on the record under your name.`),
+    h('p', { class: HINT }, `Only if ${name} lost both their phone and their recovery codes, and you know that it is them who asks. Their sign-ins and any open invitation end. It\u2019s on the record under your name.`),
     form([
       passwordInput('Your password'), me.factor?.on ? codeInput('Your code, or a recovery code of yours') : null,
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'invite', checked: true }), 'Also make a new invitation'),
-      h('p', { class: 'hint' }, 'Recommended. Their old password stops working, so nobody who knows it can set up another phone first.'),
+      h('label', { class: CHECK }, h('input', { type: 'checkbox', class: CHECKBOX, name: 'invite', checked: true }), 'Also make a new invitation'),
+      h('p', { class: HINT }, 'Recommended. Their old password stops working, so nobody who knows it can set up another phone first.'),
     ], 'Remove it', async (node) => {
       const invite = node.elements.invite.checked;
       const answer = await api('people/factor/remove', { name, password: node.elements.password.value, code: node.elements.code?.value || '', invite });
@@ -1226,7 +1253,7 @@ function removeTheirFactor(name) {
         notify(`Removed the second factor of ${name}.`);
         await render({ quiet: true });
       }
-    }, { class: 'narrow' }));
+    }, { class: NARROW }));
 }
 
 // Which group gives which role, and what the company's side needs soon
@@ -1235,31 +1262,31 @@ function companyCard({ name, groups, ending, only_owners: onlyOwners }) {
     h('p', {}, 'Each time somebody signs in, their groups there decide the role. Whoever is in none of these doesn\u2019t get in.'),
     pairs(ROLES.map(([role, title]) => [title, groups[role].length ? groups[role].join(', ') : 'No group'])),
     ending.length ? h('p', {}, badge('warn', 'warning', 'Certificate'), `The company\u2019s SAML certificate ends on ${ending.join(' and ')}. Ask its IT for the next one.`) : null,
-    h('p', { class: 'hint' }, onlyOwners ? 'Only owners can still use a password.' : 'Passwords work too.', ' One owner always keeps a password, in case the company\u2019s sign-in breaks.'));
+    h('p', { class: HINT }, onlyOwners ? 'Only owners can still use a password.' : 'Passwords work too.', ' One owner always keeps a password, in case the company\u2019s sign-in breaks.'));
 }
 
 async function peoplePage() {
   if (!can('people')) return ['People', empty('Only owners manage people')];
   const found = await api('people');
-  const text = h('input', { type: 'checkbox', name: 'see_text' });
-  const role = h('select', { name: 'role', onchange: () => { text.checked = role.value !== 'viewer'; } }, ROLES.map(([value, name]) => h('option', { value }, name)));
+  const text = h('input', { type: 'checkbox', class: CHECKBOX, name: 'see_text' });
+  const role = h('select', { name: 'role', class: SELECT, onchange: () => { text.checked = role.value !== 'viewer'; } }, ROLES.map(([value, name]) => h('option', { value }, name)));
   if (found.company?.only_owners) role.replaceChildren(h('option', { value: 'owner' }, 'Owner'));
   return ['People',
     invitationCard(),
     found.company ? companyCard(found.company) : null,
-    card(h('h2', {}, 'Add somebody'), form(h('div', { class: 'actions' },
+    card(h('h2', {}, 'Add somebody'), form(h('div', { class: BUTTON_ROW },
       input('Name', { name: 'name', key: 'new-name', required: true, maxlength: 40, pattern: '[a-z][a-z0-9_.\\-]{1,39}', title: '2 to 40 small letters, digits, dots, dashes or underscores, beginning with a letter', autocapitalize: 'none', spellcheck: 'false', autocomplete: 'off' }),
-      h('label', { class: 'field' }, h('span', {}, 'Role'), role),
-      h('label', { class: 'check' }, text, 'May read text')), 'Add and make an invitation', async (node) => {
+      h('label', { class: FIELD }, h('span', { class: FIELD_NAME }, 'Role'), role),
+      h('label', { class: CHECK }, text, 'May read text')), 'Add and make an invitation', async (node) => {
       const name = node.elements.name.value.trim();
       await invited(name, await api('people', { name, role: role.value, see_text: text.checked }));
     })),
     h('h2', {}, 'Everybody'),
-    h('ul', { class: 'items' }, found.people.map(personCard)),
+    h('ul', { class: ITEMS }, found.people.map(personCard)),
     h('h2', {}, 'What each role may do'),
     table('What each role may do', ['May', ...ROLES.map(([, name]) => name)], RIGHTS.map(([right, name]) => [name,
-      ...ROLES.map(([key]) => (found.roles[key].includes(right) ? badge('good', 'good', 'Yes') : h('span', { class: 'no' }, 'No')))]), 'plain roles'),
-    h('p', { class: 'hint' }, 'Reading the text of runs is set for each person. New operators and owners get it, new viewers don\u2019t.')];
+      ...ROLES.map(([key]) => (found.roles[key].includes(right) ? badge('good', 'good', 'Yes') : h('span', { class: 'text-soft' }, 'No')))]), 'roles'),
+    h('p', { class: HINT }, 'Reading the text of runs is set for each person. New operators and owners get it, new viewers don\u2019t.')];
 }
 
 // ---- Access reviews (reviews.js). `me.review` is there where they are on: what is left of this quarter's, or null
@@ -1294,9 +1321,9 @@ const DETAILS = { via: 'Through', left: 'Recovery codes left', see_text: 'May re
 
 function recordRow(line) {
   const value = (one) => (one === null ? 'none' : typeof one === 'boolean' ? (one ? 'yes' : 'no') : VALUES[one] || (/^\d{4}-Q\d$/.test(one) ? one : words(one)));
-  const detail = Object.entries(line.detail).filter(([name]) => name !== 'approval').map(([name, one]) => h('span', { class: 'line' }, `${DETAILS[name] || words(name)}: ${value(one)}`));
+  const detail = Object.entries(line.detail).filter(([name]) => name !== 'approval').map(([name, one]) => h('span', { class: LINE }, `${DETAILS[name] || words(name)}: ${value(one)}`));
   return [when(line.at), person(line.who), ACTIONS[line.action] || words(line.action),
-    line.action.startsWith('run.') && line.target ? link(`#/runs/${line.target}`, short(line.target), { class: 'chip' }) : companyName(line.target) || DASH, detail.length ? detail : DASH];
+    line.action.startsWith('run.') && line.target ? link(`#/runs/${line.target}`, short(line.target), { class: CHIP }) : companyName(line.target) || DASH, detail.length ? detail : DASH];
 }
 
 async function recordPage() {
@@ -1315,9 +1342,9 @@ async function recordPage() {
   };
   fill();
   return ['Record',
-    h('p', { class: 'card calm' }, found.broken === null ? [badge('good', 'good', 'Intact'), 'No line was changed, and none is missing in between.']
+    h('p', { class: `${CARD} ${CALM}` }, found.broken === null ? [badge('good', 'good', 'Intact'), 'No line was changed, and none is missing in between.']
       : [badge('bad', 'critical', 'Broken'), `Line ${found.broken} was changed or is missing. Find out who could write to the database.`]),
-    box, h('div', { class: 'actions' }, older)];
+    box, h('div', { class: BUTTON_ROW }, older)];
 }
 
 // ---- MultiPaaS Control (the server calls it the node manager)
@@ -1331,16 +1358,16 @@ const STATES = { ok: 'Arrived', sending: 'Being sent', started: 'Started', no_an
 
 function connectionChoices(node, now, save) {
   const rank = (name) => CONNECTIONS.findIndex(([own]) => own === name);
-  return h('ul', { class: 'choices' }, CONNECTIONS.map(([value, name, says]) => {
+  return h('ul', { class: 'list-none p-0 grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3' }, CONNECTIONS.map(([value, name, says]) => {
     const current = value === now;
     const up = rank(value) > rank(now);
     const work = () => save({ connection: value }, `The connection is now set to \u201c${name}\u201d.`);
     const key = `connection-${value}`;
     const control = !can('settings') || !node.ready || current ? null
-      : up ? confirmButton(`Choose ${name}`, `Turn it up to ${name}?`, work, '', key)
+      : up ? confirmButton(`Choose ${name}`, `Turn it up to ${name}?`, work, 'plain', key)
         : button(`Choose ${name}`, (event) => attempt(event.target, work), { key });
-    return h('li', { class: current ? 'current' : '' }, h('h3', {}, name), h('p', {}, says),
-      current ? badge('neutral', 'good', 'Chosen now') : null, control ? h('div', { class: 'actions' }, control) : null);
+    return h('li', { class: `bg-surface rounded-xl py-3 px-4 ${current ? 'border-2 border-accent' : 'border border-line'}` }, h('h3', { class: 'mt-0' }, name), h('p', {}, says),
+      current ? badge('neutral', 'good', 'Chosen now') : null, control ? h('div', { class: BUTTON_ROW }, control) : null);
   }));
 }
 
@@ -1356,10 +1383,10 @@ function extraSwitch(node, one, save) {
   const work = () => save({ [one.name]: !allowed }, one.done[allowed ? 1 : 0]);
   const control = !can('settings') || !node.ready ? null
     : allowed ? button(one.off, (event) => attempt(event.target, work), { key: one.name })
-      : confirmButton(one.on, one.ask, work, '', one.name);
+      : confirmButton(one.on, one.ask, work, 'plain', one.name);
   return card(h('h2', {}, one.title),
     h('p', {}, allowed ? badge('warn', 'warning', 'Yes') : badge('neutral', 'stop', 'No'), ' ', one.says),
-    control ? h('div', { class: 'actions' }, control) : null);
+    control ? h('div', { class: BUTTON_ROW }, control) : null);
 }
 
 async function controlPage() {
@@ -1379,14 +1406,14 @@ async function controlPage() {
   };
   return ['MultiPaaS Control',
     h('p', {}, 'MultiPaaS Control is the service that looks after all clients\u2019 copies. It can never make a tool looser, or undo what your own people set.'),
-    !node.ready ? h('p', { class: 'card' }, 'It isn\u2019t set up. Its address and keys are settings of the service.') : null,
+    !node.ready ? h('p', { class: CARD }, 'It isn\u2019t set up. Its address and keys are settings of the service.') : null,
     h('h2', {}, 'Connection'),
-    node.since && node.by ? h('p', { class: 'hint' }, `Set by ${person(node.by)}, `, when(node.since)) : null,
+    node.since && node.by ? h('p', { class: HINT }, `Set by ${person(node.by)}, `, when(node.since)) : null,
     connectionChoices(node, now, save),
     SWITCHES.map((one) => extraSwitch(node, one, save)),
     card(h('h2', {}, 'Link'), pairs([
       ['Set up', node.ready ? 'Yes' : 'No'], ['This copy is called', node.node], ['Last message from it', node.last_in ? when(node.last_in) : 'None'], ['Last message to it', node.last_out ? when(node.last_out) : 'None'],
-    ]), can('settings') && node.ready ? h('div', { class: 'actions' }, button('Send a test message', (event) => attempt(event.target, test), { key: 'test' })) : null),
+    ]), can('settings') && node.ready ? h('div', { class: BUTTON_ROW }, button('Send a test message', (event) => attempt(event.target, test), { key: 'test' })) : null),
     h('h2', {}, 'Messages'),
     messages.length ? table('Messages', ['When', 'Direction', 'Kind', 'Who', 'How it went'], messages.map((one) => [
       when(one.at), one.way === 'in' ? 'From it' : 'To it', words(one.kind), person(one.who) || DASH, STATES[one.state] || words(one.state)])) : empty('No messages yet')];
@@ -1403,7 +1430,7 @@ async function passwordPage() {
     node.reset();
     notify('Your password was changed. Your other sign-ins ended.');
     await render({ quiet: true });
-  }, { class: 'narrow' }))];
+  }, { class: NARROW }))];
 }
 
 // ---- Start
@@ -1421,7 +1448,7 @@ const VIEWS = {
   node: controlPage,
   password: passwordPage,
   factor: factorPage,
-  missing: async () => ['Not found', h('p', {}, 'There is no such page. ', link('#/', 'Go to the overview', { class: 'chip' }))],
+  missing: async () => ['Not found', h('p', {}, 'There is no such page. ', link('#/', 'Go to the overview', { class: CHIP }))],
 };
 
 function takeInvitation() {
@@ -1446,7 +1473,7 @@ async function takeLink() {
     }
     await start();
   } catch (error) {
-    if (!(error instanceof SignedOut)) entrance('This link didn\u2019t work', h('p', { class: 'error', role: 'alert' }, icon('bad'), error.message), button('Sign in with a password', () => { app.replaceChildren(); showSignIn(); }, { class: 'quiet' }));
+    if (!(error instanceof SignedOut)) entrance('This link didn\u2019t work', h('p', { class: ERROR, role: 'alert' }, icon('bad'), error.message), button('Sign in with a password', () => { app.replaceChildren(); showSignIn(); }, { class: `${btn('quiet')} mt-2.5` }));
   }
   return true;
 }
@@ -1483,7 +1510,7 @@ async function boot() {
   try {
     await start();
   } catch (error) {
-    if (!(error instanceof SignedOut)) entrance('Something went wrong', h('p', { class: 'error' }, error.message), button('Try again', () => location.reload()));
+    if (!(error instanceof SignedOut)) entrance('Something went wrong', h('p', { class: ERROR }, error.message), button('Try again', () => location.reload(), { class: `${btn()} mt-2.5` }));
   }
 }
 

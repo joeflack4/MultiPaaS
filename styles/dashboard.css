@@ -1,0 +1,114 @@
+/* The dashboard's styles. scripts/build_css.py makes agent_service/dashboard/static/style.css from this file and from the class names
+   in the pages' scripts. Most styling is Tailwind's classes, written in those scripts. Here are only the theme, plain elements, and the charts.
+   Tailwind's own reset (preflight) is left out: the pages rely on the browser's defaults. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../agent_service/dashboard/static/*.js";
+@source "../agent_service/dashboard/static/index.html";
+
+/* Light. The names give the classes, such as bg-surface and text-soft */
+@theme static {
+  --color-*: initial;
+  --color-page: #f6f6f5;
+  --color-surface: #ffffff;
+  --color-text: #191919;
+  --color-soft: #5c5c5c;
+  --color-line: #e3e3e1;
+  --color-control: #8a8a86;
+  --color-grid: #e7e7e7;
+  --color-axis: #c2c2c2;
+  --color-accent: #1b64be;
+  --color-on-accent: #ffffff;
+  --color-wash: #eaf2fd;
+  --color-good: #006c10;
+  --color-warn: #7a5200;
+  --color-warn-mark: #fbb315;
+  --color-bad: #b3261e;
+  --color-bad-mark: #dc3c3d;
+  --color-badge: #c62f26;
+  --color-s0: #9a9a96;
+  --color-s1: #257de0;
+  --color-s2: #00b894;
+  --color-s3: #f2a600;
+  --color-s4: #6a4ce2;
+  --color-s5: #ec4647;
+  --breakpoint-*: initial;
+  --breakpoint-xs: 500px;
+  --breakpoint-sm: 600px;
+  --breakpoint-md: 700px;
+  --breakpoint-lg: 900px;
+}
+
+@layer theme {
+  :root { color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --color-page: #0f0f0f;
+      --color-surface: #191919;
+      --color-text: #efefef;
+      --color-soft: #a6a6a6;
+      --color-line: #303030;
+      --color-control: #6f6f6f;
+      --color-grid: #303030;
+      --color-axis: #474747;
+      --color-accent: #7ab6f5;
+      --color-on-accent: #0b0b0b;
+      --color-wash: #17283d;
+      --color-good: #53c556;
+      --color-warn: #fbb315;
+      --color-bad: #ff8b85;
+      --color-s0: #707070;
+      --color-s1: #338ced;
+      --color-s2: #00a888;
+      --color-s3: #d28e05;
+      --color-s4: #9887ef;
+      --color-s5: #eb6263;
+    }
+  }
+}
+
+/* Plain elements, as the pages' text uses them */
+@layer base {
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--color-page); color: var(--color-text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: break-word; }
+  h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 16px; }
+  h2 { font-size: 1.1rem; line-height: 1.3; margin: 28px 0 10px; }
+  h3 { font-size: 1rem; margin: 16px 0 6px; }
+  p { margin: 6px 0; }
+  small { display: block; color: var(--color-soft); font-size: .82rem; }
+  a { color: var(--color-accent); text-underline-offset: 2px; }
+  ul, ol { margin: 6px 0; padding-left: 22px; }
+  blockquote { margin: 6px 0; padding: 8px 12px; border-left: 3px solid var(--color-axis); white-space: pre-wrap; }
+  summary { cursor: pointer; min-height: 40px; padding: 8px 0; }
+  button, select, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+  h1:focus { outline: none; }
+  /* The bar of a progress element can only be styled by these names */
+  progress { width: 100%; height: 8px; margin: 4px 0 8px; border: 0; border-radius: 8px; overflow: hidden; background: var(--color-wash); accent-color: var(--color-s1); display: block; }
+  progress::-webkit-progress-bar { background: var(--color-wash); }
+  progress::-webkit-progress-value { background: var(--color-s1); }
+  progress::-moz-progress-bar { background: var(--color-s1); }
+}
+
+/* The charts, which are drawn as SVG (charts.js). A series' class colours its column, and its mark in the legend and the tooltip */
+@layer components {
+  .s0 { fill: var(--color-s0); background: var(--color-s0); }
+  .s1 { fill: var(--color-s1); background: var(--color-s1); }
+  .s2 { fill: var(--color-s2); background: var(--color-s2); }
+  .s3 { fill: var(--color-s3); background: var(--color-s3); }
+  .s4 { fill: var(--color-s4); background: var(--color-s4); }
+  .s5 { fill: var(--color-s5); background: var(--color-s5); }
+  .grid-line { stroke: var(--color-grid); stroke-width: 1; }
+  .axis { stroke: var(--color-axis); stroke-width: 1; }
+  .tick { fill: var(--color-soft); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .change { stroke: var(--color-soft); stroke-width: 1.5; stroke-dasharray: 6 4; }
+  .change-head { fill: var(--color-soft); }
+  .hit { fill: transparent; outline: none; }
+  .hit:hover { fill: var(--color-text); fill-opacity: .06; }
+  .hit:focus-visible { fill: var(--color-text); fill-opacity: .06; stroke: var(--color-accent); stroke-width: 2; }
+  @media (forced-colors: active) {
+    .s0, .s1, .s2, .s3, .s4, .s5 { forced-color-adjust: none; }
+  }
+}
