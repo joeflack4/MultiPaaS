@@ -219,14 +219,18 @@ class Questions:
                 day["asked"] += 1
                 if r["doc"]["outcome"] in ("answered", "not_covered"):
                     day[r["doc"]["outcome"]] += 1
-        open_ = [r for r in rows if r["doc"]["outcome"] == "not_covered" and not r["closed_at"] and not r["scrubbed"]]
-        unanswered = []
-        for one in group(open_)[:100]:
-            first = one[0]["doc"]
-            unanswered.append({"question": first["question"], "count": len(one),
+        def waiting(outcome: str) -> List[Json]:
+            """Questions that ended like this and that nobody has closed, similar ones together."""
+            found = [r for r in rows if r["doc"]["outcome"] == outcome and not r["closed_at"] and not r["scrubbed"]]
+            groups = []
+            for one in group(found)[:100]:
+                first = one[0]["doc"]
+                groups.append({"question": first["question"], "count": len(one),
                                "others": list(dict.fromkeys(r["doc"]["question"] for r in one[1:] if r["doc"]["question"] != first["question"]))[:10],
                                "last_at": one[0]["asked_at"].isoformat(timespec="seconds"), "ids": [r["id"] for r in one],
                                "closest": next(iter(first["closest"]), None)})
+            return groups
+
         cited: Dict[str, int] = {}
         for r in rows:
             for slug in {source["slug"] for source in r["doc"]["citations"]}:
@@ -243,7 +247,7 @@ class Questions:
             "drafts": {"made": len(made), **{d: count(made, "decision", d) for d in ("used", "edited", "discarded")},
                        "waiting": count(made, "decision", None), "kept": round(sum(shares) / len(shares), 4) if shares else None},
             "by_day": [{"day": day, **numbers} for day, numbers in by_day.items()],
-            "unanswered": unanswered, "top_pages": top,
+            "unanswered": waiting("not_covered"), "refused": waiting("refused"), "top_pages": top,
             "recent_drafts": [view(r) for r in made if not r["scrubbed"]][:20],
             "evaluation": self.evaluation(),
         }

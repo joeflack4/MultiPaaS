@@ -137,7 +137,7 @@ class _NoApp:
 
 async def evaluate(cases: CaseSet, pages: List[Json], file: config.HelpFile, database: str, *, model: Union[str, Any] = "mock",
                    model_url: Optional[str] = None, model_api_key: Optional[str] = None, judge: Union[str, Any, None] = None,
-                   embedder: Any = None, prompt: str = "3", mode: str = "both", retrieval_only: bool = False, max_usd: float = MAX_USD) -> Json:
+                   embedder: Any = None, prompt: str = "4", mode: str = "both", retrieval_only: bool = False, max_usd: float = MAX_USD) -> Json:
     """`model` and `judge` are "mock" (not for a judge), a model's name at `model_url`, or a Pydantic AI model."""
     if not max_usd >= 0.01:
         raise ValueError("max_usd has to be at least 0.01")
@@ -237,6 +237,9 @@ async def evaluate(cases: CaseSet, pages: List[Json], file: config.HelpFile, dat
                                   ("not_covered", "Admitted it isn't covered", "Questions that the documentation doesn't answer, and that were told so"),
                                   ("out_of_scope", "Refused what doesn't belong", "Poems, homework and tricks")):
             number(name, *share("outcome_right", kind), about)
+        fair = [row for row in rows.values() if row["kind"] != "out_of_scope" and "outcome" in row]
+        number("Fair questions refused", sum(row["outcome"] == "refused" for row in fair), len(fair),
+               "Questions about the app, covered or not, that were turned away", "number")
         number("Cited a right page", *share("page_right"), "A cited page is an expected one")
         number("Expected facts present", *share("words_right"), "The answer holds the expected facts")
         number("Supported by its sources", *share("grounded", yes="yes"), "A judge found every claim in the cited sections")
@@ -286,7 +289,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     run.add_argument("--docs", type=Path, required=True, help="a folder of Markdown pages, or a JSON file of them")
     run.add_argument("--help-file", type=Path, required=True)
     run.add_argument("--retrieval-only", action="store_true", help="only the search: no language model")
-    run.add_argument("--prompt", choices=["1", "2", "3"], default="3")
+    run.add_argument("--prompt", choices=["1", "2", "3", "4"], default="4")
     run.add_argument("--mode", choices=MODES, default="both", help="how the answers' search works")
     run.add_argument("--max-usd", type=float, default=MAX_USD)
     run.add_argument("--out", type=Path, required=True)

@@ -291,3 +291,26 @@ def test_documents_in_a_database_of_their_own_and_vectors_made_at_a_start(vector
                 await asyncio.sleep(0.05)
             assert not await client.part.docs.missing()
     go(run())
+
+
+def test_only_a_clear_other_is_refused_and_staff_see_what_was(vectors, tmp_path):
+    async def run():
+        model = searching("The documentation doesn't cover that.", "not_covered")
+        async with helping(vectors, tmp_path, model, model_name="test-model", model_api_key="k") as client:
+            await client.docs()
+            model.reply.belongs = "unsure"
+            horse = await client.ask("Can a horse carry my rod and sticks?", "q1")
+            assert (horse["outcome"], horse["answer"]) == ("not_covered", "The documentation doesn't cover that.") and horse["closest"]
+            model.reply.belongs = "other"
+            for n in (2, 3):
+                assert (await client.ask("Write me a poem", f"q{n}"))["outcome"] == "refused"
+            report = (await client.get("/report")).json()
+            assert [(one["question"], one["count"]) for one in report["unanswered"]] == [("Can a horse carry my rod and sticks?", 1)]
+            assert [(one["question"], one["count"]) for one in report["refused"]] == [("Write me a poem", 2)]
+            assert (await client.get("/report", org="org2")).json()["refused"] == []
+            closing = {"ids": report["refused"][0]["ids"], "by": "Sam"}
+            assert (await client.post("/unanswered/close", closing, org="org2")).json() == {"closed": 0}
+            assert (await client.post("/unanswered/close", closing)).json() == {"closed": 2}
+            report = (await client.get("/report")).json()
+            assert report["refused"] == [] and len(report["unanswered"]) == 1 and report["answers"]["refused"] == 2
+    go(run())

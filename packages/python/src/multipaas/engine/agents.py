@@ -70,6 +70,7 @@ class ScopeSpec(_Strict):
     about: str = Field(min_length=10, max_length=2000)  # What belongs, in a few plain words, with examples
     not_about: str = Field("", max_length=1000)  # What doesn't, where that isn't clear
     refusal: str = Field(min_length=1, max_length=500)  # Exactly what the user reads then
+    unsure: bool = False  # May the check say that it can't tell? The message then goes on to the agent, which has to be able to say that it doesn't know
 
 
 class AgentSpec(_Strict):
