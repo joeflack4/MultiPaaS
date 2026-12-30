@@ -209,3 +209,25 @@ top right. [Our demo](https://jf4.dev/multipaas-demo) works this way.
 
 `AGENTS_DATABASE_URL=... DEMO_PASSWORD=... demo/run.sh` starts a copy with a made-up shop and three weeks of made-up runs. Anybody may look around in it. To change something, sign in as
 `operator` or `owner`. There is also `viewer`.
+
+## Change how it looks
+
+The dashboard is styled with [Tailwind](https://tailwindcss.com). `scripts/build_css.py` makes `agent_service/dashboard/static/style.css` from `styles/dashboard.css` and from
+the class names in the pages' scripts. It needs no Node: it downloads Tailwind's standalone program once, into `.tools/`, at the version and SHA-256 that the script names.
+The finished file isn't committed. The image makes it in a build stage, and `demo/run.sh` and CI run the script themselves.
+A copy that you start from the source any other way has no styles until you have run it.
+
+```bash
+python3 scripts/build_css.py --watch   # then reload the page after each change
+```
+
+| To change | Edit |
+|---|---|
+| How one thing looks | Its classes in `app.js`, `reviews.js` or `charts.js`. What several pages use, such as buttons, cards and tables, is at the top of `charts.js` |
+| A colour, light or dark | `styles/dashboard.css`, the theme |
+| Plain text elements, or the charts | `styles/dashboard.css` |
+
+- **Write each class name out in full.** Tailwind reads the files as text, so `` `text-${tone}` `` gives no class at all.
+- **No `style` attributes, `<style>` elements or anything from a CDN.** The Content Security Policy refuses them.
+- **Tailwind's reset is left out,** so elements look as the browser draws them until a class says otherwise.
+- The help widget, the help desk and the docs site have styles of their own, not from Tailwind.

@@ -9,6 +9,7 @@ Tests run on your own computer first, and merging and deploying are separate.
 | Changed | Run |
 |---|---|
 | The service, engine or tests | `python -m pytest -q -n 4 --dist worksteal tests` (about a minute) |
+| `styles`, `scripts/build_css.py`, classes in `agent_service/dashboard/static` | `python3 scripts/build_css.py`, then look at the pages ([dashboard.md](dashboard.md#change-how-it-looks)) |
 | `packages/python`, `contract` | `python -m pytest -q packages/python` and `(cd packages/python && mypy src example)` |
 | `packages/node`, `contract` | `npm test` in `packages/node` |
 | `Dockerfile`, `requirements.txt`, how it starts | `docker build -t multipaas . && scripts/try_image.sh multipaas && scripts/try_clients.sh multipaas` |
