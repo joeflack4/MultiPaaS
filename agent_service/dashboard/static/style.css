@@ -16,6 +16,7 @@
   --warn-mark: #fbb315;
   --bad: #b3261e;
   --bad-mark: #dc3c3d;
+  --badge: #c62f26;
   --s0: #9a9a96;
   --s1: #257de0;
   --s2: #00b894;
@@ -101,6 +102,9 @@ form > .field, form > .hint { margin-bottom: 10px; }
 .side.open .fold { display: block; }
 .side nav ul { list-style: none; margin: 0; padding: 0; }
 .side nav a, .own summary, .own a, .own button { display: flex; align-items: center; min-height: 42px; padding: 6px 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.side nav a { gap: 10px; }
+.side nav a .icon { width: 18px; height: 18px; flex-basis: 18px; stroke-width: 1.5; color: var(--soft); }
+.side nav a[aria-current] .icon { color: var(--accent); }
 .side nav a:hover, .own a:hover { background: var(--wash); }
 .side nav a[aria-current] { background: var(--wash); font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
 .own { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
@@ -111,7 +115,12 @@ form > .field, form > .hint { margin-bottom: 10px; }
 .own button { width: 100%; justify-content: flex-start; border: 0; background: none; }
 .body { min-width: 0; }
 .top { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 16px 0; }
-.top span { color: var(--soft); font-weight: 600; }
+.top .who { color: var(--soft); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bell { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 40px; height: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
+.bell:hover { border-color: var(--text); }
+.bell .icon { width: 20px; height: 20px; flex-basis: 20px; stroke-width: 1.5; }
+.bell .number { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: var(--badge); color: #ffffff; font-size: .75rem; font-weight: 700; line-height: 20px; text-align: center; }
+.about { margin: -6px 0 10px; }
 main { width: 100%; max-width: 1120px; min-width: 0; padding: 20px 16px 60px; }
 main.loading > :not(h1) { opacity: .65; }
 

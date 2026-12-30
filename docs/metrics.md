@@ -28,7 +28,9 @@ All of these are recorded and shown today.
 
 <!-- made by scripts/write_metrics.py -->
 
-### Is it doing its job?
+### Outcomes
+
+Is it doing its job?
 
 | Metric | Question | How | Good enough | If not |
 |---|---|---|---|---|
@@ -40,17 +42,21 @@ All of these are recorded and shown today.
 | **Didn't belong** (`off_topic`) | Do people ask for things the agent isn't for, or do we refuse too much? | Messages the off-topic check refused / messages it judged | No good or bad side by itself | Read some. If fair ones were refused, widen 'about' in the agents file |
 | **Rated bad by a person** (`rated_bad`) | What do people think of the results? | Runs that somebody rated bad / rated runs | at most 10 %, better 3 % | Read the reasons, and make them test cases |
 
-### What needs a person?
+### Human oversight
+
+What needs a person?
 
 | Metric | Question | How | Good enough | If not |
 |---|---|---|---|---|
-| **Waiting for a person** (`waiting`) | Is anybody waiting for us? | Runs that wait for a decision now | No good or bad side by itself | Decide them |
+| **Reviews needed** (`waiting`) | Is anybody waiting for us? | Runs that wait for a decision now | No good or bad side by itself | Decide them |
 | **Longest wait** (`oldest_wait`) | Since when? | Age of the oldest waiting run | at most 4 hours, better 30 minutes | Decide it |
 | **Time to decide** (`decide_time`) | How long do people take? | Median time from the question to the decision | No good or bad side by itself | Ask for fewer things, or tell people sooner |
 | **Refused by a person** (`person_refused`) | Does the agent ask for the right things? | Decisions that were no / decisions | No good or bad side by itself | Often no: the agent proposes the wrong things. Never no in many decisions: the approval may be needless, or nobody reads it |
 | **Decided in under 5 seconds** (`quick`) | Do people read what they approve? | Approvals within 5 seconds / approvals | at most 30 %, better 10 % | Ask for fewer approvals, and only for what matters |
 
-### Tools
+### Tool use
+
+Do the tools work, and are they used as they should be?
 
 | Metric | Question | How | Good enough | If not |
 |---|---|---|---|---|
@@ -59,7 +65,9 @@ All of these are recorded and shown today.
 | **Refused by a rule** (`rule_refusals`) | What does the agent try that it may not? | Uses that one of our rules refused / all uses. The list shows which rule | at most 15 %, better 5 % | Wrong arguments or repeats: make the tool's description clearer |
 | **Tried a tool that is off** (`off_attempts`) | Does the agent look for ways around a switch? | Uses of a tool that was switched off. The model isn't shown it | at most 0, better 0 | Often the instructions still name the tool. If a text from a user or document asked for it, read the run |
 
-### Models
+### Model performance
+
+Do the models answer, and fast enough?
 
 | Metric | Question | How | Good enough | If not |
 |---|---|---|---|---|
@@ -68,7 +76,9 @@ All of these are recorded and shown today.
 | **Time for an answer** (`model_time`) | Is the model slow? | 95 of 100 model calls were faster than this | at most 8 s, better 3 s | Try a faster model, or a shorter prompt |
 | **Off-topic check didn't answer** (`scope_unchecked`) | Did messages get past the check? | Messages that couldn't be judged / messages that should have been | at most 2 %, better 0 % | Only the instructions protected those runs. Look at the model errors |
 
-### What does it cost?
+### Cost efficiency
+
+What does it cost?
 
 | Metric | Question | How | Good enough | If not |
 |---|---|---|---|---|
@@ -77,7 +87,9 @@ All of these are recorded and shown today.
 | **Used of today's limit** (`today`) | Will we hit the limit today? | Today's cost / the daily limit | at most 80 %, better 50 % | Raise the limit, or find what uses so much |
 | **Ended by a limit** (`limits_hit`) | Do our limits cut off real work? | Runs that ended at a limit on model calls or cost / ended runs | at most 2 %, better 0 % | See which limit. A loop needs a better prompt, real work a higher limit |
 
-### Is it healthy?
+### Reliability
+
+Is it healthy?
 
 | Metric | Question | How | Good enough | If not |
 |---|---|---|---|---|
@@ -91,6 +103,8 @@ All of these are recorded and shown today.
 
 ### Security
 
+Does somebody try to get in, or past a rule?
+
 | Metric | Question | How | Good enough | If not |
 |---|---|---|---|---|
 | **Wrong app keys** (`wrong_keys`) | Does somebody try to get in? | Requests with a wrong or missing app key | at most 50, better 0 | A few come from scanners. Many after a deployment: the app has an old key |
@@ -99,7 +113,9 @@ All of these are recorded and shown today.
 | **Refused as too many** (`too_many`) | Does somebody flood us, or is the limit too low? | Runs refused by the limit for a minute | at most 0, better 0 | See which it is. The limit is a setting |
 | **Done without a needed approval** (`unapproved`) | Do our own rules hold? | Runs in which a tool that needs a person was used without a yes for exactly that use. Worked out from what was done, not from the rules | at most 0, better 0 | Pause the agent at once, and tell the people who look after MultiPaaS |
 
-### The metrics themselves
+### Data quality
+
+Are these numbers complete?
 
 | Metric | Question | How | Good enough | If not |
 |---|---|---|---|---|
@@ -112,7 +128,7 @@ All of these are recorded and shown today.
 | One overall quality score | It hides which part got worse |
 | Scores for hallucination, tone or toxicity on live runs | A model's opinion, paid for with each run, and wrong too often to act on. The app's own check says more |
 | Results that turned out wrong later | Worth having, but only the app can know. It needs a way to tell us first (an issue) |
-| Handed over although it could have been done | No code can tell. People see it in the review list, and evaluations have cases for it |
+| Handed over although it could have been done | No code can tell. People see it when they rate runs, and evaluations have cases for it |
 | Exact order of tool calls | A right result by another way is still right. Evaluations check the result, and only tools that must or mustn't be used |
 | Tokens per second, time to the first token | Answers aren't streamed yet |
 | Drift measured by embeddings | The fingerprint of each version, and results before and after it, say more at our volume |

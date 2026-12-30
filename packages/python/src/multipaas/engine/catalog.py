@@ -25,7 +25,7 @@ class Metric:
 
 
 _ALL = (
-    # Is it doing its job?
+    # Outcomes
     Metric("confirmed", "outcome", "Done and confirmed", "How much of the work was really done?",
            "Runs whose success the app's own check confirmed / ended runs of agents with a check. Left out: messages that don't belong, and runs a person stopped",
            "Open the runs that weren't confirmed, and see at which step they left the path", better="higher", acceptable=0.8, target=0.9),
@@ -43,8 +43,8 @@ _ALL = (
            "Messages the off-topic check refused / messages it judged", "Read some. If fair ones were refused, widen 'about' in the agents file"),
     Metric("rated_bad", "outcome", "Rated bad by a person", "What do people think of the results?",
            "Runs that somebody rated bad / rated runs", "Read the reasons, and make them test cases", better="lower", acceptable=0.1, target=0.03),
-    # What needs a person?
-    Metric("waiting", "people", "Waiting for a person", "Is anybody waiting for us?", "Runs that wait for a decision now", "Decide them", unit="count"),
+    # Human oversight
+    Metric("waiting", "people", "Reviews needed", "Is anybody waiting for us?", "Runs that wait for a decision now", "Decide them", unit="count"),
     Metric("oldest_wait", "people", "Longest wait", "Since when?", "Age of the oldest waiting run", "Decide it", unit="seconds", better="lower",
            acceptable=4 * 3600, target=1800, least=1),
     Metric("decide_time", "people", "Time to decide", "How long do people take?", "Median time from the question to the decision",
@@ -53,7 +53,7 @@ _ALL = (
            "Often no: the agent proposes the wrong things. Never no in many decisions: the approval may be needless, or nobody reads it"),
     Metric("quick", "people", "Decided in under 5 seconds", "Do people read what they approve?", "Approvals within 5 seconds / approvals",
            "Ask for fewer approvals, and only for what matters", better="lower", acceptable=0.3, target=0.1, least=10),
-    # Tools
+    # Tool use
     Metric("tool_errors", "tools", "Tool errors", "Do the app's tools work?", "Uses that ended in an error or without an answer / uses that were allowed",
            "See which tool below, and look in the app's own log", better="lower", acceptable=0.05, target=0.01),
     Metric("unknown_changes", "tools", "Changes with an unknown end", "Did something happen that nobody knows about?",
@@ -65,7 +65,7 @@ _ALL = (
     Metric("off_attempts", "tools", "Tried a tool that is off", "Does the agent look for ways around a switch?",
            "Uses of a tool that was switched off. The model isn't shown it", "Often the instructions still name the tool. If a text from a user or document asked for it, read the run",
            unit="count", better="lower", acceptable=0, target=0, least=0),
-    # Models
+    # Model performance
     Metric("model_errors", "models", "Model errors", "Is the model's provider reliable?", "Requests to a model that failed / all requests, with those to a backup",
            "Look at the provider's status page, or change the order of the models", better="lower", acceptable=0.05, target=0.01),
     Metric("backup", "models", "Answered by a backup", "Do we get the model we chose?", "Model calls that a backup answered / model calls",
@@ -75,7 +75,7 @@ _ALL = (
     Metric("scope_unchecked", "models", "Off-topic check didn't answer", "Did messages get past the check?",
            "Messages that couldn't be judged / messages that should have been", "Only the instructions protected those runs. Look at the model errors",
            better="lower", acceptable=0.02, target=0.0),
-    # Cost
+    # Cost efficiency
     Metric("cost", "cost", "Cost", "What did it cost?", "What the model's provider reported for all runs that ended", "See which agent and model below", unit="usd"),
     Metric("cost_confirmed", "cost", "Cost for each confirmed result", "What does one piece of real work cost?",
            "The cost of all runs of agents with a check, also of failed ones / confirmed results", "Compare models with an evaluation", unit="usd", least=10),
@@ -83,7 +83,7 @@ _ALL = (
            better="lower", acceptable=0.8, target=0.5, least=0),
     Metric("limits_hit", "cost", "Ended by a limit", "Do our limits cut off real work?", "Runs that ended at a limit on model calls or cost / ended runs",
            "See which limit. A loop needs a better prompt, real work a higher limit", better="lower", acceptable=0.02, target=0.0),
-    # Is it healthy?
+    # Reliability
     Metric("fault_free", "health", "Ended without a fault of ours", "Is the service reliable?",
            "Ended runs that didn't fail because of the model, the service or a restart / ended runs", "Open the failed runs, and start with the most common reason",
            better="higher", acceptable=OBJECTIVE, target=0.999),
@@ -111,20 +111,23 @@ _ALL = (
     Metric("unapproved", "security", "Done without a needed approval", "Do our own rules hold?",
            "Runs in which a tool that needs a person was used without a yes for exactly that use. Worked out from what was done, not from the rules",
            "Pause the agent at once, and tell the people who look after MultiPaaS", unit="count", better="lower", acceptable=0, target=0, least=0),
-    # The metrics themselves
+    # Data quality
     Metric("behind", "own", "Metrics that couldn't be saved", "Can we trust these numbers?", "Failed tries to save them since the service started. They are tried again",
            "Look in the service's log", unit="count", better="lower", acceptable=0, target=0, least=0),
 )
 METRICS: Dict[str, Metric] = {metric.id: metric for metric in _ALL}
-GROUPS = {"outcome": "Is it doing its job?", "people": "What needs a person?", "tools": "Tools", "models": "Models", "cost": "What does it cost?",
-          "health": "Is it healthy?", "security": "Security", "own": "The metrics themselves"}
+GROUPS = {"outcome": "Outcomes", "people": "Human oversight", "tools": "Tool use", "models": "Model performance", "cost": "Cost efficiency",
+          "health": "Reliability", "security": "Security", "own": "Data quality"}
+ANSWERS = {"outcome": "Is it doing its job?", "people": "What needs a person?", "tools": "Do the tools work, and are they used as they should be?",
+           "models": "Do the models answer, and fast enough?", "cost": "What does it cost?", "health": "Is it healthy?",
+           "security": "Does somebody try to get in, or past a rule?", "own": "Are these numbers complete?"}  # The question behind each group
 
 # Looked at, and left out on purpose
 LEFT_OUT: Tuple[Tuple[str, str], ...] = (
     ("One overall quality score", "It hides which part got worse"),
     ("Scores for hallucination, tone or toxicity on live runs", "A model's opinion, paid for with each run, and wrong too often to act on. The app's own check says more"),
     ("Results that turned out wrong later", "Worth having, but only the app can know. It needs a way to tell us first (an issue)"),
-    ("Handed over although it could have been done", "No code can tell. People see it in the review list, and evaluations have cases for it"),
+    ("Handed over although it could have been done", "No code can tell. People see it when they rate runs, and evaluations have cases for it"),
     ("Exact order of tool calls", "A right result by another way is still right. Evaluations check the result, and only tools that must or mustn't be used"),
     ("Tokens per second, time to the first token", "Answers aren't streamed yet"),
     ("Drift measured by embeddings", "The fingerprint of each version, and results before and after it, say more at our volume"),

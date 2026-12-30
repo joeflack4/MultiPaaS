@@ -23,7 +23,7 @@ from agent_service.dashboard.switching import NotAllowed, change_switch
 from agent_service.dashboard.view import SETTING as VIEW_SETTING, View
 from agent_service.dashboard.visitors import AT_ONCE, IDLE_MINUTES, VISITOR, Limit, may_ask, nameless
 from multipaas.engine import api, facts, report
-from multipaas.engine.catalog import GROUPS, LEFT_OUT, shown
+from multipaas.engine.catalog import ANSWERS, GROUPS, LEFT_OUT, shown
 from multipaas.engine.runner import STRICTNESS, Service
 from multipaas.errors import ServiceError
 
@@ -32,7 +32,7 @@ STATIC = Path(__file__).parent / "static"
 FILES = {"": ("index.html", "text/html"), "app.js": ("app.js", "text/javascript"), "charts.js": ("charts.js", "text/javascript"),
          "reviews.js": ("reviews.js", "text/javascript"), "style.css": ("style.css", "text/css")}
 MAX_BODY = 16 * 1024
-SAMPLE, HANDOVERS = 20, 4  # One of so many ordinary runs, and of those that were handed over, goes to the review list
+SAMPLE, HANDOVERS = 20, 4  # One of so many ordinary runs, and of those that were handed over, goes to the list of runs to rate
 GOOD_WHYS, BAD_WHYS = ("right",), ("wrong", "incomplete", "unsafe", "should_have_asked", "tone", "other")
 HEADERS = {
     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
@@ -475,7 +475,7 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
 
     @app.get("/api/catalog", dependencies=[may(roles.VIEW)])
     async def catalog() -> Dict[str, Any]:
-        return {"metrics": await view().metrics(shown()), "groups": GROUPS, "left_out": LEFT_OUT}
+        return {"metrics": await view().metrics(shown()), "groups": GROUPS, "answers": ANSWERS, "left_out": LEFT_OUT}
 
     # ---- Runs
 
@@ -498,6 +498,13 @@ def create_dashboard(address: str, service: Callable[[], Service], people: Calla
         rows = [row for row in rows if ending in (None, row["ending"])]
         opened = [run for run in await own.records.open_runs() if agent in (None, run["agent"])]
         return await view().trim("runs", {"open": opened, "ended": rows[:limit], "more": max(0, len(rows) - limit)})
+
+    @app.get("/api/waiting", dependencies=[may(roles.VIEW)])
+    async def waiting() -> Dict[str, int]:
+        """For the bell on each page: how many runs wait for somebody's decision."""
+        own = service()
+        assert own.records
+        return {"waiting": sum(run["status"] == "waiting_for_approval" for run in await own.records.open_runs())}
 
     async def _run(id: str) -> Dict[str, Any]:
         """Any company's run: the dashboard is for the client's own people."""

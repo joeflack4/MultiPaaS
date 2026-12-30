@@ -37,6 +37,17 @@ const ICONS = {
   stop: 'M4 4h8v8H4z',
   wait: 'M8 2a6 6 0 1 0 .01 0M8 5v3.5l2.5 1.5',
   refused: 'M4 4l8 8M12 4l-8 8',
+  bell: 'M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 14.5h3',
+  overview: 'M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z',
+  metrics: 'M2 14h12M4 11V8M8 11V3M12 11V6',
+  waiting: 'M5.5 3h-2v11h9V3h-2M5.5 1.5h5v3h-5zM5.5 9.5l2 2 3-3.5',
+  runs: 'M8 1.8a6.2 6.2 0 1 0 .01 0M6.5 5.3v5.4L11 8z',
+  agents: 'M2.5 6h11v8h-11zM8 6V2.5M6 9.5v.8M10 9.5v.8',
+  evaluations: 'M5.5 2h5M6.5 2v4.5L3 14h10L9.5 6.5V2M5 10.5h6',
+  people: 'M6 2.5a2.5 2.5 0 1 0 .01 0M1.5 14c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4M10.5 2.8a2.5 2.5 0 0 1 0 4.5M12 10.3c1.6.5 2.5 1.8 2.5 3.7',
+  reviews: 'M8 1.5l5.5 2v4c0 3.5-2.3 5.8-5.5 7-3.2-1.2-5.5-3.5-5.5-7v-4zM5.5 8l2 2 3-3.5',
+  record: 'M3 2h10v12H3zM5.5 5.5h5M5.5 8h5M5.5 10.5h3',
+  node: 'M2 5h5M11 5h3M9 3a2 2 0 1 0 .01 0M2 11h1M7 11h7M5 9a2 2 0 1 0 .01 0',
 };
 
 export function icon(name) {

@@ -195,7 +195,7 @@ const can = (right) => me.rights.includes(right);
 // ---- Routes
 
 const PAGES = [
-  ['', 'Overview'], ['metrics', 'Metrics'], ['waiting', 'People needed'], ['runs', 'Runs'], ['agents', 'Agents'], ['evaluations', 'Evaluations'],
+  ['', 'Overview'], ['metrics', 'Metrics'], ['waiting', 'Reviews needed'], ['runs', 'Runs'], ['agents', 'Agents'], ['evaluations', 'Evaluations'],
   ['people', 'People', 'people'], ['reviews', 'Access review', 'people'], ['record', 'Record', 'record'], ['node', 'MultiPaaS Control', 'record'],
 ];
 
@@ -238,6 +238,7 @@ async function render({ quiet = false } = {}) {
   if (shownPath !== path && !quiet) main.replaceChildren(empty('Loading'));
   main.classList.add('loading');
   markNav(page);
+  freshBell();
   let view;
   try {
     [view] = await Promise.all([(VIEWS[page] || VIEWS.missing)(query, id), freshReview()]);
@@ -282,11 +283,11 @@ const busy = () => main.querySelector('[data-armed], [data-dirty], button:disabl
 setInterval(() => {
   if (!me || document.visibilityState !== 'visible') return;
   const { page } = address();
-  if ((page !== '' && page !== 'waiting') || busy()) return;
+  const onScreen = (page === '' || page === 'waiting') && !busy(); // Elsewhere only the bell is kept current
   // Without this, refreshing would keep a sign-in alive on a screen that nobody uses
   if (Date.now() - lastUsed > me.idle_minutes * 60000) return;
   refreshing = true;
-  render({ quiet: true }).finally(() => { refreshing = false; });
+  (onScreen ? render({ quiet: true }) : freshBell()).finally(() => { refreshing = false; });
 }, 30000);
 for (const kind of ['pointerdown', 'keydown', 'scroll']) window.addEventListener(kind, () => { lastUsed = Date.now(); }, { passive: true });
 
@@ -300,6 +301,21 @@ function markNav(page) {
   app.querySelector('.side')?.classList.remove('open');
   app.querySelector('.menu-button')?.setAttribute('aria-expanded', 'false');
   app.querySelector('.own')?.removeAttribute('open');
+}
+
+// The bell counts what waits for a decision. Finished runs that somebody could rate aren't urgent, so they don't count
+let bellAsked = 0;
+async function freshBell() {
+  const own = ++bellAsked;
+  const bell = app.querySelector('.bell');
+  try {
+    const { waiting } = await api('waiting');
+    if (own !== bellAsked || !bell) return;
+    bell.setAttribute('aria-label', waiting ? `Reviews needed: ${waiting}` : 'Reviews needed: none');
+    const number = bell.querySelector('.number');
+    number.textContent = waiting > 99 ? '99+' : String(waiting);
+    number.hidden = !waiting;
+  } catch { /* It keeps the last number. The page itself says if the service can't be reached */ }
 }
 
 const signOutButton = (className) => button('Sign out', (event) => attempt(event.target, async () => {
@@ -321,10 +337,13 @@ function frame() {
   side.append(
     h('div', { class: 'brand' }, h('p', {}, h('strong', {}, 'MultiPaaS'), h('small', {}, me.client)), toggle),
     h('div', { class: 'fold', id: 'nav' },
-      h('nav', { 'aria-label': 'Pages' }, h('ul', {}, PAGES.filter(([page, , right]) => (!right || can(right)) && (page !== 'reviews' || me.review !== undefined)).map(([page, name]) => h('li', {}, link(`#/${page}`, name, { 'data-page': page }))))),
+      h('nav', { 'aria-label': 'Pages' }, h('ul', {}, PAGES.filter(([page, , right]) => (!right || can(right)) && (page !== 'reviews' || me.review !== undefined)).map(([page, name]) => h('li', {}, link(`#/${page}`, [icon(page || 'overview'), name], { 'data-page': page }))))),
       me.visitor ? null : own));
   main = h('main', { id: 'main' });
-  const top = me.visitor ? h('div', { class: 'top' }, h('span', {}, 'Viewer'), link('#/sign-in', 'Sign in', { class: 'button primary' })) : null;
+  const top = h('div', { class: 'top' },
+    link('#/waiting', [icon('bell'), h('span', { class: 'number', 'aria-hidden': 'true', hidden: true })], { class: 'bell', 'aria-label': 'Reviews needed', title: 'Reviews needed' }),
+    h('span', { class: 'who' }, person(me.name)),
+    me.visitor ? link('#/sign-in', 'Sign in', { class: 'button primary' }) : null);
   const skip = (event) => { event.preventDefault(); main.querySelector('h1')?.focus(); };
   app.replaceChildren(h('a', { class: 'skip', href: '#main', onclick: skip }, 'Skip to the page'), h('div', { class: 'shell' }, side, h('div', { class: 'body' }, top, main)));
 }
@@ -618,7 +637,7 @@ function figures(report) {
   const { coverage, refused_claims: claims } = values;
   const waits = values.waiting.value;
   return h('ul', { class: 'figures' },
-    figure('Waiting for a person', '#/waiting', String(waits), [waits ? `Longest wait: ${duration(Math.round(values.oldest_wait.value))}` : 'Nobody waits'],
+    figure('Reviews needed', '#/waiting', String(waits), [waits ? `Longest wait: ${duration(Math.round(values.oldest_wait.value))}` : 'Nobody waits'],
       waits ? verdictBadge(values.oldest_wait.verdict) : verdictBadge('good')),
     figure('Done and confirmed', null, pct(values.confirmed.value),
       [range(values.confirmed), coverage && coverage.value !== null ? `${pct(coverage.value)} of claims could be checked` : null], verdictBadge(values.confirmed.verdict)),
@@ -637,7 +656,7 @@ function alertBox(alert) {
     h('p', { class: 'alert-head' }, badge(urgent ? 'bad' : 'warn', urgent ? 'critical' : 'warning', urgent ? 'Urgent' : 'Warning'), h('strong', {}, alert.title)),
     h('p', {}, alert.says),
     h('p', {}, h('span', { class: 'label' }, 'What to do: '), alert.act),
-    alert.id === 'waiting' ? h('p', {}, link('#/waiting', 'See who waits', { class: 'chip' }))
+    alert.id === 'waiting' ? h('p', {}, link('#/waiting', 'See the reviews needed', { class: 'chip' }))
       : runs.length ? h('p', { class: 'chips' }, runs.map((id) => link(`#/runs/${id}`, `Run ${short(id)}`, { class: 'chip' })),
         alert.runs.length > runs.length ? h('span', {}, `and ${alert.runs.length - runs.length} more`) : null) : null);
 }
@@ -660,10 +679,10 @@ function charts(report) {
   }));
   return [
     columnChart({
-      id: 'runs', label: 'How runs ended each day', rows: rows((day) => Object.fromEntries(ENDED.map((end) => [end, day[end]]))),
+      id: 'runs', label: 'Session end states', rows: rows((day) => Object.fromEntries(ENDED.map((end) => [end, day[end]]))),
       series: ENDED.map((end) => ({ key: end, label: ENDINGS[end][0], color: COLORS[end] })), format: (n) => String(n), tick: (n) => String(n), whole: true,
     }),
-    report.daily.some((day) => has(day.usd)) ? columnChart({ id: 'cost', label: 'Cost each day', rows: rows((day) => ({ usd: day.usd })), series: [{ key: 'usd', label: 'Cost', color: 's1' }], format: money, tick: money }) : null,
+    report.daily.some((day) => has(day.usd)) ? columnChart({ id: 'cost', label: 'Costs', rows: rows((day) => ({ usd: day.usd })), series: [{ key: 'usd', label: 'Cost', color: 's1' }], format: money, tick: money }) : null,
     h('p', { class: 'hint' }, 'Days are counted in universal time (UTC).'),
   ];
 }
@@ -729,7 +748,7 @@ function reportTables(report, titles) {
       titles.get(`${row.agent}/${row.tool}`) || row.tool, row.agent, String(row.uses),
       Object.entries(row.ends).sort((a, b) => b[1] - a[1]).map(([end, n]) => h('span', { class: 'line' }, `${n} ${USE_ENDS[end] || words(end)}`)),
       duration(fromMs(row.ms_p50)), slowCell(fromMs(row.ms_p95), row.uses)])),
-    part('Reasons for failure', ['Reason', 'Runs'], tables.reasons.map((row) => [link(`#/runs?days=${report.days}&why=${row.why}`, WHY[row.why] || words(row.why), { class: 'chip' }), String(row.runs)])),
+    part('Failure causes', ['Reason', 'Runs'], tables.reasons.map((row) => [link(`#/runs?days=${report.days}&why=${row.why}`, WHY[row.why] || words(row.why), { class: 'chip' }), String(row.runs)])),
   ];
 }
 
@@ -738,14 +757,14 @@ async function metrics(query) {
   catalog = found;
   const groups = Object.entries(catalog.groups).map(([group, title]) => {
     const own = Object.values(catalog.metrics).filter((metric) => metric.group === group && report.values[metric.id]);
-    return own.length ? [h('h2', {}, title), h('div', { class: 'card list' }, own.map((metric) => metricRow(metric, report.values[metric.id], report.values.cost?.value)))] : null;
+    return own.length ? [h('h2', {}, title), h('p', { class: 'hint about' }, catalog.answers[group]), h('div', { class: 'card list' }, own.map((metric) => metricRow(metric, report.values[metric.id], report.values.cost?.value)))] : null;
   });
   return ['Metrics', filterRow(query, report, agents), h('p', { class: 'hint' }, `${count(report.runs, 'run')} ended in the chosen days. Open a metric to see what it means.`),
     groups, reportTables(report, toolTitles(agents)),
-    h('details', { class: 'card', key: 'left-out' }, h('summary', {}, 'What we left out, and why'), pairs(catalog.left_out))];
+    h('details', { class: 'card', key: 'left-out' }, h('summary', {}, 'Exclusions'), h('p', { class: 'hint' }, 'What we left out, and why.'), pairs(catalog.left_out))];
 }
 
-// ---- People needed: waiting runs and the review list
+// ---- Reviews needed: runs that wait for a decision, and finished ones to rate
 
 function evidenceList(evidence) {
   if (!evidence?.length) return null;
@@ -835,7 +854,7 @@ function reviewList(review) {
       h('p', { class: 'hint' }, `${run.agent} agent, ${run.org}`),
       h('p', {}, link(`#/runs/${run.id}`, `Read run ${short(run.id)}`, { class: 'chip' })),
       can('rate') ? ratingControls(run.id) : null)))
-      : empty('Nothing to review'),
+      : empty('Nothing to rate'),
     review.more ? h('p', { class: 'hint' }, `${review.more} more come after these.`) : null,
   ];
 }
@@ -845,8 +864,8 @@ async function waiting(query) {
   const [runs, review, agents] = await Promise.all([api('runs?days=1&limit=1'), api('review'), api('agents')]);
   const waits = runs.open.filter((run) => run.status === 'waiting_for_approval').length;
   const tabLink = (name, href, label) => link(href, label, { 'aria-current': tab === name ? 'page' : null, 'data-key': `tab-${name}` });
-  return ['People needed',
-    h('nav', { class: 'tabs', 'aria-label': 'Lists' }, tabLink('waiting', '#/waiting', `Waiting (${waits})`), tabLink('review', '#/waiting?tab=review', `To review (${review.runs.length + review.more})`)),
+  return ['Reviews needed',
+    h('nav', { class: 'tabs', 'aria-label': 'Lists' }, tabLink('waiting', '#/waiting', `To decide (${waits})`), tabLink('review', '#/waiting?tab=review', `To rate (${review.runs.length + review.more})`)),
     tab === 'review' ? reviewList(review) : await waitingList(query, runs.open, toolTitles(agents))];
 }
 

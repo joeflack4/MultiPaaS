@@ -2,7 +2,7 @@
 from pathlib import Path
 
 import agent_service  # noqa: F401  (finds the package in a checkout)
-from multipaas.engine.catalog import GROUPS, LEFT_OUT, METRICS, Metric
+from multipaas.engine.catalog import ANSWERS, GROUPS, LEFT_OUT, METRICS, Metric
 
 PAGE = Path(__file__).resolve().parent.parent / "docs/metrics.md"
 START, END = "<!-- made by scripts/write_metrics.py -->", "<!-- end -->"
@@ -25,7 +25,7 @@ def _good(metric: Metric) -> str:
 def tables() -> str:
     parts = []
     for group, title in GROUPS.items():
-        parts.append(f"### {title}\n\n| Metric | Question | How | Good enough | If not |\n|---|---|---|---|---|")
+        parts.append(f"### {title}\n\n{ANSWERS[group]}\n\n| Metric | Question | How | Good enough | If not |\n|---|---|---|---|---|")
         parts[-1] += "".join(f"\n| **{m.title}** (`{m.id}`) | {m.question} | {m.how} | {_good(m)} | {m.act} |" for m in METRICS.values() if m.group == group)
     parts.append("### Left out, and why\n\n| What | Why |\n|---|---|" + "".join(f"\n| {what} | {why} |" for what, why in LEFT_OUT))
     return "\n\n".join(parts)

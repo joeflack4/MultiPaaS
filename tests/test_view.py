@@ -56,7 +56,7 @@ def _keys(value, path=""):
 
 
 def _money(answers):
-    return {path for path, _ in _keys(answers) if any(word in path.rsplit(".", 1)[-1] for word in ("usd", "cost"))} - {"./catalog.groups.cost"}  # The name of a group of metrics
+    return {path for path, _ in _keys(answers) if any(word in path.rsplit(".", 1)[-1] for word in ("usd", "cost"))} - {"./catalog.groups.cost", "./catalog.answers.cost"}  # A group of metrics: its name, and its question
 
 
 def test_nothing_hidden_leaves_the_server(postgres):
