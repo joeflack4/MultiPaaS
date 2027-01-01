@@ -187,3 +187,45 @@ test('an id cannot point the request elsewhere', async (t) => {
   for (const org of ['o\r\nx: y', '', undefined, null, ['o']]) await assert.rejects(client.get(org as string, ID), TypeError)
   assert.equal(seen.length, 0)
 })
+
+test('deleting one user\'s runs, or all', async (t) => {
+  const { seen, client } = await fake(t, () => [200, { deleted: 3 }])
+  assert.equal(await client.deleteRuns('o', { userId: 'sam' }), 3)
+  assert.equal(await client.deleteRuns('o', { all: true }), 3)
+  assert.deepEqual(seen.map((s) => [s.method, s.path, s.headers['x-org-id'], s.body]), [
+    ['POST', '/v1/runs/delete', 'o', { user_id: 'sam' }], ['POST', '/v1/runs/delete', 'o', { all: true }]])
+})
+
+test('a missing user never deletes everybody\'s runs', async (t) => {
+  const { seen, client } = await fake(t, () => [200, { deleted: 3 }])
+  for (const whose of [{}, { userId: undefined }, { userId: null }, { userId: 'sam', all: true }, { userId: 'sam', all: false }, { all: 1 }, { all: 'yes' }, { all: false }]) {
+    await assert.rejects(client.deleteRuns('o', whose as unknown as { all: true }), TypeError, JSON.stringify(whose))
+  }
+  for (const org of [undefined, null, '']) await assert.rejects(client.deleteRuns(org as unknown as string, { all: true }), TypeError)
+  assert.equal(seen.length, 0)
+})
+
+test('a deletion isn\'t tried again, and says how many', async (t) => {
+  const { seen, client } = await fake(t, (n) => (n === 1 ? [0] : [200, {}]))
+  await assert.rejects(client.deleteRuns('o', { all: true }), NoAnswerError)
+  await assert.rejects(client.deleteRuns('o', { all: true }), ServiceError)
+  assert.equal(seen.length, 2)
+})
+
+test('a link into the dashboard, for no company', async (t) => {
+  const link = { url: 'https://agents.example/dashboard/#enter=x', seconds: 60 }
+  const { seen, client } = await fake(t, (n) => (n === 3 ? [404, { error: 'off' }] : [200, n === 1 ? link : { seconds: 60 }]))
+  const person = { userId: 'sam', role: 'viewer' } as const
+  assert.deepEqual(await client.dashboardLink(person), link)
+  await assert.rejects(client.dashboardLink(person), (error: unknown) => error instanceof ServiceError && error.status === 200)
+  await assert.rejects(client.dashboardLink(person), NotFoundError)
+  assert.deepEqual([seen[0]?.path, seen[0]?.body, seen[0]?.headers['x-org-id']], ['/v1/dashboard-links', { user_id: 'sam', role: 'viewer' }, undefined])
+})
+
+test('checking alerts', async (t) => {
+  const alert = { id: 'waiting', level: 'warning', title: 'T', says: 'S' }, unsent = { ...alert, why: 'http_500', tries: 2 }
+  const { seen, client } = await fake(t, (n) => [200, n === 1 ? { found: [alert], sent: [], not_sent: [unsent] } : { found: [alert] }])
+  assert.deepEqual(await client.checkAlerts(), { found: [alert], sent: [], notSent: [unsent] })
+  await assert.rejects(client.checkAlerts(), ServiceError)
+  assert.deepEqual([seen[0]?.path, seen[0]?.body, seen[0]?.headers['content-length'], seen[0]?.headers['x-org-id']], ['/v1/alerts/check', '', '0', undefined])
+})

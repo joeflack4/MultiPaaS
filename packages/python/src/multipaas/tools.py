@@ -7,7 +7,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, replace
-from typing import Any, Callable, Optional, TypeVar
+from typing import Any, Callable, Optional, TypeVar, cast
 
 import jwt
 
@@ -16,6 +16,7 @@ from multipaas.once import Busy, Once
 
 MAX_BYTES = 64 * 1024  # For a request and for an answer
 MAX_PASS = 8 * 1024
+MAX_ISSUES = 5  # Of a schema, in the words for the model
 EVIDENCE, CHECK = "evidence", "check"
 NAME = re.compile(r"[a-z][a-z0-9_]{0,60}")  # As in the agents file
 RESERVED = (EVIDENCE, CHECK, "finish")
@@ -39,6 +40,7 @@ class Context:
 class _Tool:
     function: Callable[..., Any]
     changes: bool
+    check: Optional[Callable[[Answer], Any]] = None  # What the schema makes of the arguments
 
 
 class Tools:
@@ -59,25 +61,34 @@ class Tools:
         self._tools: dict[str, _Tool] = {}
         self._evidence: dict[str, Callable[..., Any]] = {}
         self._check: Optional[Callable[..., Any]] = None
+        self._looked = False
 
     def __repr__(self) -> str:
         return f"Tools({self.client_name!r}, {sorted(self._tools)})"
 
     # ---- Registering
 
-    def read(self, name: str) -> Callable[[Function], Function]:
-        """A tool that changes nothing."""
-        return self._add(name, changes=False)
+    def read(self, name: str, schema: Any = None) -> Callable[[Function], Function]:
+        """A tool that changes nothing.
 
-    def change(self, name: str) -> Callable[[Function], Function]:
-        """A tool that changes something. `once` sees to it that the same change isn't made twice."""
+        With a `schema`, the arguments are checked before your function runs, and it gets what the schema makes of them.
+        Arguments that don't fit are refused, and the model reads why. It can be a Pydantic model, a Pydantic `TypeAdapter`
+        (also for a dataclass), or your own function: it takes the arguments, raises
+        ValueError if they're wrong, and returns what your tool should get (or nothing, for the arguments as they are)."""
+        return self._add(name, False, schema)
+
+    def change(self, name: str, schema: Any = None) -> Callable[[Function], Function]:
+        """A tool that changes something. `once` sees to it that the same change isn't made twice. `schema` is as for `read`."""
         if self._once is None:
             raise ValueError("A tool that changes something needs `once`")
-        return self._add(name, changes=True)
+        return self._add(name, True, schema)
 
     def evidence(self, tool_name: str) -> Callable[[Function], Function]:
         """The facts that the service asks for before it uses `tool_name`. The function gets the arguments that the model
-        wants to use, and returns a list of {"check", "ok", "detail"}. It only reads."""
+        wants to use, and returns a list of {"check", "ok", "detail"}. It only reads.
+
+        If the tool has a schema, the arguments are checked with it first. If they don't fit, that is the answer, and your
+        function isn't asked."""
         def add(function: Function) -> Function:
             if tool_name in self._evidence:
                 raise ValueError(f"There is evidence for {tool_name} already")
@@ -92,13 +103,15 @@ class Tools:
         self._check = function
         return function
 
-    def _add(self, name: str, changes: bool) -> Callable[[Function], Function]:
+    def _add(self, name: str, changes: bool, schema: Any) -> Callable[[Function], Function]:
+        check = None if schema is None else _checker(name, schema)
+
         def add(function: Function) -> Function:
             if not NAME.fullmatch(name) or name in RESERVED:
                 raise ValueError(f"A tool can't be named {name}")
             if name in self._tools:
                 raise ValueError(f"There is a tool {name} already")
-            self._tools[name] = _Tool(function, changes)
+            self._tools[name] = _Tool(function, changes, check)
             return function
         return add
 
@@ -111,10 +124,18 @@ class Tools:
             raise TypeError("body has to be the bytes as they arrived")
         if self._key is None:
             raise ValueError("handle needs client_name and pass_key")
+        if not self._looked:
+            self._looked = True
+            for name in self._without_tool():
+                logger.error("There is evidence for %s, but no such tool", name)
         context = self._read_pass(tool, authorization, body)
         if not context:
             return 401, {"error": "Wrong pass"}
         return await self._from_body(tool, body, context)
+
+    def _without_tool(self) -> list[str]:
+        """Evidence for tools that don't exist, such as after a typing mistake."""
+        return sorted(set(self._evidence) - set(self._tools))
 
     async def _from_body(self, tool: str, body: bytes, context: Context) -> tuple[int, Answer]:
         """What follows the pass. `multipaas.engine` comes in here, so that limits and errors are the same without HTTP."""
@@ -149,10 +170,12 @@ class Tools:
         if not tool:
             return None
         if not tool.changes:
-            return _write(await _call(tool.function, arguments, context))
+            return _write(await _call(tool.function, self._checked(name, tool, arguments), context))
 
         async def work(db: Any) -> str:  # Written here, so that a change with an unusable answer isn't committed
-            return _write(await _call(tool.function, arguments, replace(context, db=db)))
+            # The arguments are checked in here too. Before `once`, a repeat of a change that was made could get a 4xx, for
+            # example after the schema changed
+            return _write(await _call(tool.function, self._checked(name, tool, arguments), replace(context, db=db)))
 
         assert self._once  # `change` saw to it
         return await self._once.run(context.key, work)
@@ -162,7 +185,30 @@ class Tools:
         function = self._evidence.get(name) if isinstance(name, str) else None
         if not function or not isinstance(arguments, dict):
             raise Refused("There is nothing to check for this")
-        return await _call(function, arguments, context)
+        tool, checked = self._tools.get(str(name)), arguments
+        if tool:
+            try:
+                checked = self._checked(str(name), tool, arguments)
+            except Refused as no:
+                # As a fact, because the model reads why a fact is against it. Of a 4xx it would only hear that the evidence
+                # couldn't be checked
+                return [{"check": "The arguments are right", "ok": False, "detail": str(no)[:500]}]
+        return await _call(function, checked, context)
+
+    def _checked(self, name: str, tool: _Tool, arguments: Answer) -> Any:
+        """What the schema makes of the arguments. If they're wrong it raises Refused, with words that help the model."""
+        if not tool.check:
+            return arguments
+        try:
+            made = tool.check(arguments)
+        except ValueError as error:  # Pydantic's is one too
+            raise Refused(f"Wrong arguments: {_why(error)}") from None
+        except Exception as error:  # The app's mistake
+            if not tool.changes:
+                raise
+            self._tell(error, name)  # Refused all the same, as the tool didn't run: its key must stay free
+            raise Refused("The arguments couldn't be checked") from None
+        return arguments if made is None else made  # A function that only checks gives nothing
 
     def _tell(self, error: Exception, tool: str) -> None:
         if self._on_error:
@@ -192,7 +238,26 @@ class Tools:
         return Context(*who)
 
 
-async def _call(function: Callable[..., Any], arguments: Answer, context: Context) -> Any:
+def _checker(name: str, schema: Any) -> Callable[[Answer], Any]:
+    for method in ("model_validate", "validate_python"):  # Of a Pydantic model, and of a TypeAdapter
+        check = getattr(schema, method, None)
+        if callable(check):
+            return cast(Callable[[Answer], Any], check)
+    # A class would be called with all the arguments as its first field
+    if isinstance(schema, type) or not callable(schema) or inspect.iscoroutinefunction(schema):
+        raise ValueError(f"The schema of {name} has to be a Pydantic model, a TypeAdapter or a plain function")
+    return cast(Callable[[Answer], Any], schema)
+
+
+def _why(error: ValueError) -> str:
+    listed = getattr(error, "errors", None)
+    if not callable(listed):
+        return str(error)
+    found = [(".".join(map(str, one["loc"])), one["msg"]) for one in listed()[:MAX_ISSUES]]
+    return "; ".join(f"{where}: {what}" if where else what for where, what in found)
+
+
+async def _call(function: Callable[..., Any], arguments: Any, context: Context) -> Any:
     """A plain function runs in a thread, so that it doesn't hold up other calls."""
     if inspect.iscoroutinefunction(function):
         return await function(arguments, context)

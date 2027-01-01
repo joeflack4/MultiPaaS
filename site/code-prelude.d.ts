@@ -12,3 +12,8 @@ declare function findOrder(org: string, order: string): Promise<object>
 declare function orderExists(org: string, order: string): Promise<boolean>
 declare function wasRefundedBy(org: string, run: string): Promise<boolean>
 declare function show(title: string, evidence: import('multipaas').Fact[]): Promise<void>
+
+// The help assistant
+declare const revision: string
+declare const markdown: string
+declare const signedIn: (req: import('express').Request) => { org: string; user: string; staff: boolean }

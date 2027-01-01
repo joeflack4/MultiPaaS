@@ -14,6 +14,7 @@ from typing import Any, Callable
 
 import httpx
 import pytest
+from pydantic import BaseModel, Field
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
@@ -133,6 +134,42 @@ def test_a_waiting_run_outlives_the_engine(database: str | None) -> None:
     go(test())
 
 
+def test_deleting_runs(database: str | None) -> None:
+    async def test() -> None:
+        shop, org = Shop(), f"org-{uuid.uuid4().hex}"
+        async with Engine(AGENTS, shop.tools, database_url=database) as engine:
+            waiting, theirs = await start(engine, org, "r1"), await start(engine, org, user_id="u2")
+            with pytest.raises(TypeError):
+                await engine.delete_runs(org, user_id=None)
+            assert await engine.delete_runs(org, user_id="u1") == 1
+            gone = await engine.get(org, waiting.id)
+            assert (gone.status, gone.approval, gone.message) == ("stopped", None, "") and gone.text_deleted_at
+            with pytest.raises(ConflictError):
+                await approve(engine, waiting)
+            assert (await start(engine, org, "r1")).id == waiting.id and not shop.made  # The same id starts nothing
+            assert (await engine.get(org, theirs.id)).status == "waiting_for_approval"
+            assert await engine.delete_runs(org, all=True) == 1
+
+    go(test())
+
+
+def test_the_model_reads_which_arguments_are_wrong() -> None:
+    """The same as over HTTP: as a fact against the use, before a person is asked."""
+    class Strict(BaseModel):
+        order: str
+        amount: float = Field(le=10)
+
+    async def test() -> None:
+        shop = Shop()
+        shop.tools._tools["refund_order"] = replace(shop.tools._tools["refund_order"], check=Strict.model_validate)
+        async with Engine(AGENTS, shop.tools, model=says([REFUND], [GIVE_UP])) as engine:
+            run = await start(engine)
+            step = next(step for step in run.steps if step["kind"] == "tool")
+            assert step["refused"] and "amount: " in step["evidence"][0]["detail"] and not shop.made, step
+
+    go(test())
+
+
 def same(run: Run) -> Run:
     """Without what differs from one run to the next."""
     steps = [{name: value for name, value in step.items() if name not in ("at", "ms", "waited_s")} for step in run.steps]
@@ -201,11 +238,19 @@ def test_it_answers_as_the_service_and_its_client_do() -> None:
                         lambda one, run: one.decide("org1", run.id, approval_id="x", approve=True, by="b"),
                         lambda one, run: one.decide("org2", run.id, approval_id="x", approve=True, by="b"),
                         lambda one, run: one.decide("org1", run.id, approval_id="x", approve="yes", by="b"),
+                        lambda one, run: one.delete_runs("org1"),
+                        lambda one, run: one.delete_runs("org1", user_id="a b"),
+                        lambda one, run: one.delete_runs("a b", all=True),
                     ]
                     for number, request in enumerate(wrong):
                         theirs, ours = await outcome(request(client, first)), await outcome(request(engine, second))
                         assert isinstance(theirs, tuple) and theirs == ours, (number, theirs, ours)
                     assert len(over_http.made) == len(direct.made) == 1
+                    for one, run in ((client, first), (engine, second)):  # Last, as it deletes them
+                        assert (await one.delete_runs("org2", all=True), await one.delete_runs("org1", user_id="u2")) == (0, 0)
+                        assert (await one.delete_runs("org1", user_id="u1"), await one.delete_runs("org1", all=True)) == (3, 0)
+                        gone = await one.get("org1", run.id)
+                        assert gone.text_deleted_at and (gone.status, gone.user_id, gone.message, gone.answer, gone.steps) == ("done", "", "", None, [])
 
     go(test())
 
@@ -233,6 +278,7 @@ def test_too_many_runs_and_nothing_before_open(tmp_path: Path) -> None:
     (lambda tools: tools._tools.update(find_order=tools._tools["refund_order"]), "tools.read"),
     (lambda tools: tools._evidence.clear(), "no evidence for refund_order"),
     (lambda tools: setattr(tools, "_check", None), "no check"),
+    (lambda tools: tools.evidence("refund_ordr")(lambda arguments, context: []), "evidence for refund_ordr"),
 ])
 def test_tools_that_do_not_match_the_agents_file_stop_it_at_the_start(break_it: Callable[[Tools], Any], word: str) -> None:
     async def test() -> None:

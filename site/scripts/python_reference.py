@@ -13,10 +13,13 @@ MODULES = {
     "once": ("Once", "Never make a change twice."),
     "errors": ("Errors", "What can go wrong."),
     "results": ("Results", "What the service returns."),
+    "service": ("Dashboard and alerts", "A link into the dashboard, and the alerts."),
+    "help": ("Help", "The help assistant: send your pages, and pass on what browsers ask."),
 }
 # Files of the repo that a docstring names, and the page to read instead. One that isn't here fails the build
 PAGES = {
     'See docs/api.md, "The service asks back".': "See [The service asks back](/docs/service/tools/).",
+    "See docs/help.md.": "See [the help assistant](/docs/help/).",
     "See docs/openapi.json.": "See the [HTTP reference](/docs/service/reference/).",
 }
 HIDDEN_DUNDERS = re.compile(r"__(?!init__|call__).*__")
@@ -108,6 +111,11 @@ def main(source, out):
         page = front(title, about, order) + [f"From `multipaas`.", ""] + text(ast.get_docstring(tree))
         here = []
         for node in tree.body:
+            if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) in names:  # A name for several types
+                name = ast.unparse(node.targets[0])
+                here.append(name)
+                page += [f"## {name}", "", "```python", ast.unparse(node), "```", ""]
+                continue
             if getattr(node, "name", None) not in names:
                 continue
             here.append(node.name)

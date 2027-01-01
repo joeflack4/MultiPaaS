@@ -3,7 +3,7 @@
 **Easier to read online:** [the Python docs](https://multipaas.jf4.dev/python/), with search and the full reference.
 
 Use a [MultiPaaS service](../../README.md) from a Python app, and offer it your functions as tools. Python 3.11 or later.
-The package needs only httpx and PyJWT. With the extra `engine`, it can also [run MultiPaaS inside your app](#without-the-service).
+The package needs only httpx and PyJWT (and typing-extensions before Python 3.12). With the extra `engine`, it can also [run MultiPaaS inside your app](#without-the-service).
 It isn't published yet, so install it from this repo:
 
 ```bash
@@ -11,7 +11,7 @@ pip install ./packages/python   # or: pip install "git+https://github.com/joefla
 pip install "./packages/python[engine]"   # With the engine
 ```
 
-It's version 0.x, so things may still change. Only your app's server uses it, never a browser.
+It's version 0.x, so things may still change: see [the changelog](CHANGELOG.md). Only your app's server uses it, never a browser.
 
 ## Ask the service
 
@@ -27,7 +27,8 @@ if run.status == "waiting_for_approval":
     run = client.decide(org, run.id, approval_id=run.approval.id, approve=True, by=user, wait=20)
 ```
 
-- **Methods:** `start`, `get`, `recent`, `decide` and `stop`. Each is for one company, `org`: take it from your own sign-in.
+- **Methods:** `start`, `get`, `recent`, `decide`, `stop` and [`delete_runs`](#delete-runs). Each is for one company, `org`: take it from your own sign-in.
+  There is also [`dashboard_link` and `check_alerts`](#the-dashboard-and-alerts), and [`help`](#the-help-assistant).
 - **`AsyncClient`** has the same methods, for asyncio.
 - **`request_id`:** make one for each thing the user asks, and keep it. The same one gives the same run. `start` uses that to try
   once more if no answer comes. Nothing else is tried again.
@@ -36,6 +37,73 @@ if run.status == "waiting_for_approval":
 - **Errors** are all a `ServiceError` with a `status`: `AppKeyError` (401), `NotFoundError` (404), `ConflictError` (409),
   `InvalidError` (422, with `fields`), `TooManyError` (429) and `NoAnswerError` (without a status). After no answer to `decide` or `stop`, look with `get`.
 - **https** is required, except on this computer. Redirects aren't followed, and proxy settings from the environment aren't used.
+
+### Read a run
+
+A run is a `RunningRun`, `WaitingRun`, `DoneRun` or `UnfinishedRun`, and `status` says which. Each is a `Run`. Look at `status` first: mypy and Pyright then know what else there is.
+For your own functions, `AnyRun` is the type for any of them.
+
+```python
+from multipaas import AnyRun
+
+def words(run: AnyRun) -> str | None:
+    if run.status == "waiting_for_approval":
+        return run.approval.title      # Always there in this status
+    if run.status == "done":
+        return f"{run.outcome}: {run.answer}"
+    return run.reason                  # None while it's running
+```
+
+- **Go by `status`, not by `approval`.** For a moment after a decision, a run can be `running` and still show the approval that was just decided.
+- **`done` isn't always success.** It ended with an `outcome`, which can also be that it couldn't do the work. `confirmed` says whether your own check agreed.
+- **`steps`** says what happened, as a list of dicts with types. Look at `step["kind"]` first: `model`, `tool`, `approval`, `finish` or `scope`, or `other` for one that this version doesn't know.
+
+### Delete runs
+
+```python
+count = client.delete_runs(org, user_id=user)   # Or all=True, for all of the company's
+```
+
+- **It can't be undone.** The text of the runs goes: messages, answers, steps and who asked. [What stays](../../docs/api.md#deleting-runs) has no text, and the run then has `text_deleted_at`.
+- **Runs that work or wait are stopped first.** A change that was already on its way to your app may still happen.
+- **A `user_id` that is `None`** is a `TypeError`, and never deletes everybody's.
+- **Not tried again by itself.** After a `NoAnswerError`, it's safe to ask again.
+
+### The dashboard and alerts
+
+```python
+link = client.dashboard_link(user_id=user, role="viewer")   # Then send the person's browser to link.url, at once
+alerts = client.check_alerts()                              # alerts.found, .sent and .not_sent
+```
+
+- **The link is only for the client's own staff:** they see the runs of every company. Check that first. It works one time, for a minute, so don't log it.
+  The service has to [allow it](../../docs/dashboard.md#from-the-clients-own-app), or you get a `NotFoundError`.
+- **`check_alerts`** is for a service that sleeps: call it on a schedule. If [alerts](../../docs/metrics.md#alerts-sent-to-you) aren't set up, you get a `NotFoundError`.
+
+### The help assistant
+
+The service's [help assistant](../../docs/help.md) answers questions from your app's documentation. Its robot and pages run in the browser, and ask your
+app, which passes the requests on. Two things are yours to do, here with an `AsyncClient` and FastAPI:
+
+```python
+# 1. When your app starts: send your pages, if the service doesn't have this revision yet
+await client.help.sync(revision=revision, section_url="{url}#{anchor}",
+                       pages=[{"slug": "Farming", "title": "Farming", "url": "/Farming", "markdown": text}])
+
+# 2. Pass on what the browser asks, and say who it is
+@app.api_route("/api/help/{path:path}", methods=["GET", "POST"])
+async def help_requests(path: str, request: Request):
+    person = signed_in(request)      # From your own sign-in
+    answer = await client.help.handle(request.method, path, request.url.query, await request.body(),
+                                      org=person.org, user=person.id, staff=person.is_staff)
+    return Response(answer.body, answer.status, answer.headers)
+```
+
+- **What the browser says about who it is isn't used:** the user, and the `name` under a decision, come from you.
+- **`staff`** says who may draft replies to customers, decide about them and read the report. Anybody else gets a 403.
+- **Only the help assistant's own requests are passed on.** Anything else gets a 404, also the one that replaces the documents.
+- **Protect the route as your others:** limit the size of a request, and keep other websites from making a signed-in browser send something.
+- **If the service can't be reached,** or your app key is wrong, the browser gets a 502, and the log says why.
 
 ## Offer tools
 
@@ -78,7 +146,7 @@ async def use_tool(tool: str, request: Request):
 - **Limit the request's size** in your server too. `handle` refuses over 64 KB, but only after your app has read it.
   [The example](example/app.py) stops reading there.
 - **`context`** has `org`, `user`, `run` and `key`, from the signed pass. Never take the company or user from `arguments`:
-  the model wrote them. Check the arguments as you would any input.
+  the model wrote them. [Check the arguments](#check-the-arguments) as you would any input.
 - **`read` or `change`:** mark them right. Only a `change` is protected from being made twice.
 - **`evidence` and `check`** are what [the service asks for itself](../../docs/api.md#evidence-before-a-person-is-asked). Both only read.
 - **`Refused("why")`** means that nothing was changed. The service gets a 422, and the model reads why. Any other error is a 500
@@ -87,6 +155,30 @@ async def use_tool(tool: str, request: Request):
 - **Answers** are a dict, up to 64 KB. Send them as UTF-8. Writing other letters as `\u` escapes, as Flask does, makes them longer.
 - **Flask and other code without asyncio:** `asyncio.run(tools.handle(...))`. `postgres_once` needs asyncio throughout, so write
   [your own `once`](src/multipaas/once.py).
+
+### Check the arguments
+
+The model wrote the arguments, so they can be anything. Give a tool a schema, and they're checked before your function runs:
+
+```python
+from pydantic import BaseModel
+
+class Order(BaseModel):
+    order: str
+
+@tools.read("find_order", Order)
+def find_order(wanted: Order, context):
+    return look_up(context.org, wanted.order)
+```
+
+- **A schema** is a [Pydantic](https://docs.pydantic.dev) model, a `TypeAdapter` (so also a dataclass), or your own function: it takes the arguments, raises `ValueError` if they're wrong,
+  and returns what your tool should get, or nothing for the arguments as they are.
+  This package doesn't need Pydantic itself.
+- **Your function gets what the schema makes of them,** with defaults and conversions. So does `evidence` for the same tool.
+- **Arguments that don't fit** get a 422, such as `Wrong arguments: order: Input should be a valid string`. The model reads that and can correct itself. Nothing was changed. If the tool
+  has `evidence`, the same words come as a fact that is against it.
+- **Put the same limits in the agents file's `parameters`,** as far as JSON Schema can say them. That is what the model sees, and the service checks it before a person is asked.
+- **Evidence for a tool that doesn't exist,** such as after a typing mistake, is an error in the log at the first call. An `Engine` doesn't start with it.
 
 ## Never make a change twice
 
@@ -143,7 +235,7 @@ async with Engine("agents.json", tools, model="openai/gpt-oss-120b", model_api_k
     run = await engine.start(org, request_id=form_id, agent="support", user_id=user, message=message, wait=20)
 ```
 
-- **The same words as `AsyncClient`:** `start`, `get`, `recent`, `decide` and `stop`, with the same arguments, `Run` and errors.
+- **The same words as `AsyncClient`:** `start`, `get`, `recent`, `decide`, `stop` and `delete_runs`, with the same arguments, `Run` and errors.
   To move between the service and the engine, change the line that makes it.
 - **The [agents file](../../docs/api.md#the-agents-file)** is the same. At the start, every tool, `evidence` and `check` that it
   names has to be registered, and `read` and `change` have to agree with its `changes`.
@@ -214,7 +306,7 @@ From the repo's root, with the service's `requirements.txt` installed:
 
 ```bash
 pip install -e "packages/python[test]"
-python -m pytest packages/python -W ignore   # Set TEST_DATABASE_URL to test postgres_once too
+python -m pytest packages/python -W ignore   # Set TEST_DATABASE_URL to test postgres_once too, and with pgvector the help assistant
 (cd packages/python && mypy src example)
 ```
 

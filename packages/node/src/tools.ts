@@ -284,7 +284,17 @@ export class Tools<Tx = undefined, Registered extends object = {}> {
     }
     const tool = this.#tools.get(name)
     if (!tool) return no(404, 'There is no such tool')
-    const use = async (tx: Tx): Promise<string> => write(await tool.use(tool.schema ? await checkArguments(tool.schema, args) : args, context, tx))
+    const check = async (): Promise<object> => {
+      if (!tool.schema) return args
+      try {
+        return await checkArguments(tool.schema, args)
+      } catch (error) {
+        if (!tool.changes || error instanceof Refused) throw error
+        this.#tell(error, name) // The app's mistake. Refused all the same, as the tool didn't run: its key must stay free
+        throw new Refused("The arguments couldn't be checked")
+      }
+    }
+    const use = async (tx: Tx): Promise<string> => write(await tool.use(await check(), context, tx))
     if (!tool.changes) return ok(await use(undefined as Tx))
     if (!this.#once) throw new TypeError('A tool that changes something needs `once`') // change() saw to it
     // The arguments are checked in there too. Before it, a repeat of a change that was made could get a 4xx, for example after the schema changed
