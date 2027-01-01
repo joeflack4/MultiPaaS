@@ -55,11 +55,12 @@ packages/node/      npm: multipaas
 |---|---|---|
 | Start, follow, approve and stop runs | yes | yes |
 | Turn functions into tools: check the pass, and never make a change twice | yes | yes |
-| Check a tool's arguments with a schema | in your function | yes, with Zod, Valibot, ArkType or any [Standard Schema](https://standardschema.dev) |
+| Delete runs, open the dashboard, check alerts, pass on the help assistant's requests | yes | yes |
+| Check a tool's arguments with a schema | yes, with Pydantic or your own function | yes, with Zod, Valibot, ArkType or any [Standard Schema](https://standardschema.dev) |
 | Run the engine inside the app | yes, `multipaas[engine]` | no |
 | Add stricter rules in code | yes, with the engine | no |
 
-**The same words in both:** `client.start()`, `get()`, `recent()`, `decide()`, `stop()`, and `tools.handle()`.
+**The same words in both:** `client.start()`, `get()`, `recent()`, `decide()`, `stop()`, `help.handle()` and `tools.handle()`. Longer names differ only in their spelling: `delete_runs()` and `deleteRuns()`.
 
 **Installing from the repo:** Python can install from a Git address. Node can't, since the package isn't at the top of the
 repo. It needs the packed file ([how](../packages/node/README.md#install)).

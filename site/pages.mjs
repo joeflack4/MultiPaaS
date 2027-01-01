@@ -33,7 +33,7 @@ export const sidebar = [
   },
   {
     label: 'Python',
-    items: ['python', 'python/client', 'python/tools', 'python/once', 'python/engine', 'python/limits', { reference: 'python' }],
+    items: ['python', 'python/client', 'python/tools', 'python/once', 'python/engine', 'python/limits', 'python/changelog', { reference: 'python' }],
   },
   {
     label: 'The service',
@@ -221,7 +221,7 @@ export const pages = [
     slug: 'python/client',
     title: 'Ask the service',
     label: 'Ask the service',
-    description: 'Client and AsyncClient: start, get, list, decide and stop.',
+    description: 'Client and AsyncClient: runs, the dashboard, alerts and the help assistant.',
     sections: ['Ask the service'],
     codeTitles: { 'from multipaas import Client': 'agents.py' },
   },
@@ -267,6 +267,12 @@ export const pages = [
     slug: 'node/changelog',
     title: 'Changelog',
     description: 'What changed in each version of the Node package.',
+  },
+  {
+    source: 'packages/python/CHANGELOG.md',
+    slug: 'python/changelog',
+    title: 'Changelog',
+    description: 'What changed in each version of the Python package.',
   },
   {
     source: 'docs/design.md',

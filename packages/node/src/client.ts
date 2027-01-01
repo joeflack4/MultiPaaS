@@ -1,7 +1,9 @@
 /** Asks the MultiPaaS service. For the app's server only: never put the app key in a browser. */
 import { ConflictError, InvalidError, KeyError, NoAnswerError, NotFoundError, ServiceError, TooManyError } from './errors.js'
+import { Help, NO_ORG, type Received, type Sending } from './help.js'
 import { isObject } from './json.js'
 import { toRun, type Run, type ToolModes } from './run.js'
+import { toAlertCheck, toDashboardLink, type AlertCheck, type DashboardLink } from './service.js'
 
 export interface ClientOptions {
   /** The service's address: https, or http on this computer. */
@@ -50,6 +52,16 @@ export interface StopOptions extends Waiting {
   by: string
 }
 
+/** Whose runs to delete: one user's, or all of the company's. */
+export type DeleteOptions = { userId: string; all?: undefined } | { all: true; userId?: undefined }
+
+export interface DashboardPerson {
+  /** The same for the same person each time. The app has checked who they are, and that they're the client's own staff. */
+  userId: string
+  /** An operator may also act, and read text. The service can be set to allow only viewers. */
+  role: 'viewer' | 'operator'
+}
+
 const ERRORS: Record<number, typeof ServiceError> = { 401: KeyError, 404: NotFoundError, 409: ConflictError, 422: InvalidError, 429: TooManyError }
 const AGAIN: readonly (number | undefined)[] = [502, 503, 504]
 const LOCAL = ['localhost', '127.0.0.1', '[::1]']
@@ -73,16 +85,10 @@ function kindOf(error: unknown): string {
   return typeof code === 'string' ? code : error.name
 }
 
-interface Sending {
-  body?: object
-  wait?: number | undefined
-  query?: Record<string, number | undefined>
-}
-
 /**
- * Starts runs, follows them, and approves or stops them. Make one for the whole app, on its server.
+ * Starts runs, follows them, and approves, stops or deletes them. Make one for the whole app, on its server.
  *
- * Each method's first argument is the company (`org`) that the user belongs to. Take it from your own sign-in, never from the browser.
+ * The first argument of each method for runs is the company (`org`) that the user belongs to. Take it from your own sign-in, never from the browser.
  * What goes wrong is a {@link ServiceError}, or a TypeError if the call itself is wrong.
  *
  * @example
@@ -99,6 +105,8 @@ interface Sending {
 export class Client {
   /** The service's address, without a slash at the end. */
   readonly url: string
+  /** The help assistant, for an app that shows it. */
+  readonly help: Help
   readonly #appKey: string
   readonly #timeoutMs: number
 
@@ -108,6 +116,7 @@ export class Client {
     this.url = baseAddress(url)
     this.#appKey = appKey
     this.#timeoutMs = timeoutMs
+    this.help = new Help((sending) => this.#fetch(sending), (status, text) => this.#read(status, text))
   }
 
   /**
@@ -181,32 +190,70 @@ export class Client {
     return toRun(await this.#send(org, 'POST', `${this.#run(id)}/stop`, { body: { by }, wait }))
   }
 
+  /**
+   * Deletes the text of one user's runs, or of all the company's. **It can't be undone.** Gives how many runs had text. Runs that work or wait
+   * are stopped first. It isn't tried again by itself, but after a {@link NoAnswerError} it's safe to ask again.
+   *
+   * @example
+   * ```ts
+   * await client.deleteRuns(org, { userId }) // This user's
+   * await client.deleteRuns(org, { all: true }) // All of the company's
+   * ```
+   */
+  async deleteRuns(org: string, { userId, all }: DeleteOptions): Promise<number> {
+    // A user id that is missing by mistake mustn't delete everybody's
+    const one = userId !== undefined && userId !== null
+    if (one ? all !== undefined : all !== true) throw new TypeError('Give either userId or all: true')
+    const sent = await this.#send(org, 'POST', '/v1/runs/delete', { body: one ? { user_id: userId } : { all } })
+    if (!isObject(sent) || typeof sent['deleted'] !== 'number') throw new ServiceError('The service sent something unexpected (deleted)', 200)
+    return sent['deleted']
+  }
+
+  /**
+   * Lets one person into the service's dashboard, without a second sign-in. They see the runs of every company, so it's **only for the
+   * client's own staff:** check that first. Send their browser to `url` at once. It works one time, so don't log it.
+   */
+  async dashboardLink({ userId, role }: DashboardPerson): Promise<DashboardLink> {
+    return toDashboardLink(await this.#send(NO_ORG, 'POST', '/v1/dashboard-links', { body: { user_id: userId, role } }))
+  }
+
+  /** Looks for alerts now, and sends the new ones. For a service that sleeps: call it on a schedule. */
+  async checkAlerts(): Promise<AlertCheck> {
+    return toAlertCheck(await this.#send(NO_ORG, 'POST', '/v1/alerts/check'))
+  }
+
   #run(id: string): string {
     // Only the service's own ids, so that an id from a browser can't point the request elsewhere
     if (typeof id !== 'string' || !RUN_ID.test(id)) throw new NotFoundError('No such run', 404)
     return `/v1/runs/${id}`
   }
 
-  async #send(org: string, method: string, path: string, { body, wait, query = {} }: Sending): Promise<unknown> {
+  async #send(org: string | typeof NO_ORG, method: string, path: string, more: Omit<Sending, 'org' | 'method' | 'path'> = {}): Promise<unknown> {
+    const { status, body } = await this.#fetch({ org, method, path, ...more })
+    return this.#read(status, new TextDecoder().decode(body))
+  }
+
+  async #fetch({ org, method, path, body, wait, query = {}, user, timeoutMs = this.#timeoutMs }: Sending): Promise<Received> {
     // The type check matters: a missing company would otherwise be sent as "undefined"
-    if (typeof org !== 'string' || !ORG.test(org)) throw new TypeError('org has characters that the service does not take, or is too long')
+    if (org !== NO_ORG && (typeof org !== 'string' || !ORG.test(org))) throw new TypeError('org has characters that the service does not take, or is too long')
     const address = new URL(this.url + path)
     for (const [name, value] of Object.entries({ ...query, wait })) if (value !== undefined) address.searchParams.set(name, String(value))
     const sending = body && JSON.stringify(body)
-    let response: Response, text: string
     try {
-      response = await fetch(address, {
+      const response = await fetch(address, {
         method,
         redirect: 'manual', // The key goes to this address only
-        signal: AbortSignal.timeout((wait ?? 0) * 1000 + this.#timeoutMs),
-        headers: { authorization: `Bearer ${this.#appKey}`, 'x-org-id': org, ...(body && { 'content-type': 'application/json' }) },
+        signal: AbortSignal.timeout(Math.ceil((wait ?? 0) * 1000 + timeoutMs)),
+        headers: {
+          authorization: `Bearer ${this.#appKey}`, ...(org !== NO_ORG && { 'x-org-id': org }), ...(user !== undefined && { 'x-user-id': user }),
+          ...(body && { 'content-type': 'application/json' }),
+        },
         ...(sending !== undefined && { body: sending }),
       })
-      text = await response.text()
+      return { status: response.status, headers: response.headers, body: new Uint8Array(await response.arrayBuffer()) }
     } catch (error) {
       throw new NoAnswerError(`No answer from ${this.url} (${kindOf(error)})`)
     }
-    return this.#read(response.status, text)
   }
 
   #read(status: number, text: string): unknown {

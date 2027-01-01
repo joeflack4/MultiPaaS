@@ -142,6 +142,17 @@ test('a schema can be async, and one that breaks is a 500', async () => {
   assert.equal((await tools.handle(call('list', {}))).status, 500)
 })
 
+test('a schema that breaks leaves the change free', async () => {
+  let broken = true
+  const told: unknown[] = []
+  const schema = z.object({ order: z.string().transform((order) => { if (broken) throw new Error('secret words'); return order }) })
+  const tools = new Tools({ client: 'shop', passKey: PASS_KEY, once: memoryOnce(), onError: (error) => told.push(error) }).change('refund', schema, (args) => args)
+  assert.deepEqual(await tools.handle(call('refund', { order: '1' })), { status: 422, answer: { error: "The arguments couldn't be checked" } })
+  assert.equal(told.length, 1)
+  broken = false
+  assert.deepEqual(await tools.handle(call('refund', { order: '1' })), { status: 200, answer: { order: '1' } })
+})
+
 test('mistakes are found when the tools are set up, and the key is never shown', () => {
   assert.throws(() => new Tools({ client: 'shop', passKey: 'short' }), TypeError)
   assert.throws(() => new Tools({ client: 'shop', passKey: PASS_KEY }).change('refund_order', () => ({})), /once/)

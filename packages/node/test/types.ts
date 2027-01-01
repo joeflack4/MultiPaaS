@@ -130,3 +130,17 @@ export function describe(step: Step): string {
   if (step.kind === 'model') return step.tool
   return step.kind === 'approval' ? `${step.by}: ${step.approved}` : step.at
 }
+
+// ---- Deleting and the dashboard
+
+// @ts-expect-error Whose?
+void ((client: Client) => client.deleteRuns('o', {}))
+// @ts-expect-error Only one of the two
+void ((client: Client) => client.deleteRuns('o', { userId: 'u', all: true }))
+declare const maybeUser: string | undefined
+// @ts-expect-error A user who may be missing
+void ((client: Client) => client.deleteRuns('o', { userId: maybeUser }))
+// @ts-expect-error An app can't let an owner in
+void ((client: Client) => client.dashboardLink({ userId: 'u', role: 'owner' }))
+// @ts-expect-error Who is staff has to be said
+void ((client: Client) => client.help.handle({ method: 'GET', url: '/config', org: 'o', user: 'u' }))

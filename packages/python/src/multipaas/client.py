@@ -1,31 +1,19 @@
-"""Ask the service: start runs, follow them, decide and stop. Only your app's server does this, never a browser."""
+"""Ask the service: start runs, follow them, decide, stop and delete. Only your app's server does this, never a browser."""
 import asyncio
-import re
 import time
-from dataclasses import dataclass
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Literal, Mapping, Optional, Sequence
 
 import httpx
 
-from multipaas.errors import AppKeyError, ConflictError, InvalidError, NoAnswerError, NotFoundError, ServiceError, TooManyError
-from multipaas.results import Run, to_run
+from multipaas._wire import ID, RUN_ID, Call as _Call, answer as _answer
+from multipaas.errors import InvalidError, NoAnswerError, NotFoundError, ServiceError
+from multipaas.help import AsyncHelp, Help
+from multipaas.results import AnyRun, to_run
+from multipaas.service import AlertCheck, DashboardLink, to_alert_check, to_dashboard_link
 
 LOCAL = ("localhost", "127.0.0.1", "::1")
-ID = re.compile(r"[A-Za-z0-9_.:@-]{1,120}")
-RUN_ID = re.compile(r"[0-9a-f]{32}")
 PAUSE = 0.5  # Before `start` is tried once more, which its request_id makes safe
 TRY_AGAIN = (502, 503, 504)
-ERRORS: dict[int, type[ServiceError]] = {401: AppKeyError, 404: NotFoundError, 409: ConflictError, 422: InvalidError, 429: TooManyError}
-
-
-@dataclass
-class _Call:
-    method: str
-    path: str
-    org: str
-    wait: float = 0
-    params: Optional[dict[str, Any]] = None
-    body: Optional[dict[str, Any]] = None
 
 
 def _address(url: str) -> httpx.URL:
@@ -84,16 +72,48 @@ def _stop(org: str, run_id: str, by: str, wait: float) -> _Call:
     return _Call("POST", _path(run_id, "/stop"), org, wait, body={"by": by})
 
 
+def whose_runs(user_id: Optional[str], all: bool) -> dict[str, Any]:
+    """What to delete. A user id that is missing by mistake mustn't delete everybody's."""
+    if not isinstance(all, bool) or (user_id is None) != all:
+        raise TypeError("Give either user_id or all=True")
+    return {"all": True} if all else {"user_id": user_id}
+
+
+def _delete_runs(org: str, user_id: Optional[str], all: bool) -> _Call:
+    return _Call("POST", "v1/runs/delete", org, body=whose_runs(user_id, all))
+
+
+def _deleted(data: Any) -> int:
+    count = data.get("deleted") if isinstance(data, dict) else None
+    if type(count) is not int:
+        raise ServiceError("The service's answer isn't a number of runs", 200)
+    return count
+
+
+def _dashboard_link(user_id: str, role: str) -> _Call:
+    return _Call("POST", "v1/dashboard-links", company=False, body={"user_id": user_id, "role": role})
+
+
+def _check_alerts() -> _Call:
+    return _Call("POST", "v1/alerts/check", company=False)
+
+
 def _request(http: httpx.Client | httpx.AsyncClient, call: _Call, timeout: float) -> httpx.Request:
-    if not isinstance(call.org, str) or not ID.fullmatch(call.org):  # A missing company mustn't be sent as "None"
-        raise ValueError("org has characters that the service does not take, or is too long")
+    headers = {}
+    if call.company:
+        if not isinstance(call.org, str) or not ID.fullmatch(call.org):  # A missing company mustn't be sent as "None"
+            raise ValueError("org has characters that the service does not take, or is too long")
+        headers["X-Org-Id"] = call.org
+    if call.user is not None:
+        headers["X-User-Id"] = call.user
     params = dict(call.params or {})
     if call.wait:
         params["wait"] = call.wait
     try:
-        return http.build_request(call.method, call.path, params=params, json=call.body, headers={"X-Org-Id": call.org},
-                                  timeout=timeout + call.wait)
-    except (TypeError, ValueError) as error:  # Such as text with half of an emoji, which can't be sent
+        return http.build_request(call.method, call.path, params=params, json=call.body, headers=headers,
+                                  timeout=(call.timeout or timeout) + call.wait)
+    # Such as text with half of an emoji, an address that is too long, or lists that are too deep
+    except (TypeError, ValueError, RecursionError, httpx.InvalidURL) as error:
         raise InvalidError(f"The request can't be sent ({type(error).__name__})", 422) from None
 
 
@@ -101,28 +121,14 @@ def _no_answer(error: httpx.HTTPError) -> NoAnswerError:
     return NoAnswerError(f"No answer from the service ({type(error).__name__})")
 
 
-def _answer(response: httpx.Response) -> Any:
-    try:
-        data = response.json()
-    except (ValueError, RecursionError):
-        data = None
-    status = response.status_code
-    if status == 200 and data is not None:
-        return data
-    said = data.get("error") if isinstance(data, dict) else None
-    listed = data.get("fields") if isinstance(data, dict) else None
-    message = f"{status}: {said[:500] if isinstance(said, str) else 'an answer that cannot be used'}"
-    raise ERRORS.get(status, ServiceError)(message, status, [str(one) for one in listed] if isinstance(listed, list) else [])
-
-
-def _run(data: Any) -> Run:
+def _run(data: Any) -> AnyRun:
     try:
         return to_run(data)
     except (KeyError, TypeError, AttributeError):
         raise ServiceError("The service's answer isn't a run", 200) from None
 
 
-def _runs(data: Any) -> list[Run]:
+def _runs(data: Any) -> list[AnyRun]:
     if not isinstance(data, list):
         raise ServiceError("The service's answer isn't a list of runs", 200)
     return [_run(one) for one in data]
@@ -146,6 +152,7 @@ class Client(_Base):
     def __init__(self, url: str, app_key: str, *, timeout: float = 15, transport: Optional[httpx.BaseTransport] = None):
         self.url, self._timeout = _address(url), timeout
         self._http = httpx.Client(transport=transport, **_options(self.url, app_key))
+        self.help = Help(self._raw)  # The help assistant
 
     def close(self) -> None:
         self._http.close()
@@ -156,17 +163,19 @@ class Client(_Base):
     def __exit__(self, *_: object) -> None:
         self.close()
 
-    def _send(self, call: _Call) -> Any:
+    def _raw(self, call: _Call) -> httpx.Response:
         request = _request(self._http, call, self._timeout)
         try:
-            response = self._http.send(request)
+            return self._http.send(request)
         except httpx.HTTPError as error:
             raise _no_answer(error) from None
-        return _answer(response)
+
+    def _send(self, call: _Call) -> Any:
+        return _answer(self._raw(call))
 
     def start(self, org: str, *, request_id: str, agent: str, user_id: str, message: str,
               history: Optional[Sequence[Mapping[str, str]]] = None, tools: Optional[Mapping[str, str]] = None,
-              wait: float = 0) -> Run:
+              wait: float = 0) -> AnyRun:
         """Start a run. The same request_id gives the same run, so it is tried once more if no answer comes."""
         call = _start(org, request_id, agent, user_id, message, history, tools, wait)
         try:
@@ -177,22 +186,37 @@ class Client(_Base):
         time.sleep(PAUSE)
         return _run(self._send(call))
 
-    def get(self, org: str, run_id: str, *, wait: float = 0) -> Run:
+    def get(self, org: str, run_id: str, *, wait: float = 0) -> AnyRun:
         call = _get(org, run_id, wait)
         return _run(self._send(call))
 
-    def recent(self, org: str, *, limit: int = 20) -> list[Run]:
+    def recent(self, org: str, *, limit: int = 20) -> list[AnyRun]:
         call = _recent(org, limit)
         return _runs(self._send(call))
 
-    def decide(self, org: str, run_id: str, *, approval_id: str, approve: bool, by: str, wait: float = 0) -> Run:
+    def decide(self, org: str, run_id: str, *, approval_id: str, approve: bool, by: str, wait: float = 0) -> AnyRun:
         """Approve or refuse what waits. `by` is who decided: check first that they may."""
         call = _decide(org, run_id, approval_id, approve, by, wait)
         return _run(self._send(call))
 
-    def stop(self, org: str, run_id: str, *, by: str, wait: float = 0) -> Run:
+    def stop(self, org: str, run_id: str, *, by: str, wait: float = 0) -> AnyRun:
         call = _stop(org, run_id, by, wait)
         return _run(self._send(call))
+
+    def delete_runs(self, org: str, *, user_id: Optional[str] = None, all: bool = False) -> int:
+        """Delete the text of one user's runs, or with `all=True` of all the company's. It can't be undone. Gives how many
+        runs had text. Runs that work or wait are stopped first. After a `NoAnswerError`, it's safe to ask again."""
+        call = _delete_runs(org, user_id, all)
+        return _deleted(self._send(call))
+
+    def dashboard_link(self, *, user_id: str, role: Literal["viewer", "operator"]) -> DashboardLink:
+        """Let one person into the service's dashboard, without a second sign-in. They see the runs of every company, so it's
+        only for the client's own staff: check that first. Send their browser to `url` at once, as it works one time."""
+        return to_dashboard_link(self._send(_dashboard_link(user_id, role)))
+
+    def check_alerts(self) -> AlertCheck:
+        """Look for alerts now, and send the new ones. For a service that sleeps: call it on a schedule."""
+        return to_alert_check(self._send(_check_alerts()))
 
 
 class AsyncClient(_Base):
@@ -201,6 +225,7 @@ class AsyncClient(_Base):
     def __init__(self, url: str, app_key: str, *, timeout: float = 15, transport: Optional[httpx.AsyncBaseTransport] = None):
         self.url, self._timeout = _address(url), timeout
         self._http = httpx.AsyncClient(transport=transport, **_options(self.url, app_key))
+        self.help = AsyncHelp(self._raw)  # The help assistant
 
     async def close(self) -> None:
         await self._http.aclose()
@@ -211,17 +236,19 @@ class AsyncClient(_Base):
     async def __aexit__(self, *_: object) -> None:
         await self.close()
 
-    async def _send(self, call: _Call) -> Any:
+    async def _raw(self, call: _Call) -> httpx.Response:
         request = _request(self._http, call, self._timeout)
         try:
-            response = await self._http.send(request)
+            return await self._http.send(request)
         except httpx.HTTPError as error:
             raise _no_answer(error) from None
-        return _answer(response)
+
+    async def _send(self, call: _Call) -> Any:
+        return _answer(await self._raw(call))
 
     async def start(self, org: str, *, request_id: str, agent: str, user_id: str, message: str,
                     history: Optional[Sequence[Mapping[str, str]]] = None, tools: Optional[Mapping[str, str]] = None,
-                    wait: float = 0) -> Run:
+                    wait: float = 0) -> AnyRun:
         """Start a run. The same request_id gives the same run, so it is tried once more if no answer comes."""
         call = _start(org, request_id, agent, user_id, message, history, tools, wait)
         try:
@@ -232,19 +259,34 @@ class AsyncClient(_Base):
         await asyncio.sleep(PAUSE)
         return _run(await self._send(call))
 
-    async def get(self, org: str, run_id: str, *, wait: float = 0) -> Run:
+    async def get(self, org: str, run_id: str, *, wait: float = 0) -> AnyRun:
         call = _get(org, run_id, wait)
         return _run(await self._send(call))
 
-    async def recent(self, org: str, *, limit: int = 20) -> list[Run]:
+    async def recent(self, org: str, *, limit: int = 20) -> list[AnyRun]:
         call = _recent(org, limit)
         return _runs(await self._send(call))
 
-    async def decide(self, org: str, run_id: str, *, approval_id: str, approve: bool, by: str, wait: float = 0) -> Run:
+    async def decide(self, org: str, run_id: str, *, approval_id: str, approve: bool, by: str, wait: float = 0) -> AnyRun:
         """Approve or refuse what waits. `by` is who decided: check first that they may."""
         call = _decide(org, run_id, approval_id, approve, by, wait)
         return _run(await self._send(call))
 
-    async def stop(self, org: str, run_id: str, *, by: str, wait: float = 0) -> Run:
+    async def stop(self, org: str, run_id: str, *, by: str, wait: float = 0) -> AnyRun:
         call = _stop(org, run_id, by, wait)
         return _run(await self._send(call))
+
+    async def delete_runs(self, org: str, *, user_id: Optional[str] = None, all: bool = False) -> int:
+        """Delete the text of one user's runs, or with `all=True` of all the company's. It can't be undone. Gives how many
+        runs had text. Runs that work or wait are stopped first. After a `NoAnswerError`, it's safe to ask again."""
+        call = _delete_runs(org, user_id, all)
+        return _deleted(await self._send(call))
+
+    async def dashboard_link(self, *, user_id: str, role: Literal["viewer", "operator"]) -> DashboardLink:
+        """Let one person into the service's dashboard, without a second sign-in. They see the runs of every company, so it's
+        only for the client's own staff: check that first. Send their browser to `url` at once, as it works one time."""
+        return to_dashboard_link(await self._send(_dashboard_link(user_id, role)))
+
+    async def check_alerts(self) -> AlertCheck:
+        """Look for alerts now, and send the new ones. For a service that sleeps: call it on a schedule."""
+        return to_alert_check(await self._send(_check_alerts()))

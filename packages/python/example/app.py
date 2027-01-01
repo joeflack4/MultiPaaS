@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StrictBool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from multipaas import AsyncClient, Run, ServiceError, Tools
+from multipaas import AnyRun, AsyncClient, ServiceError, Tools
 from shop import ORDERS, ORG, USER, make_tools
 
 MAX_BODY = 64 * 1024
@@ -52,16 +52,16 @@ def make_app(client: AsyncClient, tools: Tools) -> FastAPI:
             raise HTTPException(403, "Wrong origin")
 
     @app.post("/ask")
-    async def ask(wanted: Ask, request: Request) -> Run:
+    async def ask(wanted: Ask, request: Request) -> AnyRun:
         own_page(request)
         return await client.start(ORG, agent="support", user_id=USER, message=wanted.message, request_id=wanted.request_id, wait=20)
 
     @app.get("/runs")
-    async def runs() -> list[Run]:
+    async def runs() -> list[AnyRun]:
         return await client.recent(ORG)
 
     @app.post("/runs/{run_id}/decision")
-    async def decide(run_id: str, wanted: Decision, request: Request) -> Run:
+    async def decide(run_id: str, wanted: Decision, request: Request) -> AnyRun:
         own_page(request)
         return await client.decide(ORG, run_id, approval_id=wanted.approval_id, approve=wanted.approve, by=USER, wait=20)
 

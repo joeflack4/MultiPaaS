@@ -4,7 +4,7 @@
 
 For a Node app that uses a MultiPaaS service:
 
-- **Client:** start runs, follow them, and approve or stop them.
+- **Client:** start runs, follow them, and approve, stop or delete them.
 - **Tools:** turn the app's own functions into tools that the service's agents can use safely.
 
 **It needs a running MultiPaaS service.** The service does the work: the model, the rules, approvals and cost limits. This package doesn't run agents itself ([why](../../docs/packages.md)). For what goes over the wire, see [the API](../../docs/api.md).
@@ -16,8 +16,8 @@ Node 22.1 or later. Written in TypeScript, with its types included. No dependenc
 It isn't published. Build a file from this repo, and install that:
 
 ```bash
-cd packages/node && npm ci && npm pack       # makes multipaas-0.2.0.tgz
-cd ~/your-app && npm install /path/to/multipaas-0.2.0.tgz
+cd packages/node && npm ci && npm pack       # makes multipaas-0.2.1.tgz
+cd ~/your-app && npm install /path/to/multipaas-0.2.1.tgz
 ```
 
 `npm install` from a Git address doesn't work, because the package isn't at the top of the repo. What changed between versions: [the changelog](CHANGELOG.md).
@@ -44,6 +44,10 @@ if (run.status === 'waiting_for_approval') {
 | `recent(org, { limit? })` | The company's latest runs |
 | `decide(org, id, { approvalId, approve, by, wait? })` | Approves or refuses what waits |
 | `stop(org, id, { by, wait? })` | Stops it |
+| `deleteRuns(org, { userId })` or `(org, { all: true })` | [Deletes the text](#delete-runs) of one user's runs, or of all the company's |
+| `dashboardLink({ userId, role })` | [A link into the service's dashboard](#the-dashboard-and-alerts), for the client's own staff |
+| `checkAlerts()` | [Looks for alerts now](#the-dashboard-and-alerts), and sends the new ones |
+| `help.sync(...)`, `help.docs()`, `help.handle(...)` | [The help assistant](#the-help-assistant) |
 
 ### Read a run
 
@@ -77,6 +81,53 @@ const found = run.steps.filter((step) => step.kind === 'tool' && step.tool === '
 ```
 
 A step is `refused` if a rule didn't allow it, or the app refused a change. A read that failed isn't: it has `{ error }` in its `result`.
+
+### Delete runs
+
+```ts
+const count = await client.deleteRuns(org, { userId }) // Or { all: true }, for all of the company's
+```
+
+- **It can't be undone.** The text of the runs goes: messages, answers, steps and who asked. [What stays](../../docs/api.md#deleting-runs) has no text, and the run then has `textDeletedAt`.
+- **Runs that work or wait are stopped first.** A change that was already on its way to your app may still happen.
+- **A `userId` that is missing** is a `TypeError`, and never deletes everybody's.
+- **Not tried again by itself.** After a `NoAnswerError`, it's safe to ask again.
+
+### The dashboard and alerts
+
+```ts
+const { url } = await client.dashboardLink({ userId, role: 'viewer' }) // Then send the person's browser there, at once
+const { found, sent, notSent } = await client.checkAlerts()
+```
+
+- **The link is only for the client's own staff:** they see the runs of every company. Check that first. It works one time, for a minute, so don't log it. The service has to [allow it](../../docs/dashboard.md#from-the-clients-own-app), or you get a `NotFoundError`.
+- **`checkAlerts`** is for a service that sleeps: call it on a schedule. If [alerts](../../docs/metrics.md#alerts-sent-to-you) aren't set up, you get a `NotFoundError`.
+
+### The help assistant
+
+The service's [help assistant](../../docs/help.md) answers questions from your app's documentation. Its robot and pages run in the browser, and ask your app, which passes the requests on. Two things are yours to do:
+
+```ts
+import express from 'express'
+
+// 1. When your app starts: send your pages, if the service doesn't have this revision yet
+await client.help.sync({ revision, sectionUrl: '{url}#{anchor}', pages: [{ slug: 'Farming', title: 'Farming', url: '/Farming', markdown }] })
+
+// 2. Pass on what the browser asks, and say who it is. Before any express.json()
+app.use('/api/help', express.raw({ type: () => true, limit: '256kb' }), async (req, res) => {
+  const { org, user, staff } = signedIn(req) // From your own sign-in
+  const body = Buffer.isBuffer(req.body) ? req.body : undefined
+  const answer = await client.help.handle({ method: req.method, url: req.url, body, org, user, staff })
+  res.status(answer.status).set(answer.headers).end(answer.body)
+})
+```
+
+- **What the browser says about who it is isn't used:** the user and the name under a decision come from you.
+- **`staff`** says who may draft replies to customers, decide about them and read the report. Anybody else gets a 403.
+- **Only the help assistant's own requests are passed on.** Anything else gets a 404, also the one that replaces the documents.
+- **The example needs Express 5.** With Express 4, catch the errors of an async route yourself.
+- **Protect the route as your others,** against other websites that make a signed-in browser send something.
+- **If the service can't be reached,** or your app key is wrong, the browser gets a 502, and the log says why.
 
 ### Good to know
 
@@ -197,7 +248,7 @@ PYTHON=$PWD/../../.venv/bin/python examples/run.sh
 PYTHON=/path/to/python TEST_DATABASE_URL=postgresql://postgres@localhost:5432/postgres npm test
 ```
 
-They run [the shared pass cases](../../contract/passes.json), and one full run against the real service. Without `PYTHON` or `TEST_DATABASE_URL`, those parts are skipped.
+They run [the shared pass cases](../../contract/passes.json), and one full run against the real service. Without `PYTHON` or `TEST_DATABASE_URL`, those parts are skipped. The help assistant's part also needs pgvector in that Postgres.
 [types.ts](test/types.ts) has the mistakes that mustn't compile.
 
 Before a release, also try the packed file, and how other tools see it:

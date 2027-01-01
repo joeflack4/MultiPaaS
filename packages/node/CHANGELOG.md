@@ -2,6 +2,22 @@
 
 While it's 0.x, a new middle number can break things.
 
+## 0.2.1 (2027-01-01)
+
+Nothing that you use now has to change. An older service answers the new requests with an error.
+
+**New**
+
+- **`client.deleteRuns(org, { userId })`** or `{ all: true }` deletes the text of runs.
+- **`client.dashboardLink({ userId, role })`** lets one of the client's own staff into the service's dashboard.
+- **`client.checkAlerts()`** looks for alerts now, and sends the new ones.
+- **`client.help`** is for an app that shows the help assistant: `sync` sends your pages, and `handle` passes on what browsers ask, and only what each person may ask.
+
+**Fixed**
+
+- **A schema that throws** before a change no longer blocks that change for good. It's refused and your `onError` is told, since nothing was changed.
+- **A `wait` with a fraction** could look like no answer from the service.
+
 ## 0.2.0 (2026-12-29)
 
 Much stricter types, and arguments that are checked. What goes over the wire is the same, so it works with the same services.

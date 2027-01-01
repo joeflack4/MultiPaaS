@@ -10,15 +10,16 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic_ai.models import Model
 
 from multipaas.engine import agents as agent_files
-from multipaas.engine import api, report
+from multipaas.engine import api, report, retention
 from multipaas.engine.agents import AgentSpec
 from multipaas.engine.calls import Unknown, action_key, clean
 from multipaas.engine.rules import Rule
 from multipaas.engine.runner import Service
 from multipaas.engine.settings import EngineSettings, Limits, check_key
 from multipaas.engine.store import Store, make_store
+from multipaas.client import whose_runs
 from multipaas.errors import InvalidError, NotFoundError, Refused, ServiceError
-from multipaas.results import Run, to_run
+from multipaas.results import AnyRun, to_run
 from multipaas.tools import Context, Tools
 
 CLOSING = 6  # Seconds that closing waits for tools that are still running, as for runs
@@ -70,7 +71,7 @@ class _LocalTools:
 
 def _unregistered(agents: Mapping[str, AgentSpec], tools: Tools) -> list[str]:
     """What the agents file asks for that the app's functions don't give."""
-    problems = []
+    problems = [f"there is evidence for {name}, but no such tool is registered" for name in tools._without_tool()]
     for name, agent in agents.items():
         for spec in agent.tools:
             found = tools._tools.get(spec.name)
@@ -158,7 +159,7 @@ class Engine:
 
     async def start(self, org: str, *, request_id: str, agent: str, user_id: str, message: str,
                     history: Optional[Sequence[Mapping[str, str]]] = None, tools: Optional[Mapping[str, str]] = None,
-                    wait: float = 0) -> Run:
+                    wait: float = 0) -> AnyRun:
         """Start a run. The same request_id gives the same run."""
         given: dict[str, Any] = {"request_id": request_id, "agent": agent, "user_id": user_id, "message": message}
         if history is not None:
@@ -167,15 +168,15 @@ class Engine:
             given["tools"] = dict(tools)
         return _run(await self._do(org, wait, lambda own: api.start(own, org, _body(api.StartRun, given), wait)))
 
-    async def get(self, org: str, run_id: str, *, wait: float = 0) -> Run:
+    async def get(self, org: str, run_id: str, *, wait: float = 0) -> AnyRun:
         _known(run_id)
         return _run(await self._do(org, wait, lambda own: api.one(own, org, run_id, wait)))
 
-    async def recent(self, org: str, *, limit: int = 20) -> list[Run]:
+    async def recent(self, org: str, *, limit: int = 20) -> list[AnyRun]:
         _query("limit", api.Limit, limit)
         return [_run(one) for one in await self._do(org, 0, lambda own: api.recent(own, org, limit))]
 
-    async def decide(self, org: str, run_id: str, *, approval_id: str, approve: bool, by: str, wait: float = 0) -> Run:
+    async def decide(self, org: str, run_id: str, *, approval_id: str, approve: bool, by: str, wait: float = 0) -> AnyRun:
         """Approve or refuse what waits. `by` is who decided: check first that they may."""
         if not isinstance(approve, bool):
             raise TypeError("approve has to be True or False")
@@ -183,9 +184,17 @@ class Engine:
         given = {"approval_id": approval_id, "approve": approve, "by": by}
         return _run(await self._do(org, wait, lambda own: api.decide(own, org, run_id, _body(api.Decide, given), wait)))
 
-    async def stop(self, org: str, run_id: str, *, by: str, wait: float = 0) -> Run:
+    async def stop(self, org: str, run_id: str, *, by: str, wait: float = 0) -> AnyRun:
         _known(run_id)
         return _run(await self._do(org, wait, lambda own: api.stop(own, org, run_id, _body(api.StopRun, {"by": by}), wait)))
+
+    async def delete_runs(self, org: str, *, user_id: Optional[str] = None, all: bool = False) -> int:
+        """Delete the text of one user's runs, or with `all=True` of all the company's. It can't be undone. Gives how many
+        runs had text. Runs that work or wait are stopped first."""
+        whose = whose_runs(user_id, all)
+        if not isinstance(self._opened_service().store, retention.Deletes):
+            raise RuntimeError("Your own store can't delete (multipaas.engine.retention)")
+        return (await self._do(org, 0, lambda own: api.delete(own, org, _body(api.DeleteRuns, whose)))).deleted
 
     async def metrics(self, *, days: int = 7, agent: Optional[str] = None, build: Optional[str] = None) -> dict[str, Any]:
         """How the agents do, for all companies together: numbers only, no text (docs/metrics.md). Show it to your own people, not to users."""
@@ -242,5 +251,5 @@ def _body(kind: type[Body], given: Mapping[str, Any]) -> Body:
                     [".".join(map(str, ("body", *e["loc"]))) + ": " + e["msg"] for e in error.errors()])
 
 
-def _run(view: api.RunView) -> Run:
+def _run(view: api.RunView) -> AnyRun:
     return to_run(view.model_dump(mode="json"))

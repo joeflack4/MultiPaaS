@@ -4,11 +4,13 @@ import json
 import logging
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import jwt
 import pytest
+from pydantic import BaseModel, TypeAdapter
 
 from multipaas import Context, Refused, Tools, memory_once
 
@@ -281,3 +283,102 @@ def test_a_pass_can_be_replayed_until_it_expires_and_only_once_limits_that() -> 
     assert run(app(memory_once()).handle(*refund))[1] == {"refunds": 2}
     now[0] = 1060
     assert [run(tools.handle(*one))[0] for one in (look, refund, cancel)] == [401] * 3
+
+
+# ---- Schemas
+
+
+class Refund(BaseModel):
+    order: str
+    amount: float = 1
+
+
+@dataclass
+class Plain:
+    order: str
+
+
+def by_hand(arguments: dict[str, Any]) -> Plain:
+    if not isinstance(arguments.get("order"), str):
+        raise ValueError("order has to be a text")
+    return Plain(arguments["order"])
+
+
+SCHEMAS = pytest.mark.parametrize("schema,words", [(Refund, "order: "), (TypeAdapter(Plain), "order: "), (by_hand, "order has to be a text")],
+                                  ids=["model", "adapter", "function"])
+
+
+@SCHEMAS
+def test_arguments_are_checked_before_the_function(schema: Any, words: str) -> None:
+    tools, made = make(), []
+
+    @tools.change("refund", schema)
+    async def refund(arguments: Any, context: Context) -> dict[str, Any]:
+        made.append(arguments.order)
+        return {"order": arguments.order}
+
+    @tools.read("look", schema)
+    def look(arguments: Any, context: Context) -> dict[str, Any]:
+        return {"order": arguments.order}
+
+    for name in ("refund", "look"):
+        for wrong in ({"order": 5}, {}):
+            status, answer = run(tools.handle(*call(name, wrong)))
+            assert status == 422 and answer["error"].startswith(f"Wrong arguments: {words}"), answer
+        assert run(tools.handle(*call(name, {"order": "1"}))) == (200, {"order": "1"})  # The same key: nothing was changed before
+    assert made == ["1"]
+
+
+def test_a_change_that_was_made_is_never_answered_with_a_4xx() -> None:
+    """Also when its schema is stricter now: a 4xx would mean that nothing was changed."""
+    once = memory_once()
+    before, after = Tools("shop", KEY, once), Tools("shop", KEY, once)
+    before.change("refund")(lambda arguments, context: {"ok": True})
+    after.change("refund", Refund)(lambda arguments, context: {"ok": False})
+    assert run(before.handle(*call("refund"))) == run(after.handle(*call("refund"))) == (200, {"ok": True})
+
+
+@SCHEMAS
+def test_evidence_gets_the_same_checked_arguments(schema: Any, words: str) -> None:
+    tools = make()
+    tools.change("refund", schema)(lambda arguments, context: {})
+    tools.evidence("refund")(lambda arguments, context: [{"check": "c", "ok": True, "detail": arguments.order}])
+    facts = [run(tools.handle(*call("evidence", {"tool": "refund", "arguments": one})))[1]["evidence"][0] for one in ({"order": "1"}, {"order": 1})]
+    assert facts[0]["detail"] == "1"
+    assert facts[1]["ok"] is False and facts[1]["detail"].startswith(f"Wrong arguments: {words}")
+
+
+def test_a_schema_that_breaks_leaves_the_change_free(caplog: pytest.LogCaptureFixture) -> None:
+    """The tool didn't run, so it's refused, and the same change can be made later. The app's log says that something is wrong."""
+    tools, broken = make(), [True]
+
+    def check(arguments: dict[str, Any]) -> Any:
+        if broken.pop():
+            raise KeyError("SECRET")  # And gives nothing otherwise: then the arguments stay as they are
+
+    tools.change("refund", check)(lambda arguments, context: {"n": arguments["n"]})
+    assert run(tools.handle(*call("refund", {"n": 1}))) == (422, {"error": "The arguments couldn't be checked"})
+    assert "KeyError" in caplog.text and "SECRET" not in caplog.text
+    broken.append(False)
+    assert run(tools.handle(*call("refund", {"n": 1}))) == (200, {"n": 1})
+
+
+def test_a_schema_that_cannot_work_is_refused() -> None:
+    tools = make()
+
+    async def waits(arguments: dict[str, Any]) -> Any:
+        return arguments
+
+    for schema in (Plain, {"type": "object"}, "order", waits):  # A plain dataclass would get all the arguments as its first field
+        with pytest.raises(ValueError, match="schema of other"):
+            tools.read("other", schema)
+
+
+def test_evidence_without_its_tool_is_logged_once(caplog: pytest.LogCaptureFixture) -> None:
+    tools = make()
+    tools.evidence("refnud")(lambda arguments, context: [])
+    tools.evidence("look")(lambda arguments, context: [])  # Before its tool, which is fine
+    tools.read("look")(lambda arguments, context: {})
+    for _ in range(2):
+        assert run(tools.handle(*call("look")))[0] == 200
+    assert caplog.text.count("There is evidence for refnud") == 1 and "for look" not in caplog.text

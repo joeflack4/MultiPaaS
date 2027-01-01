@@ -7,8 +7,8 @@ from typing import Any, Callable
 import httpx
 import pytest
 
-from multipaas import (AppKeyError, AsyncClient, Client, ConflictError, InvalidError, NoAnswerError, NotFoundError, Run, ServiceError,
-                       TooManyError, client as client_module)
+from multipaas import (AppKeyError, AsyncClient, Client, ConflictError, DoneRun, InvalidError, NoAnswerError, NotFoundError, Run,
+                       RunningRun, ServiceError, TooManyError, UnfinishedRun, WaitingRun, client as client_module)
 
 KEY = "app-key-that-is-not-a-secret-0123456789"
 ID = "a" * 32
@@ -175,3 +175,108 @@ def test_the_key_stays_hidden(caplog: pytest.LogCaptureFixture) -> None:
             Client("http://127.0.0.1:1", KEY).get("org1", ID)  # A real connection, for the library's own logs
     every = [shown, repr(client), str(client), str(vars(client)), str(client._http.headers), caplog.text]
     assert all(KEY not in text for text in every)
+
+
+# ---- Runs by status, and their steps
+
+
+def got(**changes: Any) -> Any:
+    client, _ = make(lambda request: httpx.Response(200, json={**RUN, **changes}))
+    return client.get("org1", ID)
+
+
+ENDED = {"approval": None, "ended_at": "now"}
+
+
+def test_a_run_has_the_type_of_its_status() -> None:
+    assert type(got()) is WaitingRun
+    just_decided = got(status="running")
+    assert type(just_decided) is RunningRun and just_decided.approval  # For a moment after a decision
+    assert type(got(status="done", outcome="done", answer="Yes", **ENDED)) is DoneRun
+    assert type(got(status="done", outcome="done", text_deleted_at="now", **ENDED)) is DoneRun  # Without an answer
+    assert type(got(status="failed", **ENDED)) is type(got(status="stopped", **ENDED)) is UnfinishedRun
+
+
+@pytest.mark.parametrize("wrong", [{"approval": None}, {"status": "secret words"}, {"status": ["x"]}, {"status": "done", **ENDED},
+                                   {"status": "done", "outcome": "done", "approval": None}, {"steps": None}, {"steps": [{"n": 1}]}, {"steps": ["x"]}])
+def test_what_is_not_a_run_is_refused_without_its_text(wrong: dict[str, Any]) -> None:
+    with pytest.raises(ServiceError) as caught:
+        got(**wrong)
+    assert caught.value.status == 200 and "secret" not in str(caught.value)
+
+
+def test_steps_have_what_an_older_service_leaves_out() -> None:
+    base = {"n": 1, "at": "now"}
+    model, tool, approval, other = got(steps=[
+        {**base, "kind": "model", "tokens_in": 1, "tokens_out": 2, "cost_usd": 0.1},
+        {**base, "kind": "tool", "tool": "find", "arguments": {}, "rule": "x", "refused": False, "result": {"a": 1}, "newer": 1},
+        {**base, "kind": "approval", "tool": "t", "arguments": {}, "approved": True, "by": "sam", "evidence": [{"check": "c", "ok": True, "detail": ""}]},
+        {**base, "kind": "telepathy", "far": True},
+    ]).steps
+    assert (model["text"], model["backup"], model["ms"]) == (None, None, None) and model["tokens_out"] == 2
+    assert (tool["evidence"], tool["app_status"], tool["newer"]) == ([], None, 1)
+    assert approval["waited_s"] is None and approval["evidence"][0]["ok"]
+    assert other == {**base, "kind": "other", "sent": {**base, "kind": "telepathy", "far": True}}
+
+
+# ---- Deleting, the dashboard and alerts
+
+
+def test_deleting_runs() -> None:
+    client, seen = make(lambda request: httpx.Response(200, json={"deleted": 3}))
+    assert client.delete_runs("org1", user_id="u") == 3 and client.delete_runs("org1", all=True) == 3
+    assert [(f"{r.method} {r.url.path}", r.headers["x-org-id"], json.loads(r.content)) for r in seen] == [
+        ("POST /base/v1/runs/delete", "org1", {"user_id": "u"}), ("POST /base/v1/runs/delete", "org1", {"all": True})]
+
+
+@pytest.mark.parametrize("whose", [{}, {"user_id": None}, {"user_id": "u", "all": True}, {"all": 1}, {"all": "yes"}, {"user_id": None, "all": None}])
+def test_a_missing_user_never_deletes_everybodys_runs(whose: dict[str, Any]) -> None:
+    client, seen = make(lambda request: httpx.Response(200, json={"deleted": 3}))
+    with pytest.raises(TypeError):
+        client.delete_runs("org1", **whose)
+    with pytest.raises(ValueError):
+        client.delete_runs(None, all=True)  # type: ignore[arg-type]
+    assert not seen
+
+
+def test_a_deletion_is_not_tried_again_and_says_how_many() -> None:
+    client, seen = make(lambda request: httpx.Response(503 if len(seen) == 1 else 200, json={"deleted": True}))
+    for _ in range(2):
+        with pytest.raises(ServiceError):
+            client.delete_runs("org1", all=True)
+    assert len(seen) == 2
+
+
+def test_a_dashboard_link_is_for_no_company_and_stays_out_of_logs() -> None:
+    client, seen = make(lambda request: httpx.Response(200, json={"url": "https://agents.example/dashboard/#enter=SECRET", "seconds": 60}))
+    link = client.dashboard_link(user_id="u", role="viewer")
+    assert link.url.endswith("SECRET") and link.seconds == 60 and "SECRET" not in repr(link)
+    assert seen[0].url.path == "/base/v1/dashboard-links" and "x-org-id" not in seen[0].headers
+    assert json.loads(seen[0].content) == {"user_id": "u", "role": "viewer"}
+    odd, _ = make(lambda request: httpx.Response(200, json={"seconds": 60}))
+    with pytest.raises(ServiceError):
+        odd.dashboard_link(user_id="u", role="viewer")
+
+
+def test_checking_alerts() -> None:
+    alert = {"id": "waiting", "level": "warning", "title": "T", "says": "S"}
+    client, seen = make(lambda request: httpx.Response(200, json={"found": [alert], "sent": [], "not_sent": [{**alert, "why": "http_500", "tries": 2}]}))
+    checked = client.check_alerts()
+    assert checked.found[0].id == "waiting" and not checked.sent and (checked.not_sent[0].why, checked.not_sent[0].tries) == ("http_500", 2)
+    assert seen[0].headers["content-length"] == "0" and "x-org-id" not in seen[0].headers
+    off, _ = make(lambda request: httpx.Response(404, json={"error": "Alerts aren't set up"}))
+    with pytest.raises(NotFoundError):
+        off.check_alerts()
+
+
+def test_the_same_for_asyncio() -> None:
+    async def go() -> None:
+        answers = {"/v1/runs/delete": {"deleted": 1}, "/v1/dashboard-links": {"url": "https://x", "seconds": 60},
+                   "/v1/alerts/check": {"found": [], "sent": [], "not_sent": []}}
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, json=answers[request.url.path]))
+        async with AsyncClient("http://127.0.0.1:1", KEY, transport=transport) as client:
+            assert await client.delete_runs("org1", user_id="u") == 1
+            assert (await client.dashboard_link(user_id="u", role="operator")).seconds == 60
+            assert (await client.check_alerts()).found == []
+
+    asyncio.run(go())
